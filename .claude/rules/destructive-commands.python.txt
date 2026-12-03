@@ -1,0 +1,7 @@
+# Installed by /setup (step 4.5) as .claude/rules/destructive-commands.python.txt. One regex per line.
+\bpip3?\s+install\b.*--break-system-packages
+\bsudo\s+pip3?\b
+\bpip3?\s+uninstall\b.*-y\b
+\bshutil\.rmtree\b
+\bpython3?\s+-m\s+(twine|build)\b.*\bupload\b
+\b(twine\s+upload|uv\s+publish|poetry\s+publish)\b

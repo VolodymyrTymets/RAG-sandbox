@@ -1,0 +1,201 @@
+"""Shared FastAPI dependencies: the current account from the Bearer token, the refresh account, require_roles and one provider per service. Tasks: 4.4, 5.2, 6.1, 6.3, 7.1, 7.2, 7.3, 7.4, 7.6, I.9.
+
+Task 4.4 builds the two token dependencies. They verify the token only and return its claims;
+loading the account (and rejecting a deleted one) is done by the route that needs it, as `GET /account` does
+(task 5.3, ADR-0022); the refresh-hash check is `TokenService.rotate`, which `POST /auth/refresh` calls with `refresh_credentials` (task 7.4). Task 5.2 adds `require_roles`, the role layer of rule P7.
+Issue I.9 adds the service providers (ADR-0025): a route never builds a service, it takes `Depends(get_x_service)`, so a test can
+swap one through `dependency_overrides` and a request shares one session (`get_session` is cached per request).
+"""
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, Request
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import Settings
+from app.core.db import get_session
+from app.core.errors import ForbiddenError, UnauthorizedError
+from app.core.queue import QueueClient
+from app.core.security import TokenClaims, TokenType, verify_token
+from app.models import AccountRoleType
+from app.services.account import AccountService
+from app.services.account_profile import AccountProfileService
+from app.services.account_role import AccountRoleService
+from app.services.file_assert import FileAssertService
+from app.services.files import FilesService
+from app.services.notifier import NotifierService
+from app.services.otp import OtpService
+from app.services.password_auth import PasswordAuthService
+from app.services.tokens import TokenService
+
+REFRESH_HEADER_NAME = "x-refresh-token"
+
+# auto_error=False: the schemes would answer 401/403 with their own body, and the contract
+# body is built by the error handlers instead.
+_bearer = HTTPBearer(auto_error=False, description="Access token from sign-in")
+_refresh_header = APIKeyHeader(
+    name=REFRESH_HEADER_NAME, auto_error=False, description="Refresh token"
+)
+
+
+def app_settings(request: Request) -> Settings:
+    """The settings the app was built with (`create_app` stores them), not a second read of the environment."""
+    settings: Settings = request.app.state.settings
+    return settings
+
+
+def get_queue(request: Request) -> QueueClient:
+    """The queue a route or service enqueues jobs on (task 6.1); tests override it with `FakeQueue`."""
+    queue: QueueClient = request.app.state.queue
+    return queue
+
+
+def get_account_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> AccountService:
+    """The `AccountService` on the request's session (ADR-0025)."""
+    return AccountService(session)
+
+
+def get_account_role_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> AccountRoleService:
+    """The `AccountRoleService` on the request's session (ADR-0025)."""
+    return AccountRoleService(session)
+
+
+def get_file_assert_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(app_settings)],
+) -> FileAssertService:
+    """The `FileAssertService` on the request's session, with the upload limits of the app's settings (ADR-0025)."""
+    return FileAssertService(session, settings)
+
+
+def get_files_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    file_assert: Annotated[FileAssertService, Depends(get_file_assert_service)],
+) -> FilesService:
+    """The `FilesService`; its `FileAssertService` is a provider too, so a test may replace either (ADR-0025)."""
+    return FilesService(session, file_assert)
+
+
+def get_account_profile_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    file_assert: Annotated[FileAssertService, Depends(get_file_assert_service)],
+) -> AccountProfileService:
+    """The `AccountProfileService`; its `FileAssertService` is a provider too, so a test may replace either (ADR-0025)."""
+    return AccountProfileService(session, file_assert)
+
+
+def get_notifier_service(
+    profiles: Annotated[AccountProfileService, Depends(get_account_profile_service)],
+    queue: Annotated[QueueClient, Depends(get_queue)],
+) -> NotifierService:
+    """The `NotifierService` on the request's profile service and the app's queue (ADR-0025, ADR-0027); it takes no session."""
+    return NotifierService(profiles, queue)
+
+
+def get_otp_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    accounts: Annotated[AccountService, Depends(get_account_service)],
+    notifier: Annotated[NotifierService, Depends(get_notifier_service)],
+) -> OtpService:
+    """The `OtpService` on the request's session, account service and notifier (ADR-0025, ADR-0027)."""
+    return OtpService(session, accounts, notifier)
+
+
+def get_password_auth_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    accounts: Annotated[AccountService, Depends(get_account_service)],
+    notifier: Annotated[NotifierService, Depends(get_notifier_service)],
+) -> PasswordAuthService:
+    """The `PasswordAuthService` on the request's session, account service and notifier (ADR-0025, ADR-0027)."""
+    return PasswordAuthService(session, accounts, notifier)
+
+
+def get_token_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(app_settings)],
+) -> TokenService:
+    """The `TokenService` on the request's session, with the app's token secrets and lifetimes (ADR-0025)."""
+    return TokenService(session, settings)
+
+
+async def current_account(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    settings: Annotated[Settings, Depends(app_settings)],
+) -> TokenClaims:
+    """The account named by a valid access token in `Authorization: Bearer`; otherwise 401 UNAUTHORIZED."""
+    # An HTTPException, not UnauthorizedError: its handler keeps the headers, and a 401
+    # must say which scheme to use (RFC 9110).
+    challenge = {"WWW-Authenticate": "Bearer"}
+    if credentials is None:
+        raise HTTPException(status_code=401, headers=challenge)
+    try:
+        return verify_token(settings, credentials.credentials, TokenType.ACCESS)
+    except UnauthorizedError:
+        raise HTTPException(status_code=401, headers=challenge) from None
+
+
+async def refresh_account(
+    token: Annotated[str | None, Depends(_refresh_header)],
+    settings: Annotated[Settings, Depends(app_settings)],
+) -> TokenClaims:
+    """The account named by a valid refresh token in `x-refresh-token`; otherwise 401 UNAUTHORIZED.
+
+    The token is verified (signature, expiry, type) and nothing more: the comparison with the stored hash is `TokenService.rotate` (task 7.4).
+    """
+    if not token:
+        raise UnauthorizedError
+    return verify_token(settings, token, TokenType.REFRESH)
+
+
+@dataclass(frozen=True)
+class RefreshCredentials:
+    account_id: str
+    # repr=False: a dataclass repr lands in logs and tracebacks, and a token must not (rules D8, P4).
+    token: str = field(repr=False)
+
+
+async def refresh_credentials(
+    claims: Annotated[TokenClaims, Depends(refresh_account)],
+    token: Annotated[str | None, Depends(_refresh_header)],
+) -> RefreshCredentials:
+    """The account of a valid refresh token together with the token itself, for the route that compares it with the stored hash.
+
+    It builds on `refresh_account`, so it never accepts what that rejects; the header is read again only to hand the raw value on.
+    """
+    if not token:
+        # `refresh_account` has already rejected a missing token; this keeps the type honest and fails closed.
+        raise UnauthorizedError
+    return RefreshCredentials(claims.account_id, token)
+
+
+def require_roles(
+    *roles: AccountRoleType,
+) -> Callable[..., Awaitable[TokenClaims]]:
+    """A dependency that admits an account holding at least one of `roles`; 401 without a valid token, else 403 FORBIDDEN.
+
+    Use it as `Depends(require_roles(AccountRoleType.ADMIN))`. It returns the caller's claims, so a route
+    that needs the id does not also depend on `current_account`.
+    """
+    if not roles:
+        # Fail closed. The Node guard logged "no roles" and let the request through.
+        raise ValueError("require_roles needs at least one role")
+    allowed = frozenset(roles)
+
+    async def guard(
+        # Listed before the session so that an unauthenticated request is a 401 even with no database.
+        claims: Annotated[TokenClaims, Depends(current_account)],
+        role_service: Annotated[AccountRoleService, Depends(get_account_role_service)],
+    ) -> TokenClaims:
+        held = await role_service.get_account_roles(claims.account_id)
+        if allowed.isdisjoint(held):
+            raise ForbiddenError
+        return claims
+
+    return guard

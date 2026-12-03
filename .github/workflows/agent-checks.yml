@@ -1,0 +1,67 @@
+name: agent-checks
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  evidence-check:
+    name: PR evidence block present
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the PR body
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const body = context.payload.pull_request.body || '';
+            const problems = [];
+            if (!/###\s*Verification/i.test(body)) problems.push('missing "### Verification" section (rule B1/B2)');
+            if (!/###\s*Not verified/i.test(body)) problems.push('missing "### Not verified" section (rule B2)');
+            const ev = (body.split(/###\s*Verification/i)[1] || '').split(/###\s*Not verified/i)[0] || '';
+            if (ev.replace(/[-*\s]/g, '').length < 40) problems.push('the Verification section has no real command output');
+            // A ticket counts in the title, or at the start of a body heading or a Ticket/Closes/Fixes/Refs line.
+            // Standard names shaped like a ticket ID do not count: edit the list if one is your project key.
+            const title = context.payload.pull_request.title || '';
+            const notTickets = ['ADR', 'AES', 'CVE', 'CWE', 'ECMA', 'HTTP', 'ISO', 'PEP', 'RFC', 'RSA', 'SHA', 'TLS', 'UTF'];
+            const isTicket = (m) => !notTickets.includes(m[1]);
+            const id = /\b([A-Z][A-Z0-9]+)-\d+\b/g;
+            const lead = /^\s*(?:#{1,2}\s+|(?:[-*]\s+)?\**(?:[Tt]icket|[Cc]lose[sd]?|[Ff]ix(?:es|ed)?|[Rr]esolve[sd]?|[Rr]efs?)\b[:*]*\s+)[\[(]?([A-Z][A-Z0-9]+)-\d+\b/;
+            const lines = body.replace(/<!--[\s\S]*?-->/g, '').split('\n');
+            const named = [...title.matchAll(id)].some(isTicket)
+              || lines.map((l) => l.match(lead)).some((m) => m && isTicket(m));
+            const chore = /^chore(\([^)]*\))?!?:/.test(title);
+            if (!named && !chore) problems.push('no ticket ID in the title, or at the start of a body heading or a Ticket/Closes/Fixes/Refs line (rule A5); a "chore:" title needs none');
+            if (problems.length) {
+              core.setFailed('Evidence check failed:\n- ' + problems.join('\n- '));
+            }
+
+  bypass-scan:
+    name: No silent check bypasses
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Scan the diff for suppressed checks without a WHY
+        run: |
+          base="origin/${{ github.event.pull_request.base.ref }}"
+          git fetch -q origin "${{ github.event.pull_request.base.ref }}"
+          added() { git diff "$base"...HEAD --unified=0 -- "$@" | grep -E '^\+' | grep -v '^+++' || true; }
+          patterns='# noqa|# type: ignore|# pyright: ignore|# pylint: disable|# fmt: off|@pytest\.mark\.(skip|skipif|xfail)|pytest\.(skip|xfail)\(|--no-verify' # WHY: the pattern list itself, not a bypass
+          # JavaScript and TypeScript files only: these words are ordinary text or code elsewhere
+          js_patterns='@ts-ignore|@ts-nocheck|eslint-disable|biome-ignore'
+          js_patterns+='|(^|[^[:alnum:]_])(it|test|describe|suite)(\.[[:alpha:]]+)*\.(only|skip|skipIf|runIf|todo|fixme)([^[:alnum:]_]|$)'
+          js_patterns+='|(^|[^[:alnum:]_])(xit|xtest|xdescribe)[[:space:]]*\('
+          bad=$({
+            added . | grep -nE "$patterns" || true
+            added '*.ts' '*.tsx' '*.mts' '*.cts' '*.js' '*.jsx' '*.mjs' '*.cjs' | grep -nE "$js_patterns" || true
+          } | grep -v 'WHY:' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Suppressed checks added without a '// WHY:' justification (rule B3):"
+            printf '%s\n' "$bad"
+            exit 1
+          fi
+          echo "No unjustified bypasses."
