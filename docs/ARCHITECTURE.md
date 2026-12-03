@@ -48,5 +48,4 @@ From the scope breakdown: Ollama (`qwen3:8b`, `bge-m3`, 1024 dimensions), pgvect
 - The compose and test database image is `postgis/postgis:16-3.4`, which does not ship pgvector. Tasks 1.3 and 2.2 must change it in both places (`api/docker-compose.yml`, `api/tests/utils/db.py`).
 - Roles in code are `ADMIN` and `CUSTOMER`; the scope breakdown calls the second one "client".
 - `/api/v1/health` returns a static `ok`; task 1.5 asks for dependency checks.
-- `api/README.md` links to documents under `api/docs/`, an `api/CLAUDE.md` and a CI setup from the starter kit that were not copied here.
 - Email and SMS jobs exist in `app/workers/`; whether they are kept is task 1.1.
