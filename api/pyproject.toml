@@ -1,0 +1,78 @@
+[project]
+name = "poc-base-fast-api"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "volodymyr", email = "volodymyrtymets@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "alembic>=1.20.1",
+    "arq>=0.28.0",
+    "asyncpg>=0.32.0",
+    "email-validator>=2.3.0",
+    "fastapi>=0.162.0",
+    "phonenumbers>=9.0.42",
+    "pwdlib[argon2]>=0.3.1",
+    "pydantic-settings>=2.16.2",
+    "pyjwt>=2.15.1",
+    "python-multipart>=0.0.33",
+    "sentry-sdk>=2.73.0",
+    "sqlalchemy[asyncio]>=2.1.6",
+    "uvicorn>=0.54.0",
+]
+
+[project.scripts]
+poc-base-fast-api = "app.main:run"
+
+[build-system]
+requires = ["uv_build>=0.12.22,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "app"
+module-root = ""
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.4.1",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.3",
+    "testcontainers[postgres]>=4.15.0",
+    "time-machine>=3.6.0",
+    "types-docker>=7.2.0.20261102",
+]
+
+[tool.ruff]
+target-version = "py314"
+
+[tool.ruff.lint]
+# ADR-0007: the defaults plus bugbear, bandit, async and print checks.
+extend-select = ["B", "S", "ASYNC", "T20"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest tests are plain asserts.
+"tests/**" = ["S101"]
+
+[tool.mypy]
+strict = true
+files = ["app", "tests", "migrations", "scripts"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+# Set by the collection hook in tests/conftest.py from the folder and the fixtures (ADR-0029); select with -m.
+markers = [
+    "unit: no Docker, database, network, Redis or process (tests/unit); run with -m unit",
+    "integration: a real Postgres or the app in process (tests/integration); run with -m integration",
+    "e2e: the app, the worker or a project command as its own process (tests/e2e); run with -m e2e",
+    "db: needs the Postgres of the test fixtures (Docker or TEST_DATABASE_URL); -m 'not db' skips it",
+    "http: calls the app over HTTP (tests/integration/http)",
+    "redis: needs Redis (Docker or TEST_REDIS_URL); -m 'not redis' skips it",
+]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
