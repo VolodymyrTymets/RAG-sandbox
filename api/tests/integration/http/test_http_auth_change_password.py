@@ -169,6 +169,32 @@ async def test_a_wrong_current_password_is_invalid_credentials_and_changes_nothi
     assert (still_signs_in.status_code, still_refreshes.status_code) == (200, 200)
 
 
+async def test_an_account_with_no_password_cannot_change_one(
+    module_database_url: str, db_engine: AsyncEngine
+) -> None:
+    email = unique_email()
+    async with running_client(make_app(module_database_url)) as client:
+        tokens = await register_and_sign_in(client, db_engine, email, PHRASE)
+        async with db_engine.begin() as connection:
+            await connection.execute(
+                update(AccountIdentity)
+                .where(
+                    AccountIdentity.account_id.in_(
+                        select(AccountProfile.account_id).where(
+                            AccountProfile.email == email
+                        )
+                    )
+                )
+                .values(hash=None)
+            )
+
+        response = await client.post(
+            CHANGE_PATH, headers=tokens.headers, json=change_body()
+        )
+
+    assert (response.status_code, response.json()) == (401, INVALID_CREDENTIALS)
+
+
 async def test_a_soft_deleted_account_cannot_change_its_password(
     module_database_url: str, db_engine: AsyncEngine
 ) -> None:

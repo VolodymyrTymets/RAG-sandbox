@@ -45,7 +45,7 @@ Scope breakdown, task 1.1, with the maintainer's notes (Docker at the root, `set
 
 ## Acceptance criteria
 - [x] AC1 The keep/drop list is in the repo and covers every module under `api/app/`.
-- [x] AC2 The dropped routes answer 404 and are absent from `openapi.json`; no dropped module, setting or
+- [ ] AC2 The dropped routes answer 404 and are absent from `openapi.json`; no dropped module, setting or
   dependency remains in `api/app/`.
 - [x] AC3 On a fresh database the seeded admin and the three seeded clients sign in with the development password;
   a wrong password gets 401.
@@ -56,6 +56,9 @@ Scope breakdown, task 1.1, with the maintainer's notes (Docker at the root, `set
 - [ ] AC7 Two checkouts in differently named directories run at once without port, container or volume clashes.
 - [ ] AC8 The API's CORS settings allow the client's origin for either base port.
 - [ ] AC9 `./move-env.sh <dir>` copies the root and `api/` env files into another checkout.
+
+AC2 is not ticked: the dropped routes and modules are gone, but the `phonenumbers` dependency and the `PhoneNumber`
+type that only OTP used are still there. Removing them needs the maintainer's approval.
 
 AC5 to AC9 are not ticked: they are covered by tests or by runs under throwaway compose project names, not yet by a
 run with default project names in two real checkouts. See "Not verified" in the pull request.

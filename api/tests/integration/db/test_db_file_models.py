@@ -1,4 +1,4 @@
-"""The file and notification models on a real Postgres (rule P8): a round trip and the refusals.
+"""The file models on a real Postgres (rule P8): a round trip and the refusals.
 
 The indexes, foreign-key actions and enum types of these tables are asserted in test_db_account_models.py,
 which owns the closed set for the whole schema. The tables live in a throwaway schema made for each test,

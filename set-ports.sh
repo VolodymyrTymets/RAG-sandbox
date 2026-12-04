@@ -38,12 +38,14 @@ set_kv() {
   key="$2"
   value="$3"
   touch "$file"
-  awk -v k="$key" -v v="$value" '
+  # Written back into the same file, not moved over it: the file keeps its permissions (and a symlink stays one). The temp
+  # copy can hold secrets, so only the owner may read it.
+  (umask 077 && awk -v k="$key" -v v="$value" '
     BEGIN { FS = OFS = "=" }
     $1 == k { $0 = k "=" v; found = 1 }
     { print }
     END { if (!found) print k "=" v }
-  ' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
+  ' "$file" > "$file.tmp") && cat "$file.tmp" > "$file" && rm -f "$file.tmp"
 }
 
 # Rewrites only the :<port>/ part of an existing KEY=scheme://...@host:port/... line.

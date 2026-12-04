@@ -37,7 +37,7 @@ class TokenService:
             access_token=issue_token(self._settings, account_id, TokenType.ACCESS),
             refresh_token=issue_token(self._settings, account_id, TokenType.REFRESH),
         )
-        # One statement, not select-then-insert: the identity may not exist yet (a first sign-in) and two requests may race on it.
+        # One statement, not select-then-insert: the identity may not exist (an account created without one) and two requests may race on it.
         # Only the refresh column is set on conflict, so a password on the same identity survives.
         statement = insert(AccountIdentity).values(
             account_id=account_id, refresh_token=hash_token(pair.refresh_token)
