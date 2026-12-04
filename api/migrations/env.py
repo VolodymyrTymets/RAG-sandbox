@@ -7,7 +7,6 @@ from logging.config import fileConfig
 from alembic import context
 from alembic.util import CommandError
 from sqlalchemy.engine import Connection
-from sqlalchemy.schema import SchemaItem
 
 from app.config import get_settings
 from app.core.db import Base, create_engine
@@ -27,23 +26,6 @@ target_metadata = Base.metadata
 
 MISSING_URL = "DATABASE_URL is not set; migrations read the database URL from it (docs/RUNBOOK.md)"
 
-# PostGIS creates this table in `public` with the extension. It is not ours, so it must not
-# show up in `alembic check` as a table the models forgot; every other unknown table still does.
-POSTGIS_TABLES = frozenset({"spatial_ref_sys"})
-
-
-def include_object(
-    obj: SchemaItem,
-    name: str | None,
-    type_: str,
-    reflected: bool,
-    compare_to: SchemaItem | None,
-) -> bool:
-    is_postgis_table = (
-        type_ == "table" and reflected and compare_to is None and name in POSTGIS_TABLES
-    )
-    return not is_postgis_table
-
 
 def run_migrations_offline() -> None:
     """Render the SQL without connecting (`alembic upgrade head --sql`)."""
@@ -57,7 +39,6 @@ def run_migrations_offline() -> None:
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
         compare_server_default=True,
-        include_object=include_object,
     )
 
     with context.begin_transaction():
@@ -70,7 +51,6 @@ def do_run_migrations(connection: Connection) -> None:
         target_metadata=target_metadata,
         compare_type=True,
         compare_server_default=True,
-        include_object=include_object,
     )
 
     with context.begin_transaction():

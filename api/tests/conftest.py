@@ -18,7 +18,7 @@ from utils.db import (
     database_url_for,
     drop_database,
     new_database_name,
-    new_postgis,
+    new_postgres,
     resolve_server_url,
 )
 from utils.markers import UnplacedTestError, markers_for
@@ -108,12 +108,12 @@ async def redis_settings(redis_target: RedisTarget) -> AsyncIterator[Settings]:
 def database_url() -> Iterator[str]:
     """The URL of the real Postgres server the database tests run against (rule P8).
 
-    `TEST_DATABASE_URL` wins; without it one PostGIS container lives for the whole session (ADR-0006).
+    `TEST_DATABASE_URL` wins; without it one pgvector container lives for the whole session (ADR-0006).
     """
     stack = ExitStack()
 
     def start() -> str:
-        container = new_postgis()
+        container = new_postgres()
         stack.callback(container.stop)
         container.start()
         return container.get_connection_url()

@@ -1,4 +1,4 @@
-"""Table SeedHistory (task 5.1): which seed items ran, from revision `0002_seed_history`.
+"""Table SeedHistory (task 5.1): which seed items ran, from revision `0001_init`.
 
 The Node schema's `Migration` table is not mapped: Alembic's own `alembic_version` table records which
 revisions ran (ADR-0018). `SeedHistory` is a different table: it records which seed items ran.

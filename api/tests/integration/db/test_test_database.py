@@ -11,10 +11,10 @@ from utils.db import REPO_ROOT, database_url_for
 from app.core.db import Base
 
 
-async def test_the_database_server_url_reaches_a_server_that_offers_postgis(
+async def test_the_database_server_url_reaches_a_server_that_offers_vector(
     database_url: str,
 ) -> None:
-    # Offered, not installed: the first Alembic revision runs CREATE EXTENSION postgis in each database.
+    # Offered, not installed: the first Alembic revision runs CREATE EXTENSION vector in each database.
     engine = create_async_engine(database_url)
     try:
         async with engine.connect() as connection:
@@ -23,7 +23,7 @@ async def test_the_database_server_url_reaches_a_server_that_offers_postgis(
                     await connection.execute(
                         text(
                             "SELECT default_version FROM pg_available_extensions "
-                            "WHERE name = 'postgis'"
+                            "WHERE name = 'vector'"
                         )
                     )
                 )
@@ -34,7 +34,7 @@ async def test_the_database_server_url_reaches_a_server_that_offers_postgis(
         await engine.dispose()
 
     assert database_url.startswith("postgresql+asyncpg://")
-    assert [version[:2] for version in versions] == ["3."]
+    assert [version[:4] for version in versions] == ["0.8."]
 
 
 async def test_the_template_database_holds_the_model_tables_at_the_head_revision(
@@ -71,6 +71,6 @@ async def test_the_template_database_holds_the_model_tables_at_the_head_revision
     finally:
         await engine.dispose()
 
-    # alembic_version and spatial_ref_sys are put there by Alembic and PostGIS themselves.
-    assert tables == {*Base.metadata.tables, "alembic_version", "spatial_ref_sys"}
+    # alembic_version is put there by Alembic itself.
+    assert tables == {*Base.metadata.tables, "alembic_version"}
     assert revisions == [head]

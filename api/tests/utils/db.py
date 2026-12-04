@@ -1,4 +1,4 @@
-"""Where the database tests get their Postgres: an existing server, or a PostGIS container (ADR-0006).
+"""Where the database tests get their Postgres: an existing server, or a pgvector container (ADR-0006).
 
 Also the template database: built once per session with `alembic upgrade head`, copied for each test module.
 The functions here are synchronous on purpose: they run from session and module fixtures, outside any event
@@ -24,7 +24,7 @@ from app.config import Settings, get_settings
 from app.seeds.registry import seed_items
 from app.seeds.runner import seed_database
 
-POSTGIS_IMAGE = "postgis/postgis:16-3.4"
+POSTGRES_IMAGE = "pgvector/pgvector:0.8.7-pg16-bookworm"
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 # Every database this module creates starts with this prefix, and it is the only kind it ever drops.
@@ -32,10 +32,10 @@ DATABASE_PREFIX = "poc_test_"
 _OWN_DATABASE = re.compile(rf"^{DATABASE_PREFIX}[a-z0-9_]+$")
 
 
-def new_postgis() -> PostgresContainer:
-    """A PostGIS container, not started. The caller registers `stop` first and then calls `start`,
+def new_postgres() -> PostgresContainer:
+    """A pgvector container, not started. The caller registers `stop` first and then calls `start`,
     so a container whose start times out is still stopped. Its URL uses the asyncpg driver."""
-    return PostgresContainer(POSTGIS_IMAGE, driver="asyncpg")
+    return PostgresContainer(POSTGRES_IMAGE, driver="asyncpg")
 
 
 def resolve_server_url(env_url: str | None, start: Callable[[], str]) -> str:

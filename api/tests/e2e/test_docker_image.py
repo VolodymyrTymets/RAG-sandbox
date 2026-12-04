@@ -244,7 +244,7 @@ def test_a_failing_migration_stops_the_container_before_the_server_starts(
     database_url: str,
     run_container: Callable[..., Container],
 ) -> None:
-    # Arrange: a Postgres without the PostGIS files cannot run `CREATE EXTENSION postgis`, the first revision.
+    # Arrange: a Postgres without the pgvector files cannot run `CREATE EXTENSION vector`, in the first revision.
     with PostgresContainer("postgres:16", driver="asyncpg") as plain:
         url = for_container(plain.get_connection_url())
 
@@ -257,7 +257,7 @@ def test_a_failing_migration_stops_the_container_before_the_server_starts(
 
     # Assert
     assert outcome["StatusCode"] != 0
-    assert 'extension "postgis" is not available' in logs
+    assert 'extension "vector" is not available' in logs
     assert "Uvicorn running" not in logs
 
 

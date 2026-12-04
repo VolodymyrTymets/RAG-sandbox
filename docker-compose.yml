@@ -7,22 +7,24 @@
 # password. EXPOSE_HOST=0.0.0.0 opens them to your network.
 
 services:
-  # PostgreSQL with PostGIS (the first Alembic revision creates the extension)
+  # PostgreSQL with pgvector (the first Alembic revision creates the extension). Keep the tag equal to the one in
+  # api/tests/utils/db.py.
   db:
-    image: postgis/postgis:16-3.4
+    image: pgvector/pgvector:0.8.7-pg16-bookworm
     restart: always
     env_file:
       - api/.env.development
     ports:
       - "${EXPOSE_HOST:-127.0.0.1}:${EXPOSE_POSTGRES_PORT:-5432}:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # A new name since pgvector replaced PostGIS: the old `pgdata` volume holds a database this image cannot serve.
+      - pgvectordata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 5s
       retries: 5
-      # amd64 PostGIS under emulation (Apple Silicon) needs longer than 5 tries for its first init
+      # The first start initialises the data directory, which can take longer than 5 tries
       start_period: 30s
     networks:
       - my_network
@@ -90,7 +92,7 @@ services:
       - my_network
 
 volumes:
-  pgdata:
+  pgvectordata:
   redisdata:
 
 networks:
