@@ -7,7 +7,7 @@
 |------|-----------------|---------------|-------------------------|
 | Account | `Account` | a person who can sign in | the profile |
 | Profile | `AccountProfile` | name, email and phone of an account | the account |
-| Identity | `AccountIdentity` | password, OTP and token hashes of an account | the profile |
+| Identity | `AccountIdentity` | password and refresh token hashes of an account | the profile |
 | Admin | `AccountRoleType.ADMIN` | may (later) upload documents | |
 | Client (user) | `AccountRoleType.CUSTOMER` | a user who asks questions | `client/`, the Next.js app |
 | File | `File` | an uploaded image stored in Postgres | a corpus document |

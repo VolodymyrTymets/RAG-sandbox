@@ -44,18 +44,21 @@ Scope breakdown, task 1.1, with the maintainer's notes (Docker at the root, `set
 | PostGIS | drop in 1.3 |
 
 ## Acceptance criteria
-- [ ] AC1 The keep/drop list is in the repo and covers every module under `api/app/`.
-- [ ] AC2 The dropped routes answer 404 and are absent from `openapi.json`; no dropped module, setting or
+- [x] AC1 The keep/drop list is in the repo and covers every module under `api/app/`.
+- [x] AC2 The dropped routes answer 404 and are absent from `openapi.json`; no dropped module, setting or
   dependency remains in `api/app/`.
-- [ ] AC3 On a fresh database the seeded admin and the three seeded clients sign in with the development password;
+- [x] AC3 On a fresh database the seeded admin and the three seeded clients sign in with the development password;
   a wrong password gets 401.
-- [ ] AC4 Migrations upgrade and downgrade cleanly; after upgrade the dropped tables and columns are gone.
+- [x] AC4 Migrations upgrade and downgrade cleanly; after upgrade the dropped tables and columns are gone.
 - [ ] AC5 From the repo root, `docker compose up -d --build` starts db, redis, api, worker and client; the API
   health route and the client page both answer; an edit to a client file shows without a rebuild.
 - [ ] AC6 `./set-ports.sh 3000` gives client 3000, API 3001, Postgres 3002, Redis 3003; `4000` gives 4000 to 4003.
 - [ ] AC7 Two checkouts in differently named directories run at once without port, container or volume clashes.
 - [ ] AC8 The API's CORS settings allow the client's origin for either base port.
 - [ ] AC9 `./move-env.sh <dir>` copies the root and `api/` env files into another checkout.
+
+AC5 to AC9 are not ticked: they are covered by tests or by runs under throwaway compose project names, not yet by a
+run with default project names in two real checkouts. See "Not verified" in the pull request.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

@@ -94,11 +94,11 @@ revision therefore never reaches existing data during this work.
 - executed how: API boots; health answers; `git grep -ni sentry -- api/app api/pyproject.toml` returns nothing
 
 ## Docs to update in this PR
-- [ ] spec.md checked off; ADR-106 (root compose, dev-server client); ADR-107 (password sign-in only, starter
+- [x] spec.md checked off; ADR-106 (root compose, dev-server client); ADR-107 (password sign-in only, starter
   modules removed; supersedes the OTP part of ADR-103)
-- [ ] CLAUDE.md dev-server row; README.md, api/README.md, client/README.md, docs/RUNBOOK.md (commands, ports,
+- [x] CLAUDE.md dev-server row; README.md, api/README.md, client/README.md, docs/RUNBOOK.md (commands, ports,
   seeded logins, database reset, `EXPOSE_HOST` warning, `COMPOSE_PROJECT_NAME`, old `api` volume)
-- [ ] docs/ARCHITECTURE.md (layout, sign-in and boot flows, Sentry row, landmines); docs/DOMAIN_GLOSSARY.md (Identity)
+- [x] docs/ARCHITECTURE.md (layout, sign-in and boot flows, Sentry row, landmines); docs/DOMAIN_GLOSSARY.md (Identity)
 
 ## Risks
 | Risk | Impact | Cheapest way to find out early |
