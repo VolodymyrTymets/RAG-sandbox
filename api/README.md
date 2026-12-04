@@ -3,7 +3,7 @@
 The backend of the RAG sandbox, a local RAG over the NestJS docs: a Python 3.14 + FastAPI REST API (`/api/v1`) with an arq background worker.
 
 **Today** it has what the starter kit provided: password sign-in, JWT access and refresh tokens, `ADMIN` and `CUSTOMER` roles, file storage in Postgres, seed data and a real-database test base.
-**Not built yet:** ingestion, search and chat (Ollama, pgvector, Kafka, LangChain, evaluation). See [what is planned](../docs/ARCHITECTURE.md#planned-not-built-yet).
+**Not built yet:** ingestion, search and chat (calls to Ollama, vector columns, Kafka events, LangChain, evaluation). See [what is planned](../docs/ARCHITECTURE.md#planned-not-built-yet).
 
 Run the commands below from `api/`. The [runbook](../docs/RUNBOOK.md) and `CLAUDE.md` give the same commands as run from the repo root.
 
@@ -11,7 +11,7 @@ Run the commands below from `api/`. The [runbook](../docs/RUNBOOK.md) and `CLAUD
 The whole stack, client included, is started from the repo root: see the [runbook](../docs/RUNBOOK.md). The API container migrates and seeds the database before it serves.
 
 ## Run it with uv
-The API and the worker run on your machine and need Postgres (with PostGIS) and Redis on `localhost`, as set in `.env.example`.
+The API and the worker run on your machine and need Postgres (with pgvector) and Redis on `localhost`, as set in `.env.example`.
 ```bash
 uv sync                                # Python 3.14 is fetched if missing
 cp .env.example .env

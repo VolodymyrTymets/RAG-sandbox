@@ -82,7 +82,6 @@ client/next-env.d.ts
 
 ```
 api/migrations/versions/0001_init.py
-api/migrations/versions/0002_seed_history.py
 api/alembic.ini
 api/docker-entrypoint.sh
 ```

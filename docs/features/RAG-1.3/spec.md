@@ -17,17 +17,17 @@ and P4 (fits 16 GB).
   pulling models (1.4, done); Neo4j; converting data from the PostGIS volume.
 
 ## Acceptance criteria
-- [ ] AC1 Given a clean checkout with env files, when `docker compose up -d --build` runs, then every service starts
+- [x] AC1 Given a clean checkout with env files, when `docker compose up -d --build` runs, then every service starts
       and `db`, `redis` and `kafka` report healthy.
-- [ ] AC2 Given the running stack, then the database has the `vector` extension, no `postgis` extension, and
+- [x] AC2 Given the running stack, then the database has the `vector` extension, no `postgis` extension, and
       `alembic check` reports no difference.
-- [ ] AC3 Given an empty database, when it migrates up, down to base and up again, then each step succeeds.
-- [ ] AC4 Given the running stack, then a topic can be created, produced to and consumed from inside the Kafka
+- [x] AC3 Given an empty database, when it migrates up, down to base and up again, then each step succeeds.
+- [x] AC4 Given the running stack, then a topic can be created, produced to and consumed from inside the Kafka
       container, and the broker is also reachable on its published host port.
-- [ ] AC5 Given Ollama running on the host, then the API container lists `qwen3:8b` and `bge-m3` at
+- [x] AC5 Given Ollama running on the host, then the API container lists `qwen3:8b` and `bge-m3` at
       `http://host.docker.internal:11434`.
-- [ ] AC6 `./set-ports.sh <BASE>` publishes Kafka on BASE+4.
-- [ ] AC7 The memory cost of the stack is measured and recorded (P4).
+- [x] AC6 `./set-ports.sh <BASE>` publishes Kafka on BASE+4.
+- [x] AC7 The memory cost of the stack is measured and recorded (P4).
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |
