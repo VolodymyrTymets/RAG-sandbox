@@ -19,7 +19,6 @@ from app.core.logging import configure_logging
 from app.core.queue import ArqQueueClient
 from app.core.request_id import RequestIdMiddleware
 from app.core.security_headers import SecurityHeadersMiddleware
-from app.core.sentry import init_sentry
 from app.routers import account, account_profile, account_role, auth, files
 from app.seeds.registry import seed_items
 from app.seeds.runner import run_seeds
@@ -80,7 +79,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
-    init_sentry(settings)
     # The Swagger UI, ReDoc and /openapi.json are served for local work only. `app.openapi()` does not need the served
     # route, so `python -m app.cli --export-openapi` works in every environment (POC-11.6, ADR-0033).
     serves_contract = settings.app_env in CONTRACT_PAGE_ENVS
