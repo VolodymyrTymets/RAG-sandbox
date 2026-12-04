@@ -141,7 +141,7 @@ async def test_upgrade_records_the_revision_and_installs_postgis(
     versions = await column(migrated.engine, "select version_num from alembic_version")
     extensions = await column(migrated.engine, "select extname from pg_extension")
 
-    assert versions == ["0002_seed_history"]
+    assert versions == ["0003_drop_unused"]
     assert "postgis" in extensions
 
 
@@ -201,8 +201,10 @@ async def test_the_schema_can_be_built_again_after_a_downgrade(
 
 
 async def test_downgrade_to_the_initial_revision_removes_only_seed_history(
-    migrated: EmptyDatabase,
+    empty_database: EmptyDatabase,
 ) -> None:
+    migrated = empty_database
+    await run(command.upgrade, "0002_seed_history")
     before = await schema_objects(migrated.engine)
 
     await run(command.downgrade, "0001_init")
@@ -219,3 +221,55 @@ async def test_downgrade_to_the_initial_revision_removes_only_seed_history(
     assert {kind: after[kind] - before[kind] for kind in before} == {
         kind: set() for kind in before
     }
+
+
+DROPPED_TABLES = {"Notification", "NotificationRecipient", "DeletedHistory"}
+DROPPED_COLUMNS = {
+    "otpHash",
+    "otpSalt",
+    "otpExpiresAt",
+    "resetTokenHash",
+    "resetTokenExpiresAt",
+}
+
+
+async def identity_columns(engine: AsyncEngine) -> set[str]:
+    return set(
+        await column(
+            engine,
+            "select column_name from information_schema.columns "
+            "where table_schema = 'public' and table_name = 'AccountIdentity'",
+        )
+    )
+
+
+async def test_head_holds_none_of_the_dropped_tables_and_columns(
+    migrated: EmptyDatabase,
+) -> None:
+    objects = await schema_objects(migrated.engine)
+
+    assert objects["tables"] & DROPPED_TABLES == set()
+    assert await identity_columns(migrated.engine) & DROPPED_COLUMNS == set()
+
+
+async def test_one_step_down_recreates_the_dropped_objects_and_up_drops_them_again(
+    migrated: EmptyDatabase,
+) -> None:
+    await run(command.downgrade, "-1")
+
+    objects = await schema_objects(migrated.engine)
+    assert DROPPED_TABLES <= objects["tables"]
+    assert {
+        "AccountIdentity_resetTokenHash_key",
+        "DeletedHistory_relationId_idx",
+    } <= objects["indexes"]
+    assert {
+        "NotificationRecipient_notificationId_fkey",
+        "NotificationRecipient_accountId_fkey",
+    } <= objects["foreign_keys"]
+    assert DROPPED_COLUMNS <= await identity_columns(migrated.engine)
+
+    await run(command.upgrade, "head")
+
+    assert await schema_objects(migrated.engine) == expected_objects()
+    await run(command.check)
