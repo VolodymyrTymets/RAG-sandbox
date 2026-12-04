@@ -1,4 +1,4 @@
-"""`move-env.sh`, which carries the gitignored env files into another checkout. Task: POC-11.2.
+"""`move-env.sh`, which carries the gitignored env files into another checkout. Task: POC-11.2, RAG-1.1.
 
 The script runs as its own process, from a copy in a temp "source" directory with canary files, so the repo's real env files are never read.
 """
@@ -10,13 +10,14 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[2] / "move-env.sh"
+SCRIPT = Path(__file__).resolve().parents[3] / "move-env.sh"
 
 
 @pytest.fixture
 def source(tmp_path: Path) -> Path:
     directory = tmp_path / "source"
     directory.mkdir()
+    (directory / "api").mkdir()
     shutil.copy(SCRIPT, directory / "move-env.sh")
     return directory
 
@@ -25,6 +26,7 @@ def source(tmp_path: Path) -> Path:
 def target(tmp_path: Path) -> Path:
     directory = tmp_path / "target"
     directory.mkdir()
+    (directory / "api").mkdir()
     return directory
 
 
@@ -44,16 +46,23 @@ def run(source: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+ENV_FILES = (".env", "api/.env", "api/.env.development", "api/.env.test")
+
+
+def files_under(directory: Path) -> list[Path]:
+    return [path for path in directory.rglob("*") if path.is_file()]
+
+
 def test_every_existing_env_file_is_copied_byte_for_byte(
     source: Path, target: Path
 ) -> None:
-    for name in (".env", ".env.development", ".env.test"):
+    for name in ENV_FILES:
         (source / name).write_text(f"CANARY={name}\n")
 
     result = run(source, str(target))
 
     assert result.returncode == 0, result.stderr
-    for name in (".env", ".env.development", ".env.test"):
+    for name in ENV_FILES:
         assert (target / name).read_bytes() == (source / name).read_bytes()
         assert f"copied {name}" in result.stdout
 
@@ -64,8 +73,8 @@ def test_a_missing_file_is_skipped_and_named(source: Path, target: Path) -> None
     result = run(source, str(target))
 
     assert result.returncode == 0
-    assert "skipped .env.development (not found)" in result.stdout
-    assert not (target / ".env.development").exists()
+    assert "skipped api/.env.development (not found)" in result.stdout
+    assert not (target / "api" / ".env.development").exists()
 
 
 def test_no_env_file_at_all_exits_1_and_copies_nothing(
@@ -75,21 +84,33 @@ def test_no_env_file_at_all_exits_1_and_copies_nothing(
 
     assert result.returncode == 1
     assert "nothing to move" in result.stderr
-    assert list(target.iterdir()) == []
+    assert files_under(target) == []
+
+
+def test_a_target_without_an_api_directory_is_refused_and_nothing_is_copied(
+    source: Path, target: Path
+) -> None:
+    (source / ".env").write_text("A=1\n")
+    (target / "api").rmdir()
+
+    result = run(source, str(target))
+
+    assert (result.returncode, "no api/ directory" in result.stderr) == (1, True)
+    assert files_under(target) == []
 
 
 def test_an_existing_target_file_is_refused_and_nothing_is_copied(
     source: Path, target: Path
 ) -> None:
     (source / ".env").write_text("A=1\n")
-    (source / ".env.test").write_text("B=2\n")
-    (target / ".env.test").write_text("THEIRS=1\n")
+    (source / "api" / ".env.test").write_text("B=2\n")
+    (target / "api" / ".env.test").write_text("THEIRS=1\n")
 
     result = run(source, str(target))
 
     assert result.returncode == 1
     assert "refusing to overwrite" in result.stderr
-    assert (target / ".env.test").read_text() == "THEIRS=1\n"
+    assert (target / "api" / ".env.test").read_text() == "THEIRS=1\n"
     assert not (target / ".env").exists()
 
 

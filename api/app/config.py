@@ -14,12 +14,8 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-# The local web apps (5173, 5174) that the Node base allowed. Ports move when a fork
-# changes them, hence the CORS_ORIGINS override.
-DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
-    "http://localhost:5173",
-    "http://localhost:5174",
-)
+# The web client's dev server. ./set-ports.sh moves it, hence the CORS_ORIGINS override.
+DEFAULT_CORS_ORIGINS: tuple[str, ...] = ("http://localhost:3000",)
 
 
 # ADR-0004: SQLAlchemy async with the asyncpg driver; any other scheme fails at boot.

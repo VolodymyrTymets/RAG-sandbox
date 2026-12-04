@@ -3,8 +3,8 @@ import pytest
 from app.config import DEFAULT_CORS_ORIGINS, parse_cors_origins
 
 
-def test_falls_back_to_the_local_web_app_origins_when_unset() -> None:
-    assert parse_cors_origins(None) == list(DEFAULT_CORS_ORIGINS)
+def test_falls_back_to_the_local_web_client_origin_when_unset() -> None:
+    assert parse_cors_origins(None) == ["http://localhost:3000"]
 
 
 @pytest.mark.parametrize("raw", ["", " , "], ids=["empty", "blank"])

@@ -14,7 +14,7 @@ EXPECTED = {
     "referrer-policy": "no-referrer",
     "cache-control": "no-store",
 }
-WEB_APP = "http://localhost:5173"
+WEB_APP = "http://localhost:3000"
 
 
 def make_client() -> TestClient:

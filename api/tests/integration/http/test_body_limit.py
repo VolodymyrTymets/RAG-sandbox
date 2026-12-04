@@ -9,7 +9,7 @@ from app.core.body_limit import TOO_LARGE_BODY, BodyLimitMiddleware
 from app.main import create_app
 
 LIMIT = 1024
-WEB_APP = "http://localhost:5173"
+WEB_APP = "http://localhost:3000"
 
 
 def make_app(handled: list[int]) -> FastAPI:
