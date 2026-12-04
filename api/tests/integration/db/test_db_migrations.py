@@ -1,4 +1,4 @@
-"""The initial revision on a real Postgres with PostGIS (rule P8): upgrade, check, downgrade.
+"""The initial revision on a real Postgres with pgvector (rule P8): upgrade, check, downgrade.
 
 Each test gets a database of its own, created on the test server (a container, or TEST_DATABASE_URL; see `database_url`) and dropped afterwards:
 the extension and the enum types are database-wide, so a schema would not isolate them. Only a database this
@@ -26,8 +26,8 @@ from app.core.db import Base, create_engine
 
 DATABASE_PREFIX = "poc_migrations_"
 
-# Objects PostGIS and Alembic put in the database themselves.
-FOREIGN_TABLES = {"alembic_version", "spatial_ref_sys"}
+# The table Alembic puts in the database itself.
+FOREIGN_TABLES = {"alembic_version"}
 
 
 @dataclass
@@ -107,7 +107,7 @@ async def schema_objects(engine: AsyncEngine) -> dict[str, set[str]]:
             await column(
                 engine,
                 "select indexname from pg_indexes where schemaname = 'public' "
-                "and tablename not in ('alembic_version', 'spatial_ref_sys')",
+                "and tablename <> 'alembic_version'",
             )
         ),
         "foreign_keys": set(
@@ -135,14 +135,15 @@ def expected_objects() -> dict[str, set[str]]:
     }
 
 
-async def test_upgrade_records_the_revision_and_installs_postgis(
+async def test_upgrade_records_the_revision_and_installs_vector_only(
     migrated: EmptyDatabase,
 ) -> None:
     versions = await column(migrated.engine, "select version_num from alembic_version")
     extensions = await column(migrated.engine, "select extname from pg_extension")
 
-    assert versions == ["0003_drop_unused"]
-    assert "postgis" in extensions
+    assert "vector" in extensions
+    assert versions == ["0001_init"]
+    assert "postgis" not in extensions
 
 
 async def test_upgrade_builds_exactly_the_objects_the_models_declare(
@@ -171,7 +172,7 @@ async def test_check_fails_when_the_database_lacks_an_index_the_models_declare(
     }
 
 
-async def test_downgrade_removes_every_application_object_and_keeps_postgis(
+async def test_downgrade_removes_every_application_object_and_keeps_vector(
     migrated: EmptyDatabase,
 ) -> None:
     await run(command.downgrade, "base")
@@ -186,7 +187,7 @@ async def test_downgrade_removes_every_application_object_and_keeps_postgis(
         "foreign_keys": set(),
     }
     assert versions == []
-    assert "postgis" in extensions
+    assert "vector" in extensions
 
 
 async def test_the_schema_can_be_built_again_after_a_downgrade(
@@ -198,29 +199,6 @@ async def test_the_schema_can_be_built_again_after_a_downgrade(
 
     assert await schema_objects(migrated.engine) == expected_objects()
     await run(command.check)
-
-
-async def test_downgrade_to_the_initial_revision_removes_only_seed_history(
-    empty_database: EmptyDatabase,
-) -> None:
-    migrated = empty_database
-    await run(command.upgrade, "0002_seed_history")
-    before = await schema_objects(migrated.engine)
-
-    await run(command.downgrade, "0001_init")
-
-    after = await schema_objects(migrated.engine)
-    versions = await column(migrated.engine, "select version_num from alembic_version")
-    assert versions == ["0001_init"]
-    assert {kind: before[kind] - after[kind] for kind in before} == {
-        "tables": {"SeedHistory"},
-        "enums": set(),
-        "indexes": {"SeedHistory_pkey", "SeedHistory_name_key"},
-        "foreign_keys": set(),
-    }
-    assert {kind: after[kind] - before[kind] for kind in before} == {
-        kind: set() for kind in before
-    }
 
 
 DROPPED_TABLES = {"Notification", "NotificationRecipient", "DeletedHistory"}
@@ -250,26 +228,3 @@ async def test_head_holds_none_of_the_dropped_tables_and_columns(
 
     assert objects["tables"] & DROPPED_TABLES == set()
     assert await identity_columns(migrated.engine) & DROPPED_COLUMNS == set()
-
-
-async def test_one_step_down_recreates_the_dropped_objects_and_up_drops_them_again(
-    migrated: EmptyDatabase,
-) -> None:
-    await run(command.downgrade, "-1")
-
-    objects = await schema_objects(migrated.engine)
-    assert DROPPED_TABLES <= objects["tables"]
-    assert {
-        "AccountIdentity_resetTokenHash_key",
-        "DeletedHistory_relationId_idx",
-    } <= objects["indexes"]
-    assert {
-        "NotificationRecipient_notificationId_fkey",
-        "NotificationRecipient_accountId_fkey",
-    } <= objects["foreign_keys"]
-    assert DROPPED_COLUMNS <= await identity_columns(migrated.engine)
-
-    await run(command.upgrade, "head")
-
-    assert await schema_objects(migrated.engine) == expected_objects()
-    await run(command.check)

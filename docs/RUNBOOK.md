@@ -3,12 +3,13 @@
 > How to run this project, and what goes wrong. Commands run from the repo root.
 
 ## First run
-Prerequisites: Docker. For work outside the containers: uv (fetches Python 3.14), Node 24 with pnpm 12.4.2.
+Prerequisites: Docker, and [Ollama](https://ollama.com) running on the host (it is not part of the stack, ADR-108) with `ollama pull qwen3:8b` and `ollama pull bge-m3`. Nothing calls it yet. For work outside the containers: uv (fetches Python 3.14), Node 24 with pnpm 12.4.2.
 
 ```bash
 cp api/.env.development.example api/.env.development
 # set JWT_SECRET and JWT_REFRESH_TOKEN_SECRET to two different 32+ character values, e.g. `openssl rand -hex 32`
-docker compose up -d --build           # db, redis, api, worker, client
+docker compose up -d --build           # db, redis, kafka, api, worker, client
+docker compose ps                      # db, redis and kafka show (healthy)
 curl localhost:3001/api/v1/health      # {"status":"ok"}
 open http://localhost:3000             # the client dev server; source edits reload
 ```
@@ -21,11 +22,16 @@ uv --directory api sync
 pnpm --dir client install --frozen-lockfile
 ```
 
+In both development env files, `OLLAMA_LLM` and `OLLAMA_EMB` are `http://host.docker.internal:11434` for containers (`api/.env.development`) and `http://localhost:11434` for a run on the host (`api/.env`). Check Ollama from the API container:
+```bash
+docker compose exec api python -c "import urllib.request as u; print(u.urlopen('http://host.docker.internal:11434/api/tags').read())"
+```
+
 ## Signing in
 The seeds create `admin+d1@example.com` and `customer+d1@example.com` to `customer+d3@example.com`. All four use `DEV_SEED_PASSWORD` from `api/app/seeds/items/init_admin.py`. They exist in development environments only.
 
 ## Ports and a second checkout
-`./set-ports.sh <BASE>` sets client BASE, API BASE+1, Postgres BASE+2, Redis BASE+3 (for example `3000` here, `4000` in a second checkout). It writes `.env`, `api/.env` and, if the development env file exists, its `CORS_ORIGINS` line. Restart the stack afterwards.
+`./set-ports.sh <BASE>` sets client BASE, API BASE+1, Postgres BASE+2, Redis BASE+3, Kafka BASE+4 (for example `3000` here, `4000` in a second checkout). It writes `.env`, `api/.env` and, if the development env file exists, its `CORS_ORIGINS` line. Restart the stack afterwards.
 
 `./move-env.sh [--force] <other checkout>` copies the gitignored env files (root and `api/`). Run it before `set-ports.sh` in the new checkout.
 
@@ -44,19 +50,23 @@ See the command map in `CLAUDE.md`. The full backend suite is `uv --directory ap
 ## Resetting the database
 `docker compose down -v` deletes the database and the queue; the next start migrates and seeds again. A database seeded before RAG-1.1 needs this: its sample users have no password.
 
+Since RAG-1.3 the database lives in the `pgvectordata` volume and has a new migration history, so the next start seeds a fresh database. The old `pgdata` volume is not read or deleted; `docker volume ls` shows it. A host database still at revision `0003_drop_unused` fails to migrate (`Can't locate revision`): drop and recreate it.
+
 Before RAG-1.1 the stack was started from `api/`, as compose project `api`. Its volumes are not reused and not deleted; remove them yourself when you no longer need the data.
 
 ## Common failures
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | API container exits: `jwt_secret must be at least 32 characters` | placeholder secrets in the development env file | set both secrets |
-| `port is already allocated` | another Postgres, Redis or stack on 3000, 3001, 5432 or 6379 | `./set-ports.sh <BASE_PORT>` |
+| `port is already allocated` | another Postgres, Redis, Kafka or stack on 3000, 3001, 5432, 6379 or 9092 | `./set-ports.sh <BASE_PORT>` |
 | Seeded user gets 401 with the development password | database seeded before RAG-1.1 | reset the database |
+| Database tests fail with `extension "vector" is not available` | the test env file sets `TEST_DATABASE_URL` to a Postgres without pgvector | install pgvector on that server, or run with `TEST_DATABASE_URL=` to use a container |
+| Containers cannot reach Ollama | Ollama is not running, or the env file says `localhost` | start Ollama; use `host.docker.internal` in `api/.env.development` |
 | Browser blocks API calls from the client (CORS) | `CORS_ORIGINS` names another port | set it to the client's origin, or run `./set-ports.sh` |
 | Queue tests fail to connect to `localhost:6379` | the test env file sets `TEST_REDIS_URL` and no Redis runs there | start one, or run with `TEST_REDIS_URL=` to use a container |
 
 ## Network exposure
-Ports are published on `127.0.0.1`. `EXPOSE_HOST=0.0.0.0` opens them to your network, including sample users whose password is public in this repo, and a Redis without a password. Do not do that on a network you do not control.
+Ports are published on `127.0.0.1`. `EXPOSE_HOST=0.0.0.0` opens them to your network, including sample users whose password is public in this repo, and a Redis and a Kafka without authentication. Do not do that on a network you do not control. Kafka tells its clients to connect to `localhost`, so using it from another machine also needs a different advertised address.
 
 ## Release
 None. Deployment is out of scope.

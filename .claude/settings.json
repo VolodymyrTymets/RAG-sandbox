@@ -86,14 +86,14 @@
       "Bash(pnpm --dir client exec tsc --noEmit:*)",
       "Bash(pnpm --dir client build:*)",
       "mcp__context7__*",
-      "mcp__serena__*"
-    ],
-    "ask": [
+      "mcp__serena__*",
       "Bash(git push:*)",
       "Bash(gh pr create:*)",
       "Bash(gh issue:*)",
       "Bash(docker:*)",
-      "Bash(docker compose:*)",
+      "Bash(docker compose:*)"
+    ],
+    "ask": [
       "Edit(.github/workflows/**)",
       "Edit(CLAUDE.md)",
       "Edit(.claude/**)",

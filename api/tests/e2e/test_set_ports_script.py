@@ -43,7 +43,7 @@ def env_values(project: Path, name: str = ".env") -> dict[str, str]:
     return dict(line.split("=", 1) for line in lines if "=" in line)
 
 
-def test_base_port_gives_client_api_postgres_and_redis_consecutive_ports(
+def test_base_port_gives_client_api_postgres_redis_and_kafka_consecutive_ports(
     project: Path,
 ) -> None:
     result = run(project, "4000")
@@ -54,6 +54,7 @@ def test_base_port_gives_client_api_postgres_and_redis_consecutive_ports(
         "EXPOSE_API_PORT": "4001",
         "EXPOSE_POSTGRES_PORT": "4002",
         "EXPOSE_REDIS_PORT": "4003",
+        "EXPOSE_KAFKA_PORT": "4004",
     }
 
 

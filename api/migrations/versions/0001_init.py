@@ -1,20 +1,17 @@
-"""Initial schema: the final state of the four Prisma migrations of the Node base.
+"""Initial schema: the `vector` extension and the tables of the current models.
 
 Revision ID: 0001_init
 Revises: (none)
 
-Folded in, in the Node repo's order: `20260917083733_init`, `20260918115126_kan_6_postgres_file_storage`
-(`File.key` replaced by `File.content`, a bytea), `20260918130652_kan_6_drop_file_status` (no `FileStatus`
-enum, no `File.status`) and `20260921070817_kan_12_password_auth` (reset-token columns and the unique email).
-Two deliberate differences from the Node schema: `AccountProfile` has no `SSN` or `is18YearOld` column
-(ADR-0015), and there is no `Migration` table, because Alembic's `alembic_version` records which revisions
-ran (ADR-0018).
+RAG-1.3 squashed the earlier `0001_init`, `0002_seed_history` and `0003_drop_unused` into this one when pgvector
+replaced PostGIS (ADR-109). A database stamped with an old head cannot upgrade; recreate it (docs/RUNBOOK.md,
+"Resetting the database").
 
 This file is frozen: it names every table and column itself and imports nothing from `app`, so a later change
 to a model cannot change what this revision builds. Any schema change is a new revision.
 
-Rollback: `alembic downgrade base` drops the nine tables (their indexes and foreign keys go with them) and the
-`AccountRoleType` and `FileType` enum types. It leaves the `postgis` extension installed, because other objects
+Rollback: `alembic downgrade base` drops the seven tables (their indexes and foreign keys go with them) and the
+`AccountRoleType` and `FileType` enum types. It leaves the `vector` extension installed, because other objects
 in the database may depend on it. The rows in the dropped tables are gone for good, so dump a database that
 holds data before downgrading it.
 """
@@ -76,7 +73,7 @@ def foreign_key(
 
 
 def upgrade() -> None:
-    op.execute('CREATE EXTENSION IF NOT EXISTS "postgis"')
+    op.execute("CREATE EXTENSION IF NOT EXISTS vector")
     op.execute("CREATE TYPE \"AccountRoleType\" AS ENUM ('CUSTOMER', 'ADMIN')")
     op.execute("CREATE TYPE \"FileType\" AS ENUM ('IMG', 'VIDEO')")
 
@@ -122,27 +119,14 @@ def upgrade() -> None:
         sa.Column("accountId", sa.Text(), nullable=False),
         sa.Column("hash", sa.Text(), nullable=True),
         sa.Column("salt", sa.Text(), nullable=True),
-        sa.Column("otpHash", sa.Text(), nullable=True),
-        sa.Column("otpSalt", sa.Text(), nullable=True),
-        sa.Column("otpExpiresAt", TIMESTAMP_3, nullable=True),
-        # sha256 of the refresh token and of the reset token, never the tokens (rule P5).
+        # sha256 of the refresh token, never the token (rule P5).
         sa.Column("refreshToken", sa.Text(), nullable=True),
         deleted_column(),
-        # Last, in this order: the Node `kan_12_password_auth` migration appended them to the existing
-        # table, and pg_dump (the parity diff of task 2.5) prints columns in their physical order.
-        sa.Column("resetTokenExpiresAt", TIMESTAMP_3, nullable=True),
-        sa.Column("resetTokenHash", sa.Text(), nullable=True),
         sa.PrimaryKeyConstraint("id", name="AccountIdentity_pkey"),
         foreign_key("AccountIdentity", "accountId", "Account", on_delete="RESTRICT"),
     )
     op.create_index(
         "AccountIdentity_accountId_key", "AccountIdentity", ["accountId"], unique=True
-    )
-    op.create_index(
-        "AccountIdentity_resetTokenHash_key",
-        "AccountIdentity",
-        ["resetTokenHash"],
-        unique=True,
     )
     op.create_index("AccountIdentity_deleted_idx", "AccountIdentity", ["deleted"])
 
@@ -199,53 +183,23 @@ def upgrade() -> None:
     op.create_index("AccountProfile_deleted_idx", "AccountProfile", ["deleted"])
 
     op.create_table(
-        "Notification",
+        "SeedHistory",
         id_column(),
+        sa.Column("name", sa.Text(), nullable=False),
+        sa.Column(
+            "successful", sa.Boolean(), server_default=sa.text("false"), nullable=False
+        ),
+        sa.Column("result", sa.Text(), nullable=True),
         created_at_column(),
-        updated_at_column(),
-        deleted_column(),
-        sa.Column("message", sa.Text(), nullable=False),
-        sa.Column("type", sa.Text(), nullable=False),
-        sa.PrimaryKeyConstraint("id", name="Notification_pkey"),
+        sa.PrimaryKeyConstraint("id", name="SeedHistory_pkey"),
     )
-
-    op.create_table(
-        "NotificationRecipient",
-        sa.Column("notificationId", sa.Text(), nullable=False),
-        sa.Column("accountId", sa.Text(), nullable=False),
-        deleted_column(),
-        sa.PrimaryKeyConstraint(
-            "notificationId", "accountId", name="NotificationRecipient_pkey"
-        ),
-        foreign_key(
-            "NotificationRecipient",
-            "notificationId",
-            "Notification",
-            on_delete="RESTRICT",
-        ),
-        foreign_key(
-            "NotificationRecipient", "accountId", "Account", on_delete="RESTRICT"
-        ),
-    )
-
-    op.create_table(
-        "DeletedHistory",
-        id_column(),
-        sa.Column("relationId", sa.Text(), nullable=False),
-        # A flag, not a timestamp, despite the name; kept for schema parity.
-        sa.Column("deletedAt", sa.Boolean(), nullable=False),
-        sa.Column("deletedBy", sa.Text(), nullable=True),
-        sa.PrimaryKeyConstraint("id", name="DeletedHistory_pkey"),
-    )
-    op.create_index("DeletedHistory_relationId_idx", "DeletedHistory", ["relationId"])
+    op.create_index("SeedHistory_name_key", "SeedHistory", ["name"], unique=True)
 
 
 def downgrade() -> None:
     # Reverse order of creation; a table's indexes and foreign keys go with it.
     for table in (
-        "DeletedHistory",
-        "NotificationRecipient",
-        "Notification",
+        "SeedHistory",
         "AccountProfile",
         "File",
         "AccountIdentity",
@@ -257,4 +211,4 @@ def downgrade() -> None:
 
     op.execute('DROP TYPE "FileType"')
     op.execute('DROP TYPE "AccountRoleType"')
-    # The postgis extension is left in place (see the module docstring).
+    # The vector extension is left in place (see the module docstring).

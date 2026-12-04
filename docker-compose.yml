@@ -1,28 +1,31 @@
-# The development stack (ADR-106): Postgres, Redis, the API, the worker and the web client. Run from the repo root.
+# The development stack (ADR-106): Postgres, Redis, Kafka, the API, the worker and the web client. Run from the repo root.
+# Ollama is not in it: it runs on the host, which gives it the GPU (ADR-108).
 #   cp api/.env.development.example api/.env.development   # then set two different 32+ character JWT secrets
 #   docker compose up -d --build
 # The API and the worker read api/.env.development. The root .env is read by compose only to fill the ${EXPOSE_*} host
 # ports below (./set-ports.sh writes them); container-internal ports never change. Ports are published on 127.0.0.1 only:
-# the stack runs APP_ENV=development, which seeds users with a password written in this public repo, and Redis has no
-# password. EXPOSE_HOST=0.0.0.0 opens them to your network.
+# the stack runs APP_ENV=development, which seeds users with a password written in this public repo, and Redis and
+# Kafka have no authentication. EXPOSE_HOST=0.0.0.0 opens them to your network.
 
 services:
-  # PostgreSQL with PostGIS (the first Alembic revision creates the extension)
+  # PostgreSQL with pgvector (the first Alembic revision creates the extension). Keep the tag equal to the one in
+  # api/tests/utils/db.py.
   db:
-    image: postgis/postgis:16-3.4
+    image: pgvector/pgvector:0.8.7-pg16-bookworm
     restart: always
     env_file:
       - api/.env.development
     ports:
       - "${EXPOSE_HOST:-127.0.0.1}:${EXPOSE_POSTGRES_PORT:-5432}:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # A new name since pgvector replaced PostGIS: the old `pgdata` volume holds a database this image cannot serve.
+      - pgvectordata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 5s
       retries: 5
-      # amd64 PostGIS under emulation (Apple Silicon) needs longer than 5 tries for its first init
+      # The first start initialises the data directory, which can take longer than 5 tries
       start_period: 30s
     networks:
       - my_network
@@ -40,6 +43,45 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    networks:
+      - my_network
+
+  # Kafka: ingestion events (Phase 3; nothing connects yet). One KRaft node that is broker and controller, without
+  # ZooKeeper or authentication. Containers connect to kafka:19092, programs on the host to localhost on the published
+  # port: Kafka tells each client which address to use, so the two need their own listeners.
+  kafka:
+    image: apache/kafka:4.3.2
+    restart: always
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: PLAINTEXT://:19092,PLAINTEXT_HOST://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:19092,PLAINTEXT_HOST://localhost:${EXPOSE_KAFKA_PORT:-9092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      # One node: the internal topics cannot have more than one replica.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      # The default is 1 GB, too much for a 16 GB machine that also runs the models.
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    ports:
+      - "${EXPOSE_HOST:-127.0.0.1}:${EXPOSE_KAFKA_PORT:-9092}:9092"
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    healthcheck:
+      # The tool starts its own JVM, so it gets a small heap rather than the broker's.
+      test: ["CMD-SHELL", "KAFKA_HEAP_OPTS=-Xmx64m /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:19092 > /dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
     networks:
       - my_network
 
@@ -90,8 +132,9 @@ services:
       - my_network
 
 volumes:
-  pgdata:
+  pgvectordata:
   redisdata:
+  kafkadata:
 
 networks:
   my_network:
