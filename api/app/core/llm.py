@@ -1,0 +1,46 @@
+"""The LangChain clients for the Ollama models, and the guard that keeps tracing local. Task: RAG-1.5 (ADR-110).
+
+Building a client opens no connection, so the app boots with Ollama down.
+"""
+
+from collections.abc import Mapping
+
+from langchain_ollama import ChatOllama, OllamaEmbeddings
+
+from app.config import Settings
+
+# `langchain-core` brings LangSmith, which sends every prompt and document to its cloud service once one of these is on.
+_TRACING_VARIABLES = (
+    "LANGSMITH_TRACING",
+    "LANGSMITH_TRACING_V2",
+    "LANGCHAIN_TRACING",
+    "LANGCHAIN_TRACING_V2",
+)
+_OFF_VALUES = frozenset({"", "0", "false", "no", "off"})
+
+
+class CloudTracingError(RuntimeError):
+    """A cloud tracing variable is on, which rule P1 (everything runs locally) does not allow."""
+
+
+def forbid_cloud_tracing(environ: Mapping[str, str]) -> None:
+    """Refuse to go on when `environ` turns LangSmith tracing on; the message names the variables, never a value."""
+    enabled = [
+        name
+        for name in _TRACING_VARIABLES
+        if environ.get(name, "").strip().lower() not in _OFF_VALUES
+    ]
+    if enabled:
+        raise CloudTracingError(
+            f"unset {', '.join(enabled)}: cloud tracing is not allowed"
+        )
+
+
+def create_chat_model(settings: Settings) -> ChatOllama:
+    return ChatOllama(model=settings.ollama_llm_model, base_url=settings.ollama_llm)
+
+
+def create_embeddings(settings: Settings) -> OllamaEmbeddings:
+    return OllamaEmbeddings(
+        model=settings.ollama_emb_model, base_url=settings.ollama_emb
+    )

@@ -2,7 +2,9 @@
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from httpx import Response
+
+# The TestClient answers with httpx2 once it is installed, and langsmith (via langchain-ollama) installs it.
+from httpx2 import Response
 
 from app.config import DEFAULT_CORS_ORIGINS, Settings
 from app.main import create_app

@@ -1,6 +1,7 @@
 """The FastAPI application: create_app() with lifespan and CORS, a health route, and include_router for every module in routers/. Tasks: 1.5, 4.1. The OpenAPI export command is in app/cli.py."""
 
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any, Literal
@@ -15,6 +16,7 @@ from app.config import Settings, get_settings
 from app.core.body_limit import BodyLimitMiddleware
 from app.core.db import create_engine, create_session_factory
 from app.core.errors import ErrorResponse, register_error_handlers
+from app.core.llm import forbid_cloud_tracing
 from app.core.logging import configure_logging
 from app.core.queue import ArqQueueClient
 from app.core.request_id import RequestIdMiddleware
@@ -79,6 +81,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+    # Rule P1: LangSmith reads the process environment, not our Settings, so that is what is checked.
+    forbid_cloud_tracing(os.environ)
     # The Swagger UI, ReDoc and /openapi.json are served for local work only. `app.openapi()` does not need the served
     # route, so `python -m app.cli --export-openapi` works in every environment (POC-11.6, ADR-0033).
     serves_contract = settings.app_env in CONTRACT_PAGE_ENVS
