@@ -5,3 +5,6 @@
 # Claude Code local state
 .claude/settings.local.json
 .claude/.state/
+
+# Host ports for docker compose, written by ./set-ports.sh
+.env

@@ -1,9 +1,10 @@
-# The development stack (task 11.2, ADR-0031): Postgres, Redis, the API and the worker.
-#   cp .env.development.example .env.development   # then set two different 32+ character JWT secrets
+# The development stack (ADR-106): Postgres, Redis, the API, the worker and the web client. Run from the repo root.
+#   cp api/.env.development.example api/.env.development   # then set two different 32+ character JWT secrets
 #   docker compose up -d --build
-# Containers read .env.development. The root .env is read by compose only to fill the ${EXPOSE_*} host ports below
-# (./set-ports.sh writes them); container-internal ports never change. Ports are published on 127.0.0.1 only: the stack runs
-# APP_ENV=development, which returns OTP codes in responses and seeds an admin, and Redis has no password. EXPOSE_HOST=0.0.0.0 opens them.
+# The API and the worker read api/.env.development. The root .env is read by compose only to fill the ${EXPOSE_*} host
+# ports below (./set-ports.sh writes them); container-internal ports never change. Ports are published on 127.0.0.1 only:
+# the stack runs APP_ENV=development, which seeds users with a password written in this public repo, and Redis has no
+# password. EXPOSE_HOST=0.0.0.0 opens them to your network.
 
 services:
   # PostgreSQL with PostGIS (the first Alembic revision creates the extension)
@@ -11,7 +12,7 @@ services:
     image: postgis/postgis:16-3.4
     restart: always
     env_file:
-      - .env.development
+      - api/.env.development
     ports:
       - "${EXPOSE_HOST:-127.0.0.1}:${EXPOSE_POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -45,12 +46,12 @@ services:
   # The API. Its entrypoint waits for Postgres, migrates and seeds, then serves (ADR-0030).
   api:
     build:
-      context: .
+      context: ./api
       target: development
     ports:
       - "${EXPOSE_HOST:-127.0.0.1}:${EXPOSE_API_PORT:-3001}:3001"
     env_file:
-      - .env.development
+      - api/.env.development
     depends_on:
       db:
         condition: service_healthy
@@ -62,15 +63,29 @@ services:
   # The arq worker. It never migrates; the API container owns the schema.
   worker:
     build:
-      context: .
+      context: ./api
       target: worker
     env_file:
-      - .env.development
+      - api/.env.development
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
+    networks:
+      - my_network
+
+  # The Next.js dev server (never a production image). Source is mounted for live reload; dependencies and build
+  # output stay in container volumes, so the host's macOS binaries never reach the Linux container.
+  client:
+    build:
+      context: ./client
+    ports:
+      - "${EXPOSE_HOST:-127.0.0.1}:${EXPOSE_CLIENT_PORT:-3000}:3000"
+    volumes:
+      - ./client:/app
+      - /app/node_modules
+      - /app/.next
     networks:
       - my_network
 
