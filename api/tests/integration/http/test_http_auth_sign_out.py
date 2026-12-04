@@ -11,25 +11,20 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
-from utils.auth import sign_up
+from utils.auth import register_and_sign_in
 from utils.client import running_client
 from utils.jwt import ACCESS_KEY, REFRESH_KEY
-from utils.queue import FakeQueue
 
 from app.config import Settings
-from app.core.db import create_session_factory
+from app.core.db import create_session_factory, utc_now
 from app.core.logging import JsonFormatter
 from app.core.security import TokenType, issue_token
-from app.dependencies import get_queue
 from app.main import create_app
 from app.models import Account, AccountIdentity, AccountProfile
-from app.services.account import AccountService
 
 SIGN_OUT_PATH = "/api/v1/auth/sign-out"
 REFRESH_PATH = "/api/v1/auth/refresh"
 ACCOUNT_PATH = "/api/v1/account"
-OTP_REQUEST_PATH = "/api/v1/auth/otp/request"
-OTP_VERIFY_PATH = "/api/v1/auth/otp/verify"
 PHRASE = "correct-horse-battery"
 UNAUTHORIZED = {
     "error": {
@@ -49,7 +44,6 @@ def make_app(database_url: str) -> FastAPI:
             jwt_refresh_token_secret=REFRESH_KEY,
         )
     )
-    app.dependency_overrides[get_queue] = lambda: FakeQueue()
     return app
 
 
@@ -68,9 +62,6 @@ async def identity_of(engine: AsyncEngine, column: Any, where: Any) -> Any:
                 select(
                     AccountIdentity.hash,
                     AccountIdentity.refresh_token.label("refresh_token"),
-                    AccountIdentity.otp_hash.label("otp_hash"),
-                    AccountIdentity.otp_salt.label("otp_salt"),
-                    AccountIdentity.otp_expires_at.label("otp_expires_at"),
                 )
                 .join(
                     AccountProfile,
@@ -86,7 +77,7 @@ async def test_sign_out_answers_204_with_no_body_and_clears_the_refresh_hash_not
 ) -> None:
     email = unique_email()
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, email, PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, email, PHRASE)
 
         response = await client.post(SIGN_OUT_PATH, headers=tokens.headers)
 
@@ -97,9 +88,10 @@ async def test_sign_out_answers_204_with_no_body_and_clears_the_refresh_hash_not
 
 async def test_the_refresh_token_is_rejected_after_sign_out_and_the_access_token_still_works(
     module_database_url: str,
+    db_engine: AsyncEngine,
 ) -> None:
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, unique_email(), PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, unique_email(), PHRASE)
         await client.post(SIGN_OUT_PATH, headers=tokens.headers)
 
         refresh = await client.post(REFRESH_PATH, headers=tokens.refresh_headers)
@@ -114,10 +106,12 @@ async def test_the_refresh_token_is_rejected_after_sign_out_and_the_access_token
 
 @pytest.mark.parametrize("case", ["missing", "garbage", "refresh-token"])
 async def test_sign_out_without_a_valid_access_token_is_401_unauthorized(
-    module_database_url: str, case: str
+    module_database_url: str,
+    case: str,
+    db_engine: AsyncEngine,
 ) -> None:
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, unique_email(), PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, unique_email(), PHRASE)
         headers: dict[str, dict[str, str]] = {
             "missing": {},
             "garbage": bearer("garbage"),
@@ -136,9 +130,11 @@ async def test_sign_out_without_a_valid_access_token_is_401_unauthorized(
     assert still_refreshable.status_code == 200
 
 
-async def test_a_second_sign_out_is_204(module_database_url: str) -> None:
+async def test_a_second_sign_out_is_204(
+    module_database_url: str, db_engine: AsyncEngine
+) -> None:
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, unique_email(), PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, unique_email(), PHRASE)
         first = await client.post(SIGN_OUT_PATH, headers=tokens.headers)
 
         second = await client.post(SIGN_OUT_PATH, headers=tokens.headers)
@@ -154,7 +150,9 @@ async def test_sign_out_of_an_account_with_no_identity_row_is_204(
     )
     # An account made without a sign-in has no identity row yet; the token is signed for it directly.
     async with create_session_factory(db_engine)() as session:
-        account = await AccountService(session).create_customer("+12125550175")
+        account = Account(last_login_at=utc_now())
+        account.identity = None
+        session.add(account)
         await session.commit()
         access = issue_token(settings, account.id, TokenType.ACCESS)
 
@@ -169,7 +167,7 @@ async def test_sign_out_of_a_soft_deleted_account_is_204(
 ) -> None:
     email = unique_email()
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, email, PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, email, PHRASE)
         async with db_engine.begin() as connection:
             await connection.execute(
                 update(Account)
@@ -188,44 +186,13 @@ async def test_sign_out_of_a_soft_deleted_account_is_204(
     assert response.status_code == 204
 
 
-async def test_a_sign_in_code_requested_before_sign_out_no_longer_verifies(
-    module_database_url: str, db_engine: AsyncEngine
-) -> None:
-    phone = "+12125550174"
-    async with running_client(make_app(module_database_url)) as client:
-        first = await client.post(OTP_REQUEST_PATH, json={"phoneNumber": phone})
-        signed_in = await client.post(
-            OTP_VERIFY_PATH,
-            json={"phoneNumber": phone, "code": first.json()["code"]},
-        )
-        pending = await client.post(OTP_REQUEST_PATH, json={"phoneNumber": phone})
-        await client.post(
-            SIGN_OUT_PATH, headers=bearer(signed_in.json()["accessToken"])
-        )
-
-        response = await client.post(
-            OTP_VERIFY_PATH,
-            json={"phoneNumber": phone, "code": pending.json()["code"]},
-        )
-
-    row = await identity_of(db_engine, AccountProfile.phone_number, phone)
-    assert (response.status_code, response.json()["error"]["code"]) == (
-        401,
-        "INVALID_CREDENTIALS",
-    )
-    assert (row.otp_hash, row.otp_salt, row.otp_expires_at, row.refresh_token) == (
-        None,
-        None,
-        None,
-        None,
-    )
-
-
 async def test_sign_out_logs_no_token(
-    module_database_url: str, caplog: pytest.LogCaptureFixture
+    module_database_url: str,
+    caplog: pytest.LogCaptureFixture,
+    db_engine: AsyncEngine,
 ) -> None:
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, unique_email(), PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, unique_email(), PHRASE)
         caplog.set_level(logging.DEBUG)
         await client.post(SIGN_OUT_PATH, headers=tokens.headers)
         await client.post(SIGN_OUT_PATH, headers=bearer("garbage"))

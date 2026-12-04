@@ -1,10 +1,9 @@
 """TokenService: issue the access and refresh token pair and store the refresh token's sha256, rotate it on refresh and clear it on sign-out.
 Ports the Node `JwtStrategyService.refreshTokens` and `validateRefreshToken` and `AuthService.signOut`.
-Tasks: 7.2 (7.3 sign-up and sign-in and 7.6 reset call `issue` too), 7.4 (`rotate`, `revoke`). ADR-0008, ADR-0021; rule P5.
+Tasks: 7.2 (sign-in, task 7.3, calls `issue` too), 7.4 (`rotate`, `revoke`). ADR-0008, ADR-0021; rule P5.
 
 Every method writes and flushes but never commits (ADR-0021). Every call replaces the stored hash, so the previous refresh token stops
-matching (rotation is real, unlike Node's bcrypt of the first 72 bytes). It proves nothing about the phone: `isPhoneVerified` is the
-OTP service's to set.
+matching (rotation is real, unlike Node's bcrypt of the first 72 bytes).
 """
 
 from dataclasses import dataclass, field
@@ -38,8 +37,8 @@ class TokenService:
             access_token=issue_token(self._settings, account_id, TokenType.ACCESS),
             refresh_token=issue_token(self._settings, account_id, TokenType.REFRESH),
         )
-        # One statement, not select-then-insert: the identity may not exist yet (an OTP-less account) and two requests may race on it.
-        # Only the refresh column is set on conflict, so a password or an OTP on the same identity survives.
+        # One statement, not select-then-insert: the identity may not exist yet (a first sign-in) and two requests may race on it.
+        # Only the refresh column is set on conflict, so a password on the same identity survives.
         statement = insert(AccountIdentity).values(
             account_id=account_id, refresh_token=hash_token(pair.refresh_token)
         )
@@ -96,15 +95,13 @@ class TokenService:
         return pair
 
     async def revoke(self, account_id: str) -> None:
-        """End the account's session: clear the stored refresh hash and any pending sign-in code. The caller commits.
+        """End the account's session: clear the stored refresh hash. The caller commits.
 
         Idempotent: an account with no identity row, or nothing stored, has nothing to clear and that is not an error. The password hash stays.
         """
         await self._session.execute(
             update(AccountIdentity)
             .where(AccountIdentity.account_id == account_id)
-            .values(
-                refresh_token=None, otp_hash=None, otp_salt=None, otp_expires_at=None
-            )
+            .values(refresh_token=None)
         )
         await self._session.flush()

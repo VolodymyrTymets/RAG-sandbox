@@ -12,7 +12,7 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
-from utils.auth import sign_up
+from utils.auth import register_and_sign_in
 from utils.client import running_client
 from utils.jwt import ACCESS_KEY, REFRESH_KEY
 
@@ -38,8 +38,10 @@ def make_app(database_url: str, max_size: int = 10_485_760) -> FastAPI:
     )
 
 
-async def caller(client: httpx.AsyncClient) -> dict[str, str]:
-    tokens = await sign_up(client, f"{uuid.uuid4().hex}@example.com", "correct-horse")
+async def caller(client: httpx.AsyncClient, engine: AsyncEngine) -> dict[str, str]:
+    tokens = await register_and_sign_in(
+        client, engine, f"{uuid.uuid4().hex}@example.com", "correct-horse"
+    )
     return tokens.headers
 
 
@@ -68,7 +70,7 @@ async def test_an_upload_is_created_with_its_metadata_and_stored_bytes(
 ) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        headers = await caller(client)
+        headers = await caller(client, db_engine)
 
         # Act
         response = await upload(client, headers, name="Holiday")
@@ -92,10 +94,11 @@ async def test_an_upload_is_created_with_its_metadata_and_stored_bytes(
 
 async def test_an_empty_name_falls_back_to_the_filename(
     module_database_url: str,
+    db_engine: AsyncEngine,
 ) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        headers = await caller(client)
+        headers = await caller(client, db_engine)
 
         # Act
         response = await upload(client, headers, name="", filename="photo.png")
@@ -104,10 +107,12 @@ async def test_an_empty_name_falls_back_to_the_filename(
     assert (response.status_code, response.json()["name"]) == (201, "photo.png")
 
 
-async def test_a_name_sent_twice_keeps_the_last_one(module_database_url: str) -> None:
+async def test_a_name_sent_twice_keeps_the_last_one(
+    module_database_url: str, db_engine: AsyncEngine
+) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        headers = await caller(client)
+        headers = await caller(client, db_engine)
 
         # Act
         response = await client.post(
@@ -123,10 +128,11 @@ async def test_a_name_sent_twice_keeps_the_last_one(module_database_url: str) ->
 
 async def test_a_name_over_255_characters_is_422_on_the_name_field(
     module_database_url: str,
+    db_engine: AsyncEngine,
 ) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        headers = await caller(client)
+        headers = await caller(client, db_engine)
 
         # Act
         response = await upload(client, headers, name="n" * 256)
@@ -149,10 +155,11 @@ async def test_an_upload_without_a_token_is_401(module_database_url: str) -> Non
 
 async def test_an_upload_with_no_file_part_is_422_in_the_error_contract(
     module_database_url: str,
+    db_engine: AsyncEngine,
 ) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        headers = await caller(client)
+        headers = await caller(client, db_engine)
 
         # Act
         response = await client.post(PATH, headers=headers, data={"name": "x"})
@@ -165,10 +172,11 @@ async def test_an_upload_with_no_file_part_is_422_in_the_error_contract(
 
 async def test_a_zero_byte_part_with_an_empty_filename_counts_as_no_file(
     module_database_url: str,
+    db_engine: AsyncEngine,
 ) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        headers = await caller(client)
+        headers = await caller(client, db_engine)
 
         # Act
         response = await upload(client, headers, content=b"", filename="")
@@ -179,10 +187,11 @@ async def test_a_zero_byte_part_with_an_empty_filename_counts_as_no_file(
 
 async def test_a_disallowed_mime_type_is_422_on_the_file_field(
     module_database_url: str,
+    db_engine: AsyncEngine,
 ) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        headers = await caller(client)
+        headers = await caller(client, db_engine)
 
         # Act
         response = await upload(client, headers, b"hi", "text/plain")
@@ -193,10 +202,12 @@ async def test_a_disallowed_mime_type_is_422_on_the_file_field(
     assert [d["field"] for d in error["details"]] == ["file"]
 
 
-async def test_an_upload_over_the_size_limit_is_413(module_database_url: str) -> None:
+async def test_an_upload_over_the_size_limit_is_413(
+    module_database_url: str, db_engine: AsyncEngine
+) -> None:
     # Arrange
     async with running_client(make_app(module_database_url, max_size=10)) as client:
-        headers = await caller(client)
+        headers = await caller(client, db_engine)
 
         # Act
         response = await upload(client, headers, content=b"x" * 11)
@@ -207,10 +218,11 @@ async def test_an_upload_over_the_size_limit_is_413(module_database_url: str) ->
 
 async def test_the_metadata_is_read_back_without_the_bytes(
     module_database_url: str,
+    db_engine: AsyncEngine,
 ) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        headers = await caller(client)
+        headers = await caller(client, db_engine)
         created = (await upload(client, headers, name="Holiday")).json()
 
         # Act
@@ -220,10 +232,12 @@ async def test_the_metadata_is_read_back_without_the_bytes(
     assert (response.status_code, response.json()) == (200, created)
 
 
-async def test_a_rename_keeps_the_size_and_type(module_database_url: str) -> None:
+async def test_a_rename_keeps_the_size_and_type(
+    module_database_url: str, db_engine: AsyncEngine
+) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        headers = await caller(client)
+        headers = await caller(client, db_engine)
         created = (await upload(client, headers, name="Old")).json()
 
         # Act
@@ -240,7 +254,7 @@ async def test_a_new_file_replaces_the_stored_bytes(
 ) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        headers = await caller(client)
+        headers = await caller(client, db_engine)
         created = (await upload(client, headers, name="Keep")).json()
 
         # Act
@@ -268,10 +282,11 @@ async def test_a_new_file_replaces_the_stored_bytes(
 
 async def test_a_patch_with_nothing_to_change_returns_the_file_as_it_is(
     module_database_url: str,
+    db_engine: AsyncEngine,
 ) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        headers = await caller(client)
+        headers = await caller(client, db_engine)
         created = (await upload(client, headers)).json()
 
         # Act
@@ -283,10 +298,11 @@ async def test_a_patch_with_nothing_to_change_returns_the_file_as_it_is(
 
 async def test_a_replacement_over_the_size_limit_is_413(
     module_database_url: str,
+    db_engine: AsyncEngine,
 ) -> None:
     # Arrange
     async with running_client(make_app(module_database_url, max_size=20)) as client:
-        headers = await caller(client)
+        headers = await caller(client, db_engine)
         created = (await upload(client, headers)).json()
 
         # Act
@@ -303,12 +319,12 @@ async def test_a_replacement_over_the_size_limit_is_413(
 @pytest.mark.parametrize("method", ["GET", "PATCH"])
 @pytest.mark.parametrize("target", ["another_accounts_file", "unknown_id"])
 async def test_a_file_the_caller_does_not_own_is_403(
-    module_database_url: str, method: str, target: str
+    module_database_url: str, method: str, target: str, db_engine: AsyncEngine
 ) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        owner = await caller(client)
-        stranger = await caller(client)
+        owner = await caller(client, db_engine)
+        stranger = await caller(client, db_engine)
         owned = (await upload(client, owner)).json()
         file_id = owned["id"] if target == "another_accounts_file" else MISSING_ID
 
@@ -326,8 +342,8 @@ async def test_an_uploaded_file_is_accepted_as_an_avatar(
 ) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(
-            client, f"{uuid.uuid4().hex}@example.com", "correct-horse"
+        tokens = await register_and_sign_in(
+            client, db_engine, f"{uuid.uuid4().hex}@example.com", "correct-horse"
         )
         created = (await upload(client, tokens.headers)).json()
         account = (await client.get("/api/v1/account", headers=tokens.headers)).json()
@@ -353,10 +369,11 @@ async def test_an_uploaded_file_is_accepted_as_an_avatar(
 
 async def test_the_owner_downloads_exactly_the_uploaded_bytes(
     module_database_url: str,
+    db_engine: AsyncEngine,
 ) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        headers = await caller(client)
+        headers = await caller(client, db_engine)
         created = (await upload(client, headers)).json()
 
         # Act
@@ -371,10 +388,11 @@ async def test_the_owner_downloads_exactly_the_uploaded_bytes(
 
 async def test_the_download_after_a_replacement_is_the_new_file(
     module_database_url: str,
+    db_engine: AsyncEngine,
 ) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        headers = await caller(client)
+        headers = await caller(client, db_engine)
         created = (await upload(client, headers)).json()
         await client.patch(
             f"{PATH}/{created['id']}",
@@ -392,10 +410,11 @@ async def test_the_download_after_a_replacement_is_the_new_file(
 
 async def test_an_empty_file_downloads_as_an_empty_body(
     module_database_url: str,
+    db_engine: AsyncEngine,
 ) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        headers = await caller(client)
+        headers = await caller(client, db_engine)
         created = (await upload(client, headers, content=b"")).json()
 
         # Act
@@ -418,12 +437,12 @@ async def test_the_content_without_a_token_is_401(module_database_url: str) -> N
 
 @pytest.mark.parametrize("target", ["another_accounts_file", "unknown_id"])
 async def test_the_content_of_a_file_the_caller_does_not_own_is_403(
-    module_database_url: str, target: str
+    module_database_url: str, target: str, db_engine: AsyncEngine
 ) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        owner = await caller(client)
-        stranger = await caller(client)
+        owner = await caller(client, db_engine)
+        stranger = await caller(client, db_engine)
         owned = (await upload(client, owner)).json()
         file_id = owned["id"] if target == "another_accounts_file" else MISSING_ID
 
@@ -439,8 +458,8 @@ async def test_the_content_of_a_row_with_no_stored_bytes_is_404(
 ) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(
-            client, f"{uuid.uuid4().hex}@example.com", "correct-horse"
+        tokens = await register_and_sign_in(
+            client, db_engine, f"{uuid.uuid4().hex}@example.com", "correct-horse"
         )
         account = (await client.get("/api/v1/account", headers=tokens.headers)).json()
         row = File(name="x", mime_type="image/png", size=0, created_by_id=account["id"])
@@ -461,8 +480,8 @@ async def test_a_file_with_no_stored_mime_type_downloads_as_octet_stream(
 ) -> None:
     # Arrange
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(
-            client, f"{uuid.uuid4().hex}@example.com", "correct-horse"
+        tokens = await register_and_sign_in(
+            client, db_engine, f"{uuid.uuid4().hex}@example.com", "correct-horse"
         )
         account = (await client.get("/api/v1/account", headers=tokens.headers)).json()
         row = File(

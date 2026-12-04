@@ -1,6 +1,6 @@
 """POST /api/v1/auth/password/change over HTTP on a real database. Task: 7.5 (ports `change-password.e2e-spec.ts`).
 
-The request has its own session, so rows are read and changed through `db_engine`; they stay for the module, so each test uses an address or phone of its own.
+The request has its own session, so rows are read and changed through `db_engine`; they stay for the module, so each test uses an address of its own.
 """
 
 import logging
@@ -14,15 +14,13 @@ from fastapi import FastAPI
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 from time_machine import TimeMachineFixture
-from utils.auth import AuthTokens, sign_up
+from utils.auth import AuthTokens, register_and_sign_in
 from utils.client import running_client
 from utils.jwt import ACCESS_KEY, REFRESH_KEY
-from utils.queue import FakeQueue
 
 from app.config import Settings
 from app.core.hashing import hash_secret, verify_secret
 from app.core.logging import JsonFormatter
-from app.dependencies import get_queue
 from app.main import create_app
 from app.models import Account, AccountIdentity, AccountProfile
 
@@ -30,12 +28,8 @@ CHANGE_PATH = "/api/v1/auth/password/change"
 SIGN_IN_PATH = "/api/v1/auth/sign-in"
 REFRESH_PATH = "/api/v1/auth/refresh"
 ACCOUNT_PATH = "/api/v1/account"
-OTP_REQUEST_PATH = "/api/v1/auth/otp/request"
-OTP_VERIFY_PATH = "/api/v1/auth/otp/verify"
 PHRASE = "correct-horse-battery"
 NEW_PHRASE = "another-correct-horse"
-# Values of the shape the identity columns hold; only their being cleared matters.
-STORED_RESET_HASH = "stored-reset-hash"
 INVALID_CREDENTIALS = {
     "error": {
         "code": "INVALID_CREDENTIALS",
@@ -53,7 +47,7 @@ UNAUTHORIZED = {
 
 
 def make_app(database_url: str) -> FastAPI:
-    app = create_app(
+    return create_app(
         Settings(
             app_env="test",
             database_url=database_url,
@@ -61,8 +55,6 @@ def make_app(database_url: str) -> FastAPI:
             jwt_refresh_token_secret=REFRESH_KEY,
         )
     )
-    app.dependency_overrides[get_queue] = lambda: FakeQueue()
-    return app
 
 
 def unique_email() -> str:
@@ -85,11 +77,6 @@ async def identity_row(engine: AsyncEngine, email: str) -> Any:
                     AccountIdentity.hash,
                     AccountIdentity.salt,
                     AccountIdentity.refresh_token.label("refresh_token"),
-                    AccountIdentity.reset_token_hash.label("reset_token_hash"),
-                    AccountIdentity.reset_token_expires_at.label(
-                        "reset_token_expires_at"
-                    ),
-                    AccountIdentity.otp_hash.label("otp_hash"),
                 )
                 .join(
                     AccountProfile,
@@ -100,24 +87,12 @@ async def identity_row(engine: AsyncEngine, email: str) -> Any:
         ).one()
 
 
-async def test_change_answers_204_stores_the_new_hash_and_clears_the_credentials_of_the_old_one(
+async def test_change_answers_204_stores_the_new_hash_and_clears_the_refresh_token_of_the_old_one(
     module_database_url: str, db_engine: AsyncEngine
 ) -> None:
     email = unique_email()
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, email, PHRASE)
-        async with db_engine.begin() as connection:
-            await connection.execute(
-                update(AccountIdentity)
-                .where(
-                    AccountIdentity.account_id.in_(
-                        select(AccountProfile.account_id).where(
-                            AccountProfile.email == email
-                        )
-                    )
-                )
-                .values(reset_token_hash=STORED_RESET_HASH, otp_hash="stored-otp-hash")
-            )
+        tokens = await register_and_sign_in(client, db_engine, email, PHRASE)
 
         response = await client.post(
             CHANGE_PATH, headers=tokens.headers, json=change_body()
@@ -130,20 +105,16 @@ async def test_change_answers_204_stores_the_new_hash_and_clears_the_credentials
         await verify_secret(PHRASE, row.hash),
         row.salt,
     ) == (True, False, None)
-    assert (
-        row.refresh_token,
-        row.reset_token_hash,
-        row.reset_token_expires_at,
-        row.otp_hash,
-    ) == (None, None, None, None)
+    assert row.refresh_token is None
 
 
 async def test_after_a_change_the_old_password_fails_the_new_one_signs_in_and_the_old_refresh_token_is_rejected(
     module_database_url: str,
+    db_engine: AsyncEngine,
 ) -> None:
     email = unique_email()
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, email, PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, email, PHRASE)
         await client.post(CHANGE_PATH, headers=tokens.headers, json=change_body())
 
         old = await client.post(SIGN_IN_PATH, json={"email": email, "password": PHRASE})
@@ -162,9 +133,10 @@ async def test_after_a_change_the_old_password_fails_the_new_one_signs_in_and_th
 
 async def test_the_access_token_used_for_the_change_still_opens_the_account(
     module_database_url: str,
+    db_engine: AsyncEngine,
 ) -> None:
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, unique_email(), PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, unique_email(), PHRASE)
         await client.post(CHANGE_PATH, headers=tokens.headers, json=change_body())
 
         account = await client.get(ACCOUNT_PATH, headers=tokens.headers)
@@ -174,10 +146,11 @@ async def test_the_access_token_used_for_the_change_still_opens_the_account(
 
 async def test_a_wrong_current_password_is_invalid_credentials_and_changes_nothing(
     module_database_url: str,
+    db_engine: AsyncEngine,
 ) -> None:
     email = unique_email()
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, email, PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, email, PHRASE)
 
         response = await client.post(
             CHANGE_PATH,
@@ -196,32 +169,12 @@ async def test_a_wrong_current_password_is_invalid_credentials_and_changes_nothi
     assert (still_signs_in.status_code, still_refreshes.status_code) == (200, 200)
 
 
-async def test_an_account_with_no_password_cannot_change_one(
-    module_database_url: str,
-) -> None:
-    phone = "+12125550176"
-    async with running_client(make_app(module_database_url)) as client:
-        requested = await client.post(OTP_REQUEST_PATH, json={"phoneNumber": phone})
-        signed_in = await client.post(
-            OTP_VERIFY_PATH,
-            json={"phoneNumber": phone, "code": requested.json()["code"]},
-        )
-
-        response = await client.post(
-            CHANGE_PATH,
-            headers=bearer(signed_in.json()["accessToken"]),
-            json=change_body(),
-        )
-
-    assert (response.status_code, response.json()) == (401, INVALID_CREDENTIALS)
-
-
 async def test_a_soft_deleted_account_cannot_change_its_password(
     module_database_url: str, db_engine: AsyncEngine
 ) -> None:
     email = unique_email()
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, email, PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, email, PHRASE)
         async with db_engine.begin() as connection:
             await connection.execute(
                 update(Account)
@@ -242,30 +195,6 @@ async def test_a_soft_deleted_account_cannot_change_its_password(
     assert (response.status_code, response.json()) == (401, INVALID_CREDENTIALS)
 
 
-async def test_a_sign_in_code_requested_before_the_change_no_longer_verifies(
-    module_database_url: str, db_engine: AsyncEngine
-) -> None:
-    email = unique_email()
-    phone = "+12125550177"
-    async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, email, PHRASE)
-        async with db_engine.begin() as connection:
-            await connection.execute(
-                update(AccountProfile)
-                .where(AccountProfile.email == email)
-                .values(phone_number=phone)
-            )
-        requested = await client.post(OTP_REQUEST_PATH, json={"phoneNumber": phone})
-        await client.post(CHANGE_PATH, headers=tokens.headers, json=change_body())
-
-        response = await client.post(
-            OTP_VERIFY_PATH,
-            json={"phoneNumber": phone, "code": requested.json()["code"]},
-        )
-
-    assert (response.status_code, response.json()) == (401, INVALID_CREDENTIALS)
-
-
 INVALID_BODY = {"currentPassword": "", "newPassword": "x"}
 
 
@@ -278,10 +207,12 @@ INVALID_BODY = {"currentPassword": "", "newPassword": "x"}
     ],
 )
 async def test_a_bad_bearer_token_is_401_unauthorized_even_with_an_invalid_body(
-    module_database_url: str, headers_for: Callable[[AuthTokens], dict[str, str]]
+    module_database_url: str,
+    headers_for: Callable[[AuthTokens], dict[str, str]],
+    db_engine: AsyncEngine,
 ) -> None:
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, unique_email(), PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, unique_email(), PHRASE)
 
         response = await client.post(
             CHANGE_PATH, headers=headers_for(tokens), json=INVALID_BODY
@@ -291,10 +222,12 @@ async def test_a_bad_bearer_token_is_401_unauthorized_even_with_an_invalid_body(
 
 
 async def test_an_expired_access_token_is_401_unauthorized_even_with_an_invalid_body(
-    module_database_url: str, frozen_clock: TimeMachineFixture
+    module_database_url: str,
+    frozen_clock: TimeMachineFixture,
+    db_engine: AsyncEngine,
 ) -> None:
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, unique_email(), PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, unique_email(), PHRASE)
         # The default access lifetime is 15 minutes.
         frozen_clock.shift(timedelta(minutes=16))
 
@@ -323,10 +256,13 @@ async def test_an_expired_access_token_is_401_unauthorized_even_with_an_invalid_
     ],
 )
 async def test_a_bad_body_is_422_naming_the_field(
-    module_database_url: str, body: dict[str, str], field: str
+    module_database_url: str,
+    body: dict[str, str],
+    field: str,
+    db_engine: AsyncEngine,
 ) -> None:
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, unique_email(), PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, unique_email(), PHRASE)
 
         response = await client.post(CHANGE_PATH, headers=tokens.headers, json=body)
 
@@ -340,11 +276,13 @@ async def test_a_bad_body_is_422_naming_the_field(
 
 
 async def test_change_logs_no_password_hash_or_token(
-    module_database_url: str, caplog: pytest.LogCaptureFixture
+    module_database_url: str,
+    caplog: pytest.LogCaptureFixture,
+    db_engine: AsyncEngine,
 ) -> None:
     email = unique_email()
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, email, PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, email, PHRASE)
         caplog.set_level(logging.DEBUG)
         await client.post(
             CHANGE_PATH, headers=tokens.headers, json=change_body(current="wrong-one-1")
@@ -374,7 +312,9 @@ async def test_change_logs_no_password_hash_or_token(
 
 
 async def test_no_pooled_connection_is_held_while_either_password_step_runs(
-    module_database_url: str, monkeypatch: pytest.MonkeyPatch
+    module_database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+    db_engine: AsyncEngine,
 ) -> None:
     # A caller with a valid token must not be able to fill the pool through the two Argon2 steps (verify the current, hash the new).
     app = make_app(module_database_url)
@@ -389,7 +329,7 @@ async def test_no_pooled_connection_is_held_while_either_password_step_runs(
         return await hash_secret(secret)
 
     async with running_client(app) as client:
-        tokens = await sign_up(client, unique_email(), PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, unique_email(), PHRASE)
         monkeypatch.setattr(
             "app.services.password_auth.verify_secret", watching_verify_secret
         )

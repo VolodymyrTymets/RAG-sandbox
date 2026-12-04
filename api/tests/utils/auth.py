@@ -1,16 +1,19 @@
-"""Sign up and sign in over HTTP and get the headers the guarded routes expect.
+"""Create an account with a password and sign in over HTTP, and get the headers the guarded routes expect.
 
-Written to the contract in docs/api/ENDPOINTS.md (rows `signUp` and `signIn`, built in task 7.3): `POST /api/v1/auth/sign-up` answers 201 and
-`POST /api/v1/auth/sign-in` answers 200, both with `{accessToken, refreshToken}`; a guarded route reads
-`Authorization: Bearer <accessToken>`, and `POST /auth/refresh` reads `x-refresh-token` (ADR-0008).
+There is no sign-up route (RAG-1.1), so the account is written through `AccountService` on the test's database. `POST /api/v1/auth/sign-in`
+answers 200 with `{accessToken, refreshToken}`; a guarded route reads `Authorization: Bearer <accessToken>`, and `POST /auth/refresh`
+reads `x-refresh-token` (ADR-0008).
 """
 
 from dataclasses import dataclass
 
 import httpx
 from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-SIGN_UP_PATH = "/api/v1/auth/sign-up"
+from app.core.hashing import hash_secret
+from app.services.account import AccountService
+
 SIGN_IN_PATH = "/api/v1/auth/sign-in"
 # A failed response body is shown to explain the failure; a validation error can echo the input.
 MAX_BODY_SHOWN = 300
@@ -38,11 +41,19 @@ class AuthTokens:
         return {"x-refresh-token": self.refresh_token}
 
 
-async def sign_up(client: httpx.AsyncClient, email: str, password: str) -> AuthTokens:
-    response = await client.post(
-        SIGN_UP_PATH, json={"email": email, "password": password}
-    )
-    return _tokens(response, expected_status=201, action="sign-up")
+async def register(engine: AsyncEngine, email: str, password: str) -> None:
+    """A committed `CUSTOMER` account with this email and password. `email` is stored as given: pass it lowercase."""
+    async with AsyncSession(engine) as session, session.begin():
+        await AccountService(session).create_password_account(
+            email, await hash_secret(password)
+        )
+
+
+async def register_and_sign_in(
+    client: httpx.AsyncClient, engine: AsyncEngine, email: str, password: str
+) -> AuthTokens:
+    await register(engine, email, password)
+    return await sign_in(client, email, password)
 
 
 async def sign_in(client: httpx.AsyncClient, email: str, password: str) -> AuthTokens:

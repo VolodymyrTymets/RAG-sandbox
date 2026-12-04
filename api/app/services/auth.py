@@ -1,1 +1,1 @@
-"""No task cites this file; tasks 7.1 to 7.6 cite services/otp.py, services/tokens.py and services/password_auth.py."""
+"""No task cites this file; the sign-in code lives in services/tokens.py and services/password_auth.py."""

@@ -1,6 +1,6 @@
 """The queue seam: a `QueueClient` protocol and its arq implementation. Task: 6.1 (ADR-0005).
 
-It lives in `core` so that services (the notifier, task 6.3) and dependencies can take a `QueueClient` without importing
+It lives in `core` so that services and dependencies can take a `QueueClient` without importing
 the worker layer. Callers depend on the protocol only: tests inject `FakeQueue` (tests/utils/queue.py), production uses
 `ArqQueueClient`.
 """
@@ -33,12 +33,12 @@ _UNAVAILABLE = (RedisConnectionError, RedisTimeoutError, OSError)
 class QueueUnavailableError(RuntimeError):
     """The queue could not be reached (task 6.3, ADR-0027). The original error is the `__cause__`.
 
-    The one queue failure a notifier may log and go on from. It carries no job arguments, which can hold a code or a token.
+    The one queue failure a caller may log and go on from. It carries no job arguments, which can hold a code or a token.
     """
 
 
 class QueueClient(Protocol):
-    """What a notifier needs from a queue: hand a named job its arguments, and nothing else."""
+    """What a caller needs from a queue: hand a named job its arguments, and nothing else."""
 
     async def enqueue(self, job_name: str, *args: object, **kwargs: object) -> None: ...
 

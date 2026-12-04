@@ -1,8 +1,6 @@
-"""The auth helper of task 3.2, proved against the real sign-up, sign-in and refresh routes of tasks 7.3 and 7.4.
+"""The auth helper of task 3.2, proved against the real sign-in and refresh routes of tasks 7.3 and 7.4.
 
-Until 7.3 the helper was proved against stub routes written to the ENDPOINTS.md contract. The real routes replace them, so the helper's
-plumbing (body sent, status checked, tokens parsed, headers accepted) is now shown end to end. One stub remains, for something no real
-route does: a sign-up that answers without a refresh token.
+One stub remains, for something no real route does: a sign-in that answers without a refresh token.
 """
 
 import uuid
@@ -12,7 +10,8 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from pydantic import ValidationError
-from utils.auth import AuthTokens, sign_in, sign_up
+from sqlalchemy.ext.asyncio import AsyncEngine
+from utils.auth import AuthTokens, register, register_and_sign_in, sign_in
 from utils.client import client_for, running_client
 from utils.jwt import ACCESS_KEY, REFRESH_KEY
 
@@ -48,12 +47,12 @@ async def auth_client(auth_settings: Settings) -> AsyncIterator[httpx.AsyncClien
         yield client
 
 
-async def test_sign_up_gives_headers_the_guarded_route_accepts(
-    auth_client: httpx.AsyncClient,
+async def test_a_registered_user_gets_headers_the_guarded_route_accepts(
+    auth_client: httpx.AsyncClient, db_engine: AsyncEngine
 ) -> None:
     email = new_email()
 
-    tokens = await sign_up(auth_client, email, VALID_PHRASE)
+    tokens = await register_and_sign_in(auth_client, db_engine, email, VALID_PHRASE)
 
     guarded = await auth_client.get("/api/v1/account", headers=tokens.headers)
     bare = await auth_client.get("/api/v1/account")
@@ -70,10 +69,10 @@ async def test_sign_up_gives_headers_the_guarded_route_accepts(
 
 
 async def test_sign_in_gives_access_and_refresh_headers(
-    auth_client: httpx.AsyncClient, auth_settings: Settings
+    auth_client: httpx.AsyncClient, auth_settings: Settings, db_engine: AsyncEngine
 ) -> None:
     email = new_email()
-    await sign_up(auth_client, email, VALID_PHRASE)
+    await register(db_engine, email, VALID_PHRASE)
 
     tokens = await sign_in(auth_client, email, VALID_PHRASE)
 
@@ -90,10 +89,10 @@ async def test_sign_in_gives_access_and_refresh_headers(
 
 
 async def test_an_unexpected_status_fails_with_the_status_and_the_body(
-    auth_client: httpx.AsyncClient,
+    auth_client: httpx.AsyncClient, db_engine: AsyncEngine
 ) -> None:
     email = new_email()
-    await sign_up(auth_client, email, VALID_PHRASE)
+    await register(db_engine, email, VALID_PHRASE)
 
     with pytest.raises(
         AssertionError, match=r"sign-in answered 401, expected 200.*INVALID_CREDENTIALS"
@@ -102,16 +101,16 @@ async def test_an_unexpected_status_fails_with_the_status_and_the_body(
 
 
 async def test_a_body_without_both_tokens_fails_naming_what_came_back() -> None:
-    # A bare app of its own: the real sign-up route would shadow a stub added to the real app. The real route never answers without both tokens.
+    # A bare app of its own: the real sign-in route would shadow a stub added to the real app. The real route never answers without both tokens.
     app = FastAPI()
 
-    @app.post("/api/v1/auth/sign-up", status_code=201)
-    async def sign_up_without_a_refresh_token() -> dict[str, str]:
+    @app.post("/api/v1/auth/sign-in")
+    async def sign_in_without_a_refresh_token() -> dict[str, str]:
         return {"accessToken": "only-the-access-token"}
 
     async with client_for(app) as client:
         with pytest.raises(ValidationError, match="refreshToken"):
-            await sign_up(client, new_email(), VALID_PHRASE)
+            await sign_in(client, new_email(), VALID_PHRASE)
 
 
 def test_auth_tokens_expose_the_two_header_shapes() -> None:
