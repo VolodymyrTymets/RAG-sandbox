@@ -278,6 +278,12 @@ def isolated_settings_env(
         "JWT_REFRESH_TOKEN_SECRET",
         "JWT_ACCESS_TOKEN_EXPIRES_IN",
         "JWT_REFRESH_TOKEN_EXPIRES_IN",
+        "OLLAMA_LLM",
+        "OLLAMA_EMB",
+        "OLLAMA_LLM_MODEL",
+        "OLLAMA_EMB_MODEL",
+        "VECTOR_DIMENSION",
+        "KAFKA_BOOTSTRAP_SERVERS",
     ):
         monkeypatch.delenv(name, raising=False)
     get_settings.cache_clear()

@@ -82,11 +82,12 @@ set_kv "$PWD/.env" EXPOSE_REDIS_PORT "$REDIS_PORT"
 set_kv "$PWD/.env" EXPOSE_KAFKA_PORT "$KAFKA_PORT"
 
 echo "Writing $PWD/api/.env (local, non-docker API run)..."
-# A local run dials Postgres and Redis on their published host ports, which just changed;
+# A local run dials Postgres, Redis and Kafka on their published host ports, which just changed;
 # without this a second checkout would keep using the first one's database and queue.
 set_kv "$PWD/api/.env" PORT "$API_PORT"
 set_kv "$PWD/api/.env" REDIS_PORT "$REDIS_PORT"
 set_kv "$PWD/api/.env" CORS_ORIGINS "$CLIENT_ORIGIN"
+set_kv "$PWD/api/.env" KAFKA_BOOTSTRAP_SERVERS "localhost:$KAFKA_PORT"
 set_url_port "$PWD/api/.env" DATABASE_URL "$POSTGRES_PORT"
 
 # The containers' file holds secrets, so it is never created here: only its CORS line follows the client port.

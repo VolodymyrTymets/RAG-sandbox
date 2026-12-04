@@ -245,6 +245,7 @@
           "FORBIDDEN",
           "NOT_FOUND",
           "VALIDATION_FAILED",
+          "SERVICE_UNAVAILABLE",
           "INTERNAL_SERVER_ERROR"
         ],
         "title": "ErrorCode",
@@ -332,6 +333,30 @@
         "type": "object"
       },
       "HealthResponse": {
+        "description": "Sent only when every check passed; a failed one is an `ErrorResponse` with status 503.",
+        "properties": {
+          "checks": {
+            "additionalProperties": {
+              "const": "ok",
+              "type": "string"
+            },
+            "title": "Checks",
+            "type": "object"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      },
+      "LivenessResponse": {
         "properties": {
           "status": {
             "const": "ok",
@@ -342,7 +367,7 @@
         "required": [
           "status"
         ],
-        "title": "HealthResponse",
+        "title": "LivenessResponse",
         "type": "object"
       },
       "SignInInput": {
@@ -1035,6 +1060,7 @@
     },
     "/api/v1/health": {
       "get": {
+        "description": "Whether Postgres, Redis, Kafka and Ollama answer.",
         "operationId": "health_api_v1_health_get",
         "responses": {
           "200": {
@@ -1066,9 +1092,64 @@
               }
             },
             "description": "Unexpected error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A dependency is down"
           }
         },
-        "summary": "Health"
+        "summary": "Health",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/api/v1/health/live": {
+      "get": {
+        "description": "Whether the process is up. It looks at no dependency.",
+        "operationId": "live_api_v1_health_live_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivenessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Live",
+        "tags": [
+          "health"
+        ]
       }
     }
   },
@@ -1092,6 +1173,10 @@
     {
       "description": "File upload and download.",
       "name": "files"
+    },
+    {
+      "description": "State of the service and its dependencies.",
+      "name": "health"
     }
   ]
 }

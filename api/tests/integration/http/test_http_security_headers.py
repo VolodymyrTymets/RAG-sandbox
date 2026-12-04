@@ -2,7 +2,9 @@
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from httpx import Response
+
+# The TestClient answers with httpx2 once it is installed, and langsmith (via langchain-ollama) installs it.
+from httpx2 import Response
 
 from app.config import DEFAULT_CORS_ORIGINS, Settings
 from app.main import create_app
@@ -45,7 +47,8 @@ def test_a_200_carries_the_headers() -> None:
     client = make_client()
 
     # Act
-    response = client.get("/api/v1/health")
+    # WHY: /health now answers for the dependencies; this is about CORS or headers, not about them (RAG-1.5).
+    response = client.get("/api/v1/health/live")
 
     # Assert
     assert (response.status_code, security_headers(response)) == (200, EXPECTED)
@@ -90,7 +93,8 @@ def test_a_cors_preflight_carries_the_headers() -> None:
 
     # Act
     response = client.options(
-        "/api/v1/health",
+        # WHY: /health now answers for the dependencies; this is about CORS or headers, not about them (RAG-1.5).
+        "/api/v1/health/live",
         headers={"Origin": WEB_APP, "Access-Control-Request-Method": "GET"},
     )
 

@@ -1,9 +1,10 @@
-"""Settings read from the environment and validated once at boot. Tasks: 1.5."""
+"""Settings read from the environment and validated once at boot. Tasks: 1.5, RAG-1.5."""
 
 import re
 from datetime import timedelta
 from functools import lru_cache
 from typing import Annotated, Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import (
     BeforeValidator,
@@ -140,6 +141,25 @@ class Settings(BaseSettings):
     redis_port: int = Field(default=6379, ge=1, le=65535)
     redis_database: int = Field(default=0, ge=0, le=15)
     redis_password: Annotated[SecretStr | None, BeforeValidator(_blank_to_none)] = None
+
+    # RAG-1.5. Base URLs of the Ollama server for the LLM and for the embeddings (ADR-108), and the models on it.
+    ollama_llm: str = "http://localhost:11434"
+    ollama_emb: str = "http://localhost:11434"
+    ollama_llm_model: str = Field(default="qwen3:8b", min_length=1)
+    ollama_emb_model: str = Field(default="bge-m3", min_length=1)
+    # The length of one embedding of `ollama_emb_model`; the vector columns (2.2) take their size from it.
+    vector_dimension: int = Field(default=1024, gt=0)
+    # Comma-separated host:port list. Containers use kafka:19092, a run on the host the published port.
+    kafka_bootstrap_servers: str = Field(default="localhost:9092", min_length=1)
+
+    @field_validator("ollama_llm", "ollama_emb")
+    @classmethod
+    def _require_http_url(cls, value: str) -> str:
+        # The message never echoes the value: a URL can carry credentials.
+        parts = urlsplit(value)
+        if parts.scheme not in ("http", "https") or not parts.netloc:
+            raise ValueError("must be an http:// or https:// URL with a host")
+        return value
 
     @field_validator("database_url")
     @classmethod

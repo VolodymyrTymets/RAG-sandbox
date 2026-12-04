@@ -44,7 +44,8 @@ def server() -> Iterator[tuple[subprocess.Popen[str], str]]:
         stderr=subprocess.STDOUT,
         text=True,
     )
-    yield process, f"http://127.0.0.1:{port}/api/v1/health"
+    # WHY: /health is about the dependencies from RAG-1.5 on; this asks only whether the process is up (RAG-1.5).
+    yield process, f"http://127.0.0.1:{port}/api/v1/health/live"
     if process.poll() is None:
         process.kill()
     process.communicate()

@@ -58,7 +58,8 @@ async def test_starting_the_app_seeds_the_roles_and_a_second_start_adds_nothing(
     for _ in range(2):
         app = create_app(Settings(database_url=unseeded_database_url))
         async with app.router.lifespan_context(app), client_for(app) as client:
-            response = await client.get("/api/v1/health")
+            # WHY: /health is about the dependencies from RAG-1.5 on; this asks only whether the process is up (RAG-1.5).
+            response = await client.get("/api/v1/health/live")
         assert response.status_code == 200
 
     assert await values(unseeded_database_url, ROLES_SQL) == ["ADMIN", "CUSTOMER"]
@@ -92,7 +93,8 @@ async def test_the_app_without_a_database_url_boots_and_seeds_nothing() -> None:
     app = create_app(Settings())
 
     async with app.router.lifespan_context(app), client_for(app) as client:
-        response = await client.get("/api/v1/health")
+        # WHY: /health is about the dependencies from RAG-1.5 on; this asks only whether the process is up (RAG-1.5).
+        response = await client.get("/api/v1/health/live")
 
     assert response.status_code == 200
 

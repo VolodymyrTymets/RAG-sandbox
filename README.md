@@ -25,11 +25,11 @@ Everything runs locally, on a 16 GB machine.
 | [`docs/`](docs/) | product goals, architecture, glossary, runbook, decisions |
 
 ## Quick start
-Needs Docker. Run from the repo root.
+Needs Docker, and Ollama on the host with `qwen3:8b` and `bge-m3` pulled. Run from the repo root.
 ```bash
 cp api/.env.development.example api/.env.development   # then set the two JWT secrets, 32+ characters, different
 docker compose up -d --build
-curl localhost:3001/api/v1/health                      # {"status":"ok"}
+curl localhost:3001/api/v1/health                      # checks Postgres, Redis, Kafka and Ollama
 ```
 The client is on http://localhost:3000. Sample logins, other ports and a second checkout are covered in the [runbook](docs/RUNBOOK.md).
 

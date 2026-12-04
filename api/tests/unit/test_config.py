@@ -382,3 +382,80 @@ def test_a_bad_redis_port_names_the_field_and_hides_the_password(
 
     assert "redis_port" in str(error.value)
     assert "s3cret-value" not in str(error.value)
+
+
+def test_the_rag_settings_default_to_the_local_services() -> None:
+    # Arrange / Act
+    settings = Settings()
+
+    # Assert
+    assert (
+        settings.ollama_llm,
+        settings.ollama_emb,
+        settings.ollama_llm_model,
+        settings.ollama_emb_model,
+        settings.vector_dimension,
+        settings.kafka_bootstrap_servers,
+    ) == (
+        "http://localhost:11434",
+        "http://localhost:11434",
+        "qwen3:8b",
+        "bge-m3",
+        1024,
+        "localhost:9092",
+    )
+
+
+def test_the_rag_settings_are_read_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    monkeypatch.setenv("OLLAMA_LLM", "http://llm.test:1")
+    monkeypatch.setenv("OLLAMA_EMB", "https://emb.test:2")
+    monkeypatch.setenv("OLLAMA_LLM_MODEL", "llm-model")
+    monkeypatch.setenv("OLLAMA_EMB_MODEL", "emb-model")
+    monkeypatch.setenv("VECTOR_DIMENSION", "8")
+    monkeypatch.setenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:19092")
+
+    # Act
+    settings = Settings()
+
+    # Assert
+    assert (
+        settings.ollama_llm,
+        settings.ollama_emb,
+        settings.ollama_llm_model,
+        settings.ollama_emb_model,
+        settings.vector_dimension,
+        settings.kafka_bootstrap_servers,
+    ) == (
+        "http://llm.test:1",
+        "https://emb.test:2",
+        "llm-model",
+        "emb-model",
+        8,
+        "kafka:19092",
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("OLLAMA_LLM", "localhost:11434"),
+        ("OLLAMA_EMB", ""),
+        ("OLLAMA_EMB", "http://"),
+        ("OLLAMA_LLM_MODEL", ""),
+        ("OLLAMA_EMB_MODEL", ""),
+        ("VECTOR_DIMENSION", "0"),
+        ("KAFKA_BOOTSTRAP_SERVERS", ""),
+    ],
+)
+def test_a_bad_rag_setting_is_refused_and_names_the_field(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    # Arrange
+    monkeypatch.setenv(name, value)
+
+    # Act / Assert
+    with pytest.raises(ValidationError, match=name.lower()):
+        Settings()
