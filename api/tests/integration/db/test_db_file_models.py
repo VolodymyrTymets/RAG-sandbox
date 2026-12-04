@@ -1,4 +1,4 @@
-"""The file and notification models on a real Postgres (rule P8): a round trip and the refusals.
+"""The file models on a real Postgres (rule P8): a round trip and the refusals.
 
 The indexes, foreign-key actions and enum types of these tables are asserted in test_db_account_models.py,
 which owns the closed set for the whole schema. The tables live in a throwaway schema made for each test,
@@ -23,8 +23,6 @@ from app.models import (
     Account,
     AccountProfile,
     File,
-    Notification,
-    NotificationRecipient,
 )
 
 OWN_SCHEMA_PREFIX = "poc_file_models_"
@@ -55,7 +53,7 @@ async def database(database_url: str) -> AsyncIterator[Database]:
             await connection.execute(
                 text(
                     "select table_schema, table_name from information_schema.tables "
-                    "where table_name in ('File', 'Notification', 'Account') "
+                    "where table_name in ('File', 'Account') "
                     "and table_schema not like :own and table_schema not like :sibling"
                 ),
                 {"own": OWN_SCHEMAS, "sibling": SIBLING_SCHEMAS},
@@ -87,12 +85,11 @@ async def database(database_url: str) -> AsyncIterator[Database]:
 class Seeded:
     account_id: str
     file_id: str
-    notification_id: str
 
 
 @pytest.fixture
 async def seeded(database: Database) -> Seeded:
-    """One account with a file it created, a notification sent to it and no profile yet, committed."""
+    """One account with a file it created and no profile yet, committed."""
     factory = create_session_factory(database.engine)
     async with factory() as session:
         account = Account(last_login_at=utc_now())
@@ -103,22 +100,12 @@ async def seeded(database: Database) -> Seeded:
             size=len(PNG_BYTES),
             content=PNG_BYTES,
         )
-        notification = Notification(message="Welcome", type="WELCOME")
-        session.add_all(
-            [
-                account,
-                file,
-                notification,
-                NotificationRecipient(notification=notification, account=account),
-            ]
-        )
+        session.add_all([account, file])
         await session.commit()
-        return Seeded(
-            account_id=account.id, file_id=file.id, notification_id=notification.id
-        )
+        return Seeded(account_id=account.id, file_id=file.id)
 
 
-async def test_an_avatar_a_file_list_and_a_notification_are_read_back_through_the_relationships(
+async def test_an_avatar_and_a_file_list_are_read_back_through_the_relationships(
     database: Database, seeded: Seeded
 ) -> None:
     factory = create_session_factory(database.engine)
@@ -135,9 +122,6 @@ async def test_an_avatar_a_file_list_and_a_notification_are_read_back_through_th
             options=[
                 selectinload(Account.profile).selectinload(AccountProfile.avatar),
                 selectinload(Account.files),
-                selectinload(Account.notification_recipients).selectinload(
-                    NotificationRecipient.notification
-                ),
             ],
         )
 
@@ -147,9 +131,6 @@ async def test_an_avatar_a_file_list_and_a_notification_are_read_back_through_th
         assert account.profile.avatar.id == seeded.file_id
         assert account.profile.avatar.content == PNG_BYTES
         assert [file.name for file in account.files] == ["avatar.png"]
-        assert [
-            link.notification.message for link in account.notification_recipients
-        ] == ["Welcome"]
 
 
 async def test_a_new_file_gets_its_defaults_and_an_update_time(
@@ -222,30 +203,6 @@ OFFENCES: dict[str, tuple[Callable[[Seeded], list[object]], str]] = {
     "avatar_naming_a_missing_file": (
         lambda s: _profile_with_avatar("no-such-file"),
         "AccountProfile_avatarId_fkey",
-    ),
-    "recipient_of_a_missing_notification": (
-        lambda s: [
-            NotificationRecipient(
-                notification_id="no-such-notification", account_id=s.account_id
-            )
-        ],
-        "NotificationRecipient_notificationId_fkey",
-    ),
-    "recipient_that_is_a_missing_account": (
-        lambda s: [
-            NotificationRecipient(
-                notification_id=s.notification_id, account_id="no-such-account"
-            )
-        ],
-        "NotificationRecipient_accountId_fkey",
-    ),
-    "second_row_for_the_same_recipient_pair": (
-        lambda s: [
-            NotificationRecipient(
-                notification_id=s.notification_id, account_id=s.account_id
-            )
-        ],
-        "NotificationRecipient_pkey",
     ),
 }
 

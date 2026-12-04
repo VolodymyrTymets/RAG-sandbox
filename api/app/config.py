@@ -14,12 +14,8 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-# The local web apps (5173, 5174) that the Node base allowed. Ports move when a fork
-# changes them, hence the CORS_ORIGINS override.
-DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
-    "http://localhost:5173",
-    "http://localhost:5174",
-)
+# The web client's dev server. ./set-ports.sh moves it, hence the CORS_ORIGINS override.
+DEFAULT_CORS_ORIGINS: tuple[str, ...] = ("http://localhost:3000",)
 
 
 # ADR-0004: SQLAlchemy async with the asyncpg driver; any other scheme fails at boot.
@@ -89,7 +85,7 @@ def _duration_from_env(value: str | timedelta) -> timedelta:
 
 
 def _blank_to_none(value: str | None) -> str | None:
-    # A blank SENTRY_DSN= line in .env means "off", the same as unset.
+    # A blank line in .env, such as `DATABASE_URL=`, means "off", the same as unset.
     return value.strip() or None if isinstance(value, str) else value
 
 
@@ -112,7 +108,6 @@ class Settings(BaseSettings):
     # How long SIGTERM lets in-flight requests finish before uvicorn cancels them.
     shutdown_timeout_seconds: int = Field(default=10, ge=1)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
-    sentry_dsn: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
     # None means "no database": the app still boots, only a route that needs a session fails.
     database_url: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
     # Tasks 4.4 and 7.x. Unset is allowed in local and test (the app boots, only issuing or

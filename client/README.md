@@ -6,7 +6,9 @@ The web client of the RAG sandbox, a local RAG over the NestJS docs: Next.js (Ap
 **Planned:** sign-in, a chat page with streamed answers and their sources, stored conversation history and, after search works, an admin upload page.
 
 ## Run it
-Needs Node 24 and pnpm 12.4.2 (pinned in `package.json`). Use pnpm only. Run these from `client/`:
+With the whole stack: `docker compose up -d --build` from the repo root (see the [runbook](../docs/RUNBOOK.md)).
+
+On its own it needs Node 24 and pnpm 12.4.2 (pinned in `package.json`). Use pnpm only. Run these from `client/`:
 ```bash
 pnpm install --frozen-lockfile
 pnpm dev          # http://localhost:3000
@@ -21,7 +23,7 @@ pnpm exec tsc --noEmit   # after a build, which generates the types it reads
 CI runs the same three on every pull request. There are no tests yet.
 
 ## Calling the API
-The [API](../api/README.md) runs on `localhost:3001` under `/api/v1`; its contract is [`api/openapi.json`](../api/openapi.json). The client does not call it yet. Before it can from the browser, `http://localhost:3000` must be added to the API's `CORS_ORIGINS`.
+The [API](../api/README.md) runs on `localhost:3001` under `/api/v1`; its contract is [`api/openapi.json`](../api/openapi.json). The client does not call it yet. The API's `CORS_ORIGINS` already allows `http://localhost:3000`.
 
 ## Before writing code
 This Next.js version has breaking changes. Read the relevant guide in `node_modules/next/dist/docs/` first (see [AGENTS.md](AGENTS.md)).

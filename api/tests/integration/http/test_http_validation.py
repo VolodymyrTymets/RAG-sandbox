@@ -3,25 +3,25 @@ from utils.client import running_client
 
 from app.config import Settings
 from app.main import create_app
-from app.schemas.auth import SignUpInput
+from app.schemas.auth import SignInInput
 
-# Fake values; the password is short enough to fail the 8-byte minimum.
+# A fake value; repeated, it is over the 72-byte maximum of a password.
 SUBMITTED_VALUE = "Zq7Xk9w"
 
 
-async def test_a_bad_sign_up_body_names_every_bad_field(
+async def test_a_bad_sign_in_body_names_every_bad_field(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     app = create_app(Settings())
 
-    @app.post("/test-only/sign-up")
-    async def sign_up(body: SignUpInput) -> dict[str, str]:
+    @app.post("/test-only/sign-in")
+    async def sign_in(body: SignInInput) -> dict[str, str]:
         return {"email": body.email}
 
     async with running_client(app) as client:
         response = await client.post(
-            "/test-only/sign-up",
-            json={"email": "nope", "password": SUBMITTED_VALUE, "admin": True},
+            "/test-only/sign-in",
+            json={"email": "nope", "password": SUBMITTED_VALUE * 11, "admin": True},
         )
 
     error = response.json()["error"]
@@ -34,18 +34,18 @@ async def test_a_bad_sign_up_body_names_every_bad_field(
     assert SUBMITTED_VALUE not in caplog.text
 
 
-async def test_a_valid_sign_up_body_reaches_the_handler_with_a_lowercased_email() -> (
+async def test_a_valid_sign_in_body_reaches_the_handler_with_a_lowercased_email() -> (
     None
 ):
     app = create_app(Settings())
 
-    @app.post("/test-only/sign-up")
-    async def sign_up(body: SignUpInput) -> dict[str, str]:
+    @app.post("/test-only/sign-in")
+    async def sign_in(body: SignInInput) -> dict[str, str]:
         return {"email": body.email}
 
     async with running_client(app) as client:
         response = await client.post(
-            "/test-only/sign-up",
+            "/test-only/sign-in",
             json={"email": "Ann@Example.com", "password": "longenough"},
         )
 

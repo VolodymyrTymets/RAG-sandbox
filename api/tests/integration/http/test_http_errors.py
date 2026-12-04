@@ -16,7 +16,6 @@ from app.core.errors import (
     EmailAlreadyRegisteredError,
     ForbiddenError,
     InvalidCredentialsError,
-    InvalidResetTokenError,
     NotFoundError,
     PayloadTooLargeError,
     UnauthorizedError,
@@ -55,7 +54,6 @@ class Account(BaseModel):
 RAISED: dict[str, type[AppError]] = {
     "unauthorized": UnauthorizedError,
     "invalid-credentials": InvalidCredentialsError,
-    "invalid-reset-token": InvalidResetTokenError,
     "email-already-registered": EmailAlreadyRegisteredError,
     "forbidden": ForbiddenError,
     "not-found": NotFoundError,
@@ -128,7 +126,6 @@ async def call(
     [
         ("unauthorized", 401, "UNAUTHORIZED"),
         ("invalid-credentials", 401, "INVALID_CREDENTIALS"),
-        ("invalid-reset-token", 400, "INVALID_RESET_TOKEN"),
         ("email-already-registered", 409, "EMAIL_ALREADY_REGISTERED"),
         ("forbidden", 403, "FORBIDDEN"),
         ("not-found", 404, "NOT_FOUND"),

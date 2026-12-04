@@ -13,7 +13,7 @@ to `.claude/rules/`, `docs/`, or a skill and leave a pointer.
 | unit tests | `uv --directory api run pytest -m "not db and not redis"` |
 | affected tests | `uv --directory api run pytest` then the test paths, relative to `api/` |
 | build | `none` |
-| dev server | `docker compose --project-directory api up -d --build` (needs `api/.env.development`, see RUNBOOK) |
+| dev server | `docker compose up -d --build` (db, redis, api, worker, client; needs `api/.env.development`, see RUNBOOK) |
 | e2e | `uv --directory api run pytest -m e2e` (needs Docker) |
 | typecheck (py) | `uv --directory api run mypy` |
 | format (py) | `uv --directory api run ruff format --check .` |

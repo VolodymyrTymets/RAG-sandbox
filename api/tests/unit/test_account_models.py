@@ -17,7 +17,6 @@ from app.models import (
     AccountRole,
     AccountRoleType,
     File,
-    NotificationRecipient,
 )
 
 # The dialect the DDL is compiled for; an engine opens no connection until it is used.
@@ -52,11 +51,6 @@ COLUMNS: dict[str, dict[str, tuple[str, bool, str | None]]] = {
         "accountId": ("TEXT", False, None),
         "hash": ("TEXT", True, None),
         "salt": ("TEXT", True, None),
-        "otpHash": ("TEXT", True, None),
-        "otpSalt": ("TEXT", True, None),
-        "otpExpiresAt": (TS, True, None),
-        "resetTokenHash": ("TEXT", True, None),
-        "resetTokenExpiresAt": (TS, True, None),
         "refreshToken": ("TEXT", True, None),
         "deleted": ("BOOLEAN", False, FALSE),
     },
@@ -90,7 +84,6 @@ INDEXES: dict[str, tuple[str, list[str], bool]] = {
     "AccountRole_type_deleted_idx": ("AccountRole", ["type", "deleted"], False),
     "AccountOnRole_deleted_idx": ("AccountOnRole", ["deleted"], False),
     "AccountIdentity_accountId_key": ("AccountIdentity", ["accountId"], True),
-    "AccountIdentity_resetTokenHash_key": ("AccountIdentity", ["resetTokenHash"], True),
     "AccountIdentity_deleted_idx": ("AccountIdentity", ["deleted"], False),
     "AccountProfile_accountId_key": ("AccountProfile", ["accountId"], True),
     "AccountProfile_email_key": ("AccountProfile", ["email"], True),
@@ -146,20 +139,6 @@ FOREIGN_KEYS = {
     "File_createdById_fkey": (
         "File",
         "createdById",
-        "Account",
-        "RESTRICT",
-        "CASCADE",
-    ),
-    "NotificationRecipient_notificationId_fkey": (
-        "NotificationRecipient",
-        "notificationId",
-        "Notification",
-        "RESTRICT",
-        "CASCADE",
-    ),
-    "NotificationRecipient_accountId_fkey": (
-        "NotificationRecipient",
-        "accountId",
         "Account",
         "RESTRICT",
         "CASCADE",
@@ -290,7 +269,6 @@ RELATIONSHIPS: dict[tuple[type[Base], str], tuple[type[Base], str, bool]] = {
     (Account, "account_on_roles"): (AccountOnRole, "account", True),
     (Account, "last_account_role"): (AccountRole, "last_role_accounts", False),
     (Account, "files"): (File, "created_by", True),
-    (Account, "notification_recipients"): (NotificationRecipient, "account", True),
     (AccountRole, "account_on_roles"): (AccountOnRole, "account_role", True),
     (AccountRole, "last_role_accounts"): (Account, "last_account_role", True),
     (AccountOnRole, "account_role"): (AccountRole, "account_on_roles", False),

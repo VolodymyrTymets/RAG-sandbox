@@ -5,7 +5,6 @@ from app.core.validation import (
     CurrentPassword,
     Email,
     NewPassword,
-    PhoneNumber,
     ProfileEmail,
     StrictModel,
     UuidStr,
@@ -108,19 +107,6 @@ def test_profile_email_still_rejects_malformed_values(value: str) -> None:
     assert error_types(TypeAdapter(ProfileEmail), value) == ["email_invalid"]
 
 
-@pytest.mark.parametrize(
-    ("value", "stored"),
-    [("+12025550100", "+12025550100"), ("+1 202 555 0123", "+12025550123")],
-)
-def test_phone_is_stored_as_e164(value: str, stored: str) -> None:
-    assert TypeAdapter(PhoneNumber).validate_python(value) == stored
-
-
-@pytest.mark.parametrize("value", ["380671234567", "+12", "abc", "", "+1 202 555"])
-def test_phone_rejects_what_is_not_international(value: str) -> None:
-    assert error_types(TypeAdapter(PhoneNumber), value) == ["phone_invalid"]
-
-
 def test_uuid_is_returned_in_canonical_form() -> None:
     assert TypeAdapter(UuidStr).validate_python(VALID_UUID.upper()) == VALID_UUID
 
@@ -137,7 +123,6 @@ def test_uuid_rejects_other_strings(value: str) -> None:
         (TypeAdapter(NewPassword), "Zq7Xk9"),
         (TypeAdapter(Email), "Zq7Xk9wv"),
         (TypeAdapter(ProfileEmail), "Zq7Xk9wv"),
-        (TypeAdapter(PhoneNumber), "Zq7Xk9wv"),
         (TypeAdapter(UuidStr), "Zq7Xk9wv"),
     ],
 )

@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 from app.config import DEFAULT_CORS_ORIGINS, Settings
 from app.main import create_app
 
-WEB_APP = "http://localhost:5173"
+WEB_APP = "http://localhost:3000"
 UNKNOWN = "http://evil.test"
 ALLOW_ORIGIN = "access-control-allow-origin"
 

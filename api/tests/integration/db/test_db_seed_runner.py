@@ -1,7 +1,7 @@
 """The seed runner on a real, migrated and unseeded database. Task: 5.1.
 
 Each test has its own database (`unseeded_session_factory`): the runner commits through its own sessions, and no test deletes
-rows to start clean (rule P6). The items are fakes that write a `DeletedHistory` row, so the effect of a run, and of a
+rows to start clean (rule P6). The items are fakes that write an account with a marked profile, so the effect of a run, and of a
 rollback, can be read back.
 """
 
@@ -12,7 +12,8 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models import DeletedHistory, SeedHistory
+from app.core.db import utc_now
+from app.models import Account, AccountProfile, SeedHistory
 from app.seeds.base import SeedError
 from app.seeds.runner import record_failure, run_seeds
 
@@ -43,7 +44,11 @@ class FakeItem:
         self.runs += 1
         if self.log is not None:
             self.log.append(self.name)
-        session.add(DeletedHistory(relation_id=self.name, deleted_at=False))
+        session.add(
+            Account(
+                last_login_at=utc_now(), profile=AccountProfile(first_name=self.name)
+            )
+        )
         await session.flush()
         if self.fail is not None:
             raise self.fail
@@ -70,10 +75,10 @@ async def history(factory: Factory) -> dict[str, tuple[bool, str | None]]:
         return {row.name: (row.successful, row.result) for row in rows}
 
 
-async def written(factory: Factory) -> list[str]:
+async def written(factory: Factory) -> list[str | None]:
     async with factory() as session:
         rows = await session.scalars(
-            select(DeletedHistory.relation_id).order_by(DeletedHistory.relation_id)
+            select(AccountProfile.first_name).order_by(AccountProfile.first_name)
         )
         return list(rows)
 

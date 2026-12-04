@@ -38,7 +38,6 @@ class ErrorCode(StrEnum):
 
     UNAUTHORIZED = auto()
     INVALID_CREDENTIALS = auto()
-    INVALID_RESET_TOKEN = auto()
     EMAIL_ALREADY_REGISTERED = auto()
     FORBIDDEN = auto()
     NOT_FOUND = auto()
@@ -103,17 +102,11 @@ class UnauthorizedError(AppError):
 
 
 class InvalidCredentialsError(AppError):
-    """Wrong email or password, or a bad OTP: never a reason to refresh."""
+    """Wrong email or password: never a reason to refresh."""
 
     status_code = 401
     code = ErrorCode.INVALID_CREDENTIALS
     default_message = "Invalid credentials"
-
-
-class InvalidResetTokenError(AppError):
-    status_code = 400
-    code = ErrorCode.INVALID_RESET_TOKEN
-    default_message = "Invalid or expired reset token"
 
 
 class EmailAlreadyRegisteredError(AppError):
@@ -184,7 +177,7 @@ def _reason_phrase(status: int) -> str:
 def validation_details(exc: RequestValidationError) -> list[ErrorDetail]:
     """One entry per failed field: where it is, which field, why. Never the submitted value.
 
-    Pydantic's own error dicts carry `input` (a password in a sign-up body) and `ctx`, so
+    Pydantic's own error dicts carry `input` (a password in a sign-in body) and `ctx`, so
     only `loc`, `msg` and `type` are read, and `msg` is replaced where a validator of ours
     wrote it. Limit: a key of a client-sent dict is part of `loc`, so a request model must
     not take a dict whose keys are personal data.

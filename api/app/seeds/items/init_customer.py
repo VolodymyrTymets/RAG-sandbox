@@ -1,24 +1,25 @@
-"""Creates the sample customer accounts. Ports the Node `InitCustomerMigration`. Task: 5.5.
+"""Creates the sample customer accounts. Ports the Node `InitCustomerMigration`. Task: 5.5, RAG-1.1 (ADR-107).
 
-Development environments only (the registry). Differences from Node, on purpose: it runs although the admin account exists
-(Node's `account.count() === 0` was false after the admin seed, so the customers were never created) and creates only the
-sample phones that have no account yet; `SSN` is gone (ADR-0015) and so is the `password` field, which Node never read: the
-customers have no password identity and sign in by OTP; the phones and emails are fictional (555-0100 range, `example.com`).
+Development environments only (the registry). It runs although the admin account exists and creates only the sample emails that
+no profile holds yet. Each customer signs in with its email and the development password of `init_admin`.
 """
 
 from typing import TypedDict
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
+from app.core.hashing import hash_secret
+from app.models import AccountProfile
 from app.schemas.account_profile import UpdateAccountProfileInput
+from app.seeds.items.init_admin import DEV_SEED_PASSWORD
 from app.services.account import AccountService
 from app.services.account_profile import AccountProfileService
 from app.services.file_assert import FileAssertService
 
 
 class CustomerSample(TypedDict):
-    phone_number: str
     email: str
     first_name: str
     last_name: str
@@ -26,10 +27,8 @@ class CustomerSample(TypedDict):
     date_of_birth: str
 
 
-# 555-0100 to 555-0199 is the NANP range reserved for fiction, so no number belongs to a real person.
 CUSTOMERS: list[CustomerSample] = [
     {
-        "phone_number": "+12125550101",
         "email": "customer+d1@example.com",
         "first_name": "John",
         "last_name": "Doe",
@@ -37,7 +36,6 @@ CUSTOMERS: list[CustomerSample] = [
         "date_of_birth": "1990-01-01",
     },
     {
-        "phone_number": "+12125550102",
         "email": "customer+d2@example.com",
         "first_name": "Jane",
         "last_name": "Doe",
@@ -45,7 +43,6 @@ CUSTOMERS: list[CustomerSample] = [
         "date_of_birth": "1995-05-05",
     },
     {
-        "phone_number": "+12125550103",
         "email": "customer+d3@example.com",
         "first_name": "Alice",
         "last_name": "Smith",
@@ -53,6 +50,16 @@ CUSTOMERS: list[CustomerSample] = [
         "date_of_birth": "1985-10-10",
     },
 ]
+
+
+async def _email_is_held(session: AsyncSession, email: str) -> bool:
+    # No `deleted` filter: the unique index spans every row, so a soft-deleted profile still owns its email.
+    return (
+        await session.scalar(
+            select(AccountProfile.id).where(AccountProfile.email == email).limit(1)
+        )
+        is not None
+    )
 
 
 class InitCustomer:
@@ -63,9 +70,8 @@ class InitCustomer:
         self._settings = settings
 
     async def needs_to_run(self, session: AsyncSession) -> bool:
-        accounts = AccountService(session)
         for sample in CUSTOMERS:
-            if await accounts.get_by_phone(sample["phone_number"]) is None:
+            if not await _email_is_held(session, sample["email"]):
                 return True
         return False
 
@@ -75,9 +81,11 @@ class InitCustomer:
             session, FileAssertService(session, self._settings)
         )
         for sample in CUSTOMERS:
-            if await accounts.get_by_phone(sample["phone_number"]) is not None:
+            if await _email_is_held(session, sample["email"]):
                 continue
-            account = await accounts.create_customer(sample["phone_number"])
+            account = await accounts.create_password_account(
+                sample["email"], await hash_secret(DEV_SEED_PASSWORD)
+            )
             await profiles.update(
                 account.id,
                 account.id,
@@ -87,7 +95,6 @@ class InitCustomer:
                         "firstName": sample["first_name"],
                         "lastName": sample["last_name"],
                         "middleName": sample["middle_name"],
-                        "email": sample["email"],
                         "dataOfBirth": sample["date_of_birth"],
                     }
                 ),

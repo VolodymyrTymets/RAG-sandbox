@@ -3,7 +3,7 @@
 A test project for learning and practising RAG (Retrieval-Augmented Generation): a local RAG over the [NestJS docs](https://docs.nestjs.com). It measures a simple baseline first, then improves search one technique at a time.
 
 ## Status
-The repo holds the starter code: a FastAPI backend with sign-in, roles and file storage, and a Next.js client that is still a scaffold. Ingestion, search, chat and evaluation are **not built yet**.
+The repo holds the starter code: a FastAPI backend with password sign-in, roles and file storage, and a Next.js client that is still a scaffold. Ingestion, search, chat and evaluation are **not built yet**.
 
 ## Planned stack
 | Layer | Choice |
@@ -25,16 +25,22 @@ Everything runs locally, on a 16 GB machine.
 | [`docs/`](docs/) | product goals, architecture, glossary, runbook, decisions |
 
 ## Quick start
-Needs uv, Node 24 with pnpm 12.4.2, and Docker. Run from the repo root.
+Needs Docker. Run from the repo root.
 ```bash
 cp api/.env.development.example api/.env.development   # then set the two JWT secrets, 32+ characters, different
-docker compose --project-directory api up -d --build
+docker compose up -d --build
 curl localhost:3001/api/v1/health                      # {"status":"ok"}
-
-pnpm --dir client install --frozen-lockfile
-pnpm --dir client dev                                  # http://localhost:3000
 ```
-Problems such as a taken port are covered in the [runbook](docs/RUNBOOK.md).
+The client is on http://localhost:3000. Sample logins, other ports and a second checkout are covered in the [runbook](docs/RUNBOOK.md).
+
+## Auth
+Sign in with `POST /api/v1/auth/sign-in` (email and password). There is no sign-up: development environments seed `admin+d1@example.com` and `customer+d1@example.com` to `customer+d3@example.com`.
+
+All seeded users share one password, `DEV_SEED_PASSWORD` (defined in [`init_admin.py`](api/app/seeds/items/init_admin.py)):
+```
+rag-sandbox-dev-password
+```
+It is public and for development only.
 
 ## Where to read next
 - [Business model](docs/BUSINESS_MODEL.md): ranked goals, non-negotiables, what is out of scope.

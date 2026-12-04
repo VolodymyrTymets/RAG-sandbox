@@ -1,7 +1,7 @@
 # ADR-103 — Authenticate with JWT access and refresh tokens
 
 - **Date:** 2026-12-03 (recorded retroactively, not re-litigated)
-- **Status:** accepted
+- **Status:** accepted; the OTP part is superseded by ADR-107
 - **Deciders:** maintainer
 - **Ticket:** none
 

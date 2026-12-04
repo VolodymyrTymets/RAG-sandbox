@@ -1,6 +1,6 @@
-"""`set-ports.sh`, which derives host ports for a second compose stack. Task: POC-11.2.
+"""`set-ports.sh`, which derives host ports for a second compose stack. Task: POC-11.2, RAG-1.1.
 
-The script runs as its own process, from a copy placed in a temp directory, so the repo's own `.env` is never touched.
+The script runs as its own process, from a copy placed in a temp directory, so the repo's own env files are never touched.
 """
 
 import os
@@ -10,12 +10,13 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[2] / "set-ports.sh"
+SCRIPT = Path(__file__).resolve().parents[3] / "set-ports.sh"
 
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
     shutil.copy(SCRIPT, tmp_path / "set-ports.sh")
+    (tmp_path / "api").mkdir()
     return tmp_path
 
 
@@ -37,52 +38,84 @@ def run(
     )
 
 
-def env_values(project: Path) -> dict[str, str]:
-    lines = (project / ".env").read_text().splitlines()
+def env_values(project: Path, name: str = ".env") -> dict[str, str]:
+    lines = (project / name).read_text().splitlines()
     return dict(line.split("=", 1) for line in lines if "=" in line)
 
 
-def test_base_port_gives_api_postgres_and_redis_consecutive_ports(
+def test_base_port_gives_client_api_postgres_and_redis_consecutive_ports(
     project: Path,
 ) -> None:
     result = run(project, "4000")
 
     assert result.returncode == 0, result.stderr
     assert env_values(project) == {
-        "EXPOSE_API_PORT": "4000",
-        "EXPOSE_POSTGRES_PORT": "4001",
-        "EXPOSE_REDIS_PORT": "4002",
-        "PORT": "4000",
-        "REDIS_PORT": "4002",
+        "EXPOSE_CLIENT_PORT": "4000",
+        "EXPOSE_API_PORT": "4001",
+        "EXPOSE_POSTGRES_PORT": "4002",
+        "EXPOSE_REDIS_PORT": "4003",
     }
 
 
-def test_a_second_run_leaves_the_file_unchanged(project: Path) -> None:
+def test_the_local_api_run_gets_its_ports_and_the_client_origin(
+    project: Path,
+) -> None:
     run(project, "4000")
-    first = (project / ".env").read_bytes()
+
+    assert env_values(project, "api/.env") == {
+        "PORT": "4001",
+        "REDIS_PORT": "4003",
+        "CORS_ORIGINS": "http://localhost:4000",
+    }
+
+
+def test_an_existing_development_file_changes_only_its_cors_origins(
+    project: Path,
+) -> None:
+    (project / "api" / ".env.development").write_text(
+        "PORT=3001\nCORS_ORIGINS=http://localhost:5173\n"
+    )
+
+    run(project, "4000")
+
+    assert env_values(project, "api/.env.development") == {
+        "PORT": "3001",
+        "CORS_ORIGINS": "http://localhost:4000",
+    }
+
+
+def test_a_missing_development_file_is_not_created(project: Path) -> None:
+    run(project, "4000")
+
+    assert not (project / "api" / ".env.development").exists()
+
+
+def test_a_second_run_leaves_the_files_unchanged(project: Path) -> None:
+    run(project, "4000")
+    first = [(project / name).read_bytes() for name in (".env", "api/.env")]
 
     result = run(project, "4000")
 
     assert result.returncode == 0
-    assert (project / ".env").read_bytes() == first
+    assert [(project / name).read_bytes() for name in (".env", "api/.env")] == first
 
 
 def test_an_existing_database_url_changes_only_its_port(project: Path) -> None:
-    (project / ".env").write_text(
+    (project / "api" / ".env").write_text(
         "DATABASE_URL=postgresql+asyncpg://user:pw@localhost:5432/poc\nLOG_LEVEL=INFO\n"
     )
 
     run(project, "4000")
 
-    values = env_values(project)
-    assert values["DATABASE_URL"] == "postgresql+asyncpg://user:pw@localhost:4001/poc"
+    values = env_values(project, "api/.env")
+    assert values["DATABASE_URL"] == "postgresql+asyncpg://user:pw@localhost:4002/poc"
     assert values["LOG_LEVEL"] == "INFO"
 
 
 def test_no_database_url_line_means_none_is_added(project: Path) -> None:
     run(project, "4000")
 
-    assert "DATABASE_URL" not in env_values(project)
+    assert "DATABASE_URL" not in env_values(project, "api/.env")
 
 
 def test_a_file_without_a_trailing_newline_keeps_its_last_line_intact(
@@ -129,7 +162,7 @@ def test_a_database_url_without_a_port_is_left_alone_with_a_warning(
     project: Path,
 ) -> None:
     # Arrange
-    (project / ".env").write_text(
+    (project / "api" / ".env").write_text(
         "DATABASE_URL=postgresql+asyncpg://user:pw@localhost/poc\n"
     )
 
@@ -139,6 +172,20 @@ def test_a_database_url_without_a_port_is_left_alone_with_a_warning(
     # Assert
     assert (
         result.returncode,
-        env_values(project)["DATABASE_URL"],
+        env_values(project, "api/.env")["DATABASE_URL"],
         "no :port/ to rewrite" in result.stderr,
     ) == (0, "postgresql+asyncpg://user:pw@localhost/poc", True)
+
+
+def test_rewriting_a_file_keeps_its_permissions_and_leaves_no_temp_file(
+    project: Path,
+) -> None:
+    # The development env file holds the JWT secrets, so a rewrite must not widen who can read it.
+    target = project / "api" / ".env.development"
+    target.write_text("CORS_ORIGINS=http://localhost:5173\n")
+    target.chmod(0o600)
+
+    run(project, "4000")
+
+    assert target.stat().st_mode & 0o777 == 0o600
+    assert list(project.rglob("*.tmp")) == []

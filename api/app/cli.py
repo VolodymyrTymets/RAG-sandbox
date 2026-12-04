@@ -24,10 +24,8 @@ class ContractSettings(Settings):
 
 def contract_app() -> FastAPI:
     """The app the contract is taken from. Fixed settings: the file must not depend on a developer's
-    `.env` or environment, and a command that only writes a file must not start Sentry."""
-    return create_app(
-        ContractSettings(app_env="local", sentry_dsn=None, database_url=None)
-    )
+    `.env` or environment."""
+    return create_app(ContractSettings(app_env="local", database_url=None))
 
 
 def export_openapi(path: Path = OPENAPI_PATH, *, check: bool = False) -> int:

@@ -31,7 +31,7 @@ OWN_SCHEMA_PREFIX = "poc_account_models_"
 OWN_SCHEMAS = f"{OWN_SCHEMA_PREFIX}%"
 
 # A value the seeded identity stores and the offending rows try to repeat.
-FIRST_RESET = "reset-1"
+FIRST_HASH = "first-password-hash"
 
 
 @dataclass
@@ -101,7 +101,6 @@ INDEX_DEFINITIONS = {
     "AccountRole_type_deleted_idx": 'CREATE INDEX "AccountRole_type_deleted_idx" ON "AccountRole" USING btree (type, deleted)',
     "AccountOnRole_deleted_idx": 'CREATE INDEX "AccountOnRole_deleted_idx" ON "AccountOnRole" USING btree (deleted)',
     "AccountIdentity_accountId_key": 'CREATE UNIQUE INDEX "AccountIdentity_accountId_key" ON "AccountIdentity" USING btree ("accountId")',
-    "AccountIdentity_resetTokenHash_key": 'CREATE UNIQUE INDEX "AccountIdentity_resetTokenHash_key" ON "AccountIdentity" USING btree ("resetTokenHash")',
     "AccountIdentity_deleted_idx": 'CREATE INDEX "AccountIdentity_deleted_idx" ON "AccountIdentity" USING btree (deleted)',
     "AccountProfile_accountId_key": 'CREATE UNIQUE INDEX "AccountProfile_accountId_key" ON "AccountProfile" USING btree ("accountId")',
     "AccountProfile_email_key": 'CREATE UNIQUE INDEX "AccountProfile_email_key" ON "AccountProfile" USING btree (email)',
@@ -109,10 +108,6 @@ INDEX_DEFINITIONS = {
     # Task 2.3
     "File_pkey": 'CREATE UNIQUE INDEX "File_pkey" ON "File" USING btree (id)',
     "File_createdAt_mimeType_idx": 'CREATE INDEX "File_createdAt_mimeType_idx" ON "File" USING btree ("createdAt" DESC, "mimeType")',
-    "Notification_pkey": 'CREATE UNIQUE INDEX "Notification_pkey" ON "Notification" USING btree (id)',
-    "NotificationRecipient_pkey": 'CREATE UNIQUE INDEX "NotificationRecipient_pkey" ON "NotificationRecipient" USING btree ("notificationId", "accountId")',
-    "DeletedHistory_pkey": 'CREATE UNIQUE INDEX "DeletedHistory_pkey" ON "DeletedHistory" USING btree (id)',
-    "DeletedHistory_relationId_idx": 'CREATE INDEX "DeletedHistory_relationId_idx" ON "DeletedHistory" USING btree ("relationId")',
     # Task 5.1: not a Prisma table (the seed runner's own), but it is on the same metadata.
     "SeedHistory_pkey": 'CREATE UNIQUE INDEX "SeedHistory_pkey" ON "SeedHistory" USING btree (id)',
     "SeedHistory_name_key": 'CREATE UNIQUE INDEX "SeedHistory_name_key" ON "SeedHistory" USING btree (name)',
@@ -128,8 +123,6 @@ FOREIGN_KEY_ACTIONS = {
     # Task 2.3
     "AccountProfile_avatarId_fkey": ("n", "c"),
     "File_createdById_fkey": ("r", "c"),
-    "NotificationRecipient_notificationId_fkey": ("r", "c"),
-    "NotificationRecipient_accountId_fkey": ("r", "c"),
 }
 
 
@@ -215,7 +208,7 @@ async def seeded(database: Database) -> Seeded:
             [
                 account,
                 role,
-                AccountIdentity(account=account, reset_token_hash=FIRST_RESET),
+                AccountIdentity(account=account, hash=FIRST_HASH),
                 AccountProfile(account=account, email="first@example.com"),
                 AccountOnRole(account=account, account_role=role),
             ]
@@ -245,7 +238,7 @@ async def test_an_account_graph_is_stored_and_read_back_through_its_relationship
 
         assert account is not None
         assert account.identity is not None
-        assert account.identity.reset_token_hash == FIRST_RESET
+        assert account.identity.hash == FIRST_HASH
         assert account.profile is not None
         assert account.profile.email == "first@example.com"
         assert [link.account_role.type for link in account.account_on_roles] == [
@@ -280,13 +273,6 @@ def _account_with(**profile_or_identity: object) -> list[object]:
         rows.append(
             AccountProfile(account=other, email=str(profile_or_identity["email"]))
         )
-    if "reset_token_hash" in profile_or_identity:
-        rows.append(
-            AccountIdentity(
-                account=other,
-                reset_token_hash=str(profile_or_identity["reset_token_hash"]),
-            )
-        )
     return rows
 
 
@@ -308,10 +294,6 @@ OFFENCES: dict[str, tuple[Callable[[Seeded], list[object]], str]] = {
     "repeated_email": (
         lambda s: _account_with(email="first@example.com"),
         "AccountProfile_email_key",
-    ),
-    "repeated_reset_token_hash": (
-        lambda s: _account_with(reset_token_hash=FIRST_RESET),
-        "AccountIdentity_resetTokenHash_key",
     ),
     "link_to_a_missing_role": (
         lambda s: [AccountOnRole(account_id=s.account_id, role_id="no-such-role")],

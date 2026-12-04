@@ -267,7 +267,6 @@ def isolated_settings_env(
         "PORT",
         "CORS_ORIGINS",
         "LOG_LEVEL",
-        "SENTRY_DSN",
         "MAX_REQUEST_BODY_BYTES",
         "SHUTDOWN_TIMEOUT_SECONDS",
         "DATABASE_URL",

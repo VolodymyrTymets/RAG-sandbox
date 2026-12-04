@@ -1,4 +1,4 @@
-"""Shared FastAPI dependencies: the current account from the Bearer token, the refresh account, require_roles and one provider per service. Tasks: 4.4, 5.2, 6.1, 6.3, 7.1, 7.2, 7.3, 7.4, 7.6, I.9.
+"""Shared FastAPI dependencies: the current account from the Bearer token, the refresh account, require_roles and one provider per service. Tasks: 4.4, 5.2, 6.1, 7.3, 7.4, I.9, RAG-1.1.
 
 Task 4.4 builds the two token dependencies. They verify the token only and return its claims;
 loading the account (and rejecting a deleted one) is done by the route that needs it, as `GET /account` does
@@ -26,8 +26,6 @@ from app.services.account_profile import AccountProfileService
 from app.services.account_role import AccountRoleService
 from app.services.file_assert import FileAssertService
 from app.services.files import FilesService
-from app.services.notifier import NotifierService
-from app.services.otp import OtpService
 from app.services.password_auth import PasswordAuthService
 from app.services.tokens import TokenService
 
@@ -91,30 +89,11 @@ def get_account_profile_service(
     return AccountProfileService(session, file_assert)
 
 
-def get_notifier_service(
-    profiles: Annotated[AccountProfileService, Depends(get_account_profile_service)],
-    queue: Annotated[QueueClient, Depends(get_queue)],
-) -> NotifierService:
-    """The `NotifierService` on the request's profile service and the app's queue (ADR-0025, ADR-0027); it takes no session."""
-    return NotifierService(profiles, queue)
-
-
-def get_otp_service(
-    session: Annotated[AsyncSession, Depends(get_session)],
-    accounts: Annotated[AccountService, Depends(get_account_service)],
-    notifier: Annotated[NotifierService, Depends(get_notifier_service)],
-) -> OtpService:
-    """The `OtpService` on the request's session, account service and notifier (ADR-0025, ADR-0027)."""
-    return OtpService(session, accounts, notifier)
-
-
 def get_password_auth_service(
     session: Annotated[AsyncSession, Depends(get_session)],
-    accounts: Annotated[AccountService, Depends(get_account_service)],
-    notifier: Annotated[NotifierService, Depends(get_notifier_service)],
 ) -> PasswordAuthService:
-    """The `PasswordAuthService` on the request's session, account service and notifier (ADR-0025, ADR-0027)."""
-    return PasswordAuthService(session, accounts, notifier)
+    """The `PasswordAuthService` on the request's session (ADR-0025)."""
+    return PasswordAuthService(session)
 
 
 def get_token_service(

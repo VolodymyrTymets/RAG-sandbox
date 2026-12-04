@@ -1,0 +1,11 @@
+# Keep host dependencies, build output and secrets out of the build context (rules A6, C3).
+node_modules
+.next
+out
+coverage
+.env
+.env.*
+*.pem
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts

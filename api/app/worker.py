@@ -16,9 +16,7 @@ from app.core.queue import (
     json_serializer,
     redis_settings,
 )
-from app.workers.email import send_password_reset
 from app.workers.ping import ping
-from app.workers.sms import send_totp_code
 
 # arq's CLI calls dictConfig before `on_startup`, which gives the `arq` logger its own plain-text handler.
 _ARQ_LOGGERS = ("arq", "arq.worker", "arq.jobs", "arq.connections")
@@ -27,9 +25,8 @@ _ARQ_LOGGERS = ("arq", "arq.worker", "arq.jobs", "arq.connections")
 class HideJobArguments(logging.Filter):
     """Replaces the argument text of arq's `→ ref(args)` line (rule P4).
 
-    arq logs every job's positional and keyword arguments with `repr`. The redaction patterns catch phone numbers, JWTs and
-    `key=value` pairs, but not a bare OTP code or reset token passed as a positional argument (tasks 6.2, 7.x), so the arguments
-    are dropped from the log altogether; the job id and name stay.
+    arq logs every job's positional and keyword arguments with `repr`. The redaction patterns do not catch a bare secret passed as
+    a positional argument, so the arguments are dropped from the log altogether; the job id and name stay.
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
@@ -57,11 +54,7 @@ async def on_startup(ctx: dict[str, Any]) -> None:
 
 
 class WorkerSettings:
-    functions: ClassVar[list[Callable[..., Awaitable[None]]]] = [
-        ping,
-        send_totp_code,
-        send_password_reset,
-    ]
+    functions: ClassVar[list[Callable[..., Awaitable[None]]]] = [ping]
     # Retries are ours: a job raises `Retry(defer=retry_delay(ctx["job_try"]))`, arq stops after `max_tries`.
     max_tries = MAX_TRIES
     # Nothing reads a job's result, so none is stored (scope doc 6.1).

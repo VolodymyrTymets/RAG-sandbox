@@ -3,32 +3,60 @@
 > How to run this project, and what goes wrong. Commands run from the repo root.
 
 ## First run
-Prerequisites: uv (fetches Python 3.14), Node 24 with pnpm 12.4.2, Docker.
+Prerequisites: Docker. For work outside the containers: uv (fetches Python 3.14), Node 24 with pnpm 12.4.2.
 
+```bash
+cp api/.env.development.example api/.env.development
+# set JWT_SECRET and JWT_REFRESH_TOKEN_SECRET to two different 32+ character values, e.g. `openssl rand -hex 32`
+docker compose up -d --build           # db, redis, api, worker, client
+curl localhost:3001/api/v1/health      # {"status":"ok"}
+open http://localhost:3000             # the client dev server; source edits reload
+```
+
+Stop with `docker compose down`. Adding `-v` deletes the database.
+
+Dependencies for editor, lint and tests on the host:
 ```bash
 uv --directory api sync
 pnpm --dir client install --frozen-lockfile
-cp api/.env.development.example api/.env.development
-# set JWT_SECRET and JWT_REFRESH_TOKEN_SECRET to two different 32+ character values, e.g. `openssl rand -hex 32`
-docker compose --project-directory api up -d --build
-curl localhost:3001/api/v1/health      # {"status":"ok"}
-pnpm --dir client dev                  # http://localhost:3000
 ```
 
-Stop with `docker compose --project-directory api down`. Adding `-v` deletes the database.
+## Signing in
+The seeds create `admin+d1@example.com` and `customer+d1@example.com` to `customer+d3@example.com`. All four use `DEV_SEED_PASSWORD` from `api/app/seeds/items/init_admin.py`. They exist in development environments only.
+
+## Ports and a second checkout
+`./set-ports.sh <BASE>` sets client BASE, API BASE+1, Postgres BASE+2, Redis BASE+3 (for example `3000` here, `4000` in a second checkout). It writes `.env`, `api/.env` and, if the development env file exists, its `CORS_ORIGINS` line. Restart the stack afterwards.
+
+`./move-env.sh [--force] <other checkout>` copies the gitignored env files (root and `api/`). Run it before `set-ports.sh` in the new checkout.
+
+Compose names a stack after its directory. If two checkouts have the same directory name, set `COMPOSE_PROJECT_NAME`.
+
+## The client outside Docker
+`pnpm --dir client dev --port <BASE>`. Stop the `client` container first, or use another port.
 
 ## Commands
 See the command map in `CLAUDE.md`. The full backend suite is `uv --directory api run pytest` (needs Docker, about 2 minutes). The client has no tests yet.
 
 ## Undocumented steps
 - After a route or schema change: `uv --directory api run python -m app.cli --export-openapi` (a unit test fails on a stale file).
+- After a change to the client's dependencies: `docker compose up -d --build --renew-anon-volumes`, or the container keeps the old `node_modules`.
+
+## Resetting the database
+`docker compose down -v` deletes the database and the queue; the next start migrates and seeds again. A database seeded before RAG-1.1 needs this: its sample users have no password.
+
+Before RAG-1.1 the stack was started from `api/`, as compose project `api`. Its volumes are not reused and not deleted; remove them yourself when you no longer need the data.
 
 ## Common failures
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | API container exits: `jwt_secret must be at least 32 characters` | placeholder secrets in the development env file | set both secrets |
-| `port is already allocated` | another Postgres, Redis or stack on 5432, 6379 or 3001 | `api/set-ports.sh <BASE_PORT>`, or set `EXPOSE_API_PORT`, `EXPOSE_POSTGRES_PORT`, `EXPOSE_REDIS_PORT` |
-| Browser blocks API calls from the client (CORS) | `CORS_ORIGINS` lists 5173 and 5174 | add `http://localhost:3000` |
+| `port is already allocated` | another Postgres, Redis or stack on 3000, 3001, 5432 or 6379 | `./set-ports.sh <BASE_PORT>` |
+| Seeded user gets 401 with the development password | database seeded before RAG-1.1 | reset the database |
+| Browser blocks API calls from the client (CORS) | `CORS_ORIGINS` names another port | set it to the client's origin, or run `./set-ports.sh` |
+| Queue tests fail to connect to `localhost:6379` | the test env file sets `TEST_REDIS_URL` and no Redis runs there | start one, or run with `TEST_REDIS_URL=` to use a container |
+
+## Network exposure
+Ports are published on `127.0.0.1`. `EXPOSE_HOST=0.0.0.0` opens them to your network, including sample users whose password is public in this repo, and a Redis without a password. Do not do that on a network you do not control.
 
 ## Release
 None. Deployment is out of scope.

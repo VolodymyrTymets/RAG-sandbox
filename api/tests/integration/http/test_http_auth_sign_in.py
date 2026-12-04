@@ -11,6 +11,7 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
+from utils.auth import register
 from utils.client import running_client
 from utils.jwt import ACCESS_KEY, REFRESH_KEY
 
@@ -21,7 +22,6 @@ from app.core.security import TokenType, verify_token
 from app.main import create_app
 from app.models import Account, AccountIdentity, AccountProfile
 
-SIGN_UP_PATH = "/api/v1/auth/sign-up"
 SIGN_IN_PATH = "/api/v1/auth/sign-in"
 ACCOUNT_PATH = "/api/v1/account"
 PHRASE = "correct-horse-battery"
@@ -65,7 +65,7 @@ async def test_sign_in_with_the_right_password_gives_tokens_that_open_the_accoun
 ) -> None:
     email = unique_email()
     async with running_client(make_app(module_database_url)) as client:
-        await client.post(SIGN_UP_PATH, json={"email": email, "password": PHRASE})
+        await register(db_engine, email, PHRASE)
         before = await refresh_hash_of(db_engine, email)
 
         response = await client.post(
@@ -96,7 +96,7 @@ async def test_a_second_sign_in_replaces_the_refresh_hash_of_the_first(
 ) -> None:
     email = unique_email()
     async with running_client(make_app(module_database_url)) as client:
-        await client.post(SIGN_UP_PATH, json={"email": email, "password": PHRASE})
+        await register(db_engine, email, PHRASE)
         first = (
             await client.post(SIGN_IN_PATH, json={"email": email, "password": PHRASE})
         ).json()
@@ -114,7 +114,7 @@ async def test_sign_in_keeps_the_password_hash_it_checked(
 ) -> None:
     email = unique_email()
     async with running_client(make_app(module_database_url)) as client:
-        await client.post(SIGN_UP_PATH, json={"email": email, "password": PHRASE})
+        await register(db_engine, email, PHRASE)
         await client.post(SIGN_IN_PATH, json={"email": email, "password": PHRASE})
 
     async with db_engine.connect() as connection:
@@ -133,19 +133,23 @@ async def test_sign_in_failures_are_one_401_body(
     module_database_url: str, db_engine: AsyncEngine
 ) -> None:
     registered = unique_email()
-    otp_only = unique_email()
+    no_password = unique_email()
     deleted = unique_email()
     async with running_client(make_app(module_database_url)) as client:
-        await client.post(SIGN_UP_PATH, json={"email": registered, "password": PHRASE})
-        await client.post(SIGN_UP_PATH, json={"email": deleted, "password": PHRASE})
-        await client.post(
-            "/api/v1/auth/otp/request", json={"phoneNumber": "+12125550173"}
-        )
+        await register(db_engine, registered, PHRASE)
+        await register(db_engine, deleted, PHRASE)
+        await register(db_engine, no_password, PHRASE)
         async with db_engine.begin() as connection:
             await connection.execute(
-                update(AccountProfile)
-                .where(AccountProfile.phone_number == "+12125550173")
-                .values(email=otp_only)
+                update(AccountIdentity)
+                .where(
+                    AccountIdentity.account_id.in_(
+                        select(AccountProfile.account_id).where(
+                            AccountProfile.email == no_password
+                        )
+                    )
+                )
+                .values(hash=None)
             )
             await connection.execute(
                 update(Account)
@@ -162,7 +166,7 @@ async def test_sign_in_failures_are_one_401_body(
         attempts = {
             "wrong-password": (registered, "not-the-phrase"),
             "unknown-email": (unique_email(), PHRASE),
-            "otp-only-account": (otp_only, PHRASE),
+            "account-with-no-password": (no_password, PHRASE),
             "soft-deleted-account": (deleted, PHRASE),
         }
         responses = {
@@ -203,6 +207,7 @@ async def test_no_pooled_connection_is_held_while_the_password_is_checked(
     module_database_url: str,
     monkeypatch: pytest.MonkeyPatch,
     right_password: bool,
+    db_engine: AsyncEngine,
 ) -> None:
     # The route is unauthenticated: a connection held through the Argon2 check would let a flood of calls fill the pool.
     app = make_app(module_database_url)
@@ -214,7 +219,7 @@ async def test_no_pooled_connection_is_held_while_the_password_is_checked(
         return await verify_secret(secret, hashed)
 
     async with running_client(app) as client:
-        await client.post(SIGN_UP_PATH, json={"email": email, "password": PHRASE})
+        await register(db_engine, email, PHRASE)
         monkeypatch.setattr(
             "app.services.password_auth.verify_secret", watching_verify_secret
         )
@@ -231,11 +236,13 @@ async def test_no_pooled_connection_is_held_while_the_password_is_checked(
 
 
 async def test_sign_in_logs_no_password_hash_token_or_email(
-    module_database_url: str, caplog: pytest.LogCaptureFixture
+    module_database_url: str,
+    caplog: pytest.LogCaptureFixture,
+    db_engine: AsyncEngine,
 ) -> None:
     email = unique_email()
     async with running_client(make_app(module_database_url)) as client:
-        await client.post(SIGN_UP_PATH, json={"email": email, "password": PHRASE})
+        await register(db_engine, email, PHRASE)
         caplog.set_level(logging.DEBUG)
         success = await client.post(
             SIGN_IN_PATH, json={"email": email, "password": PHRASE}

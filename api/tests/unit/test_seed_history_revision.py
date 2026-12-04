@@ -36,15 +36,19 @@ def render(*, upgrade: bool) -> str:
     return output.getvalue()
 
 
-def test_the_history_has_one_head_and_it_follows_the_initial_revision() -> None:
+def test_the_history_has_one_head_and_each_revision_follows_the_one_before() -> None:
     script = ScriptDirectory.from_config(Config(str(ALEMBIC_INI)))
 
-    assert script.get_heads() == ["0002_seed_history"]
-    revision = script.get_revision("0002_seed_history")
-    assert revision is not None
-    assert revision.down_revision == "0001_init"
-    assert revision.module.__doc__ is not None
-    assert "Rollback" in revision.module.__doc__
+    assert script.get_heads() == ["0003_drop_unused"]
+    for name, previous in (
+        ("0002_seed_history", "0001_init"),
+        ("0003_drop_unused", "0002_seed_history"),
+    ):
+        revision = script.get_revision(name)
+        assert revision is not None
+        assert revision.down_revision == previous
+        assert revision.module.__doc__ is not None
+        assert "Rollback" in revision.module.__doc__
 
 
 def test_the_revision_is_frozen_and_imports_nothing_from_the_app() -> None:

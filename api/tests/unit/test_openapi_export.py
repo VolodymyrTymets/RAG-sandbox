@@ -23,7 +23,6 @@ def test_the_spec_does_not_depend_on_settings() -> None:
                 app_env="production",
                 jwt_secret=ACCESS_KEY,
                 jwt_refresh_token_secret=REFRESH_KEY,
-                sentry_dsn=None,
                 cors_origins=["http://x.test"],
                 log_level="DEBUG",
             )

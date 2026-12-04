@@ -15,7 +15,6 @@ from app.core.db import create_session_factory, utc_now
 from app.core.errors import UnauthorizedError
 from app.core.security import TokenType, issue_token, verify_token
 from app.models import Account, AccountIdentity, AccountProfile
-from app.services.account import AccountService
 from app.services.tokens import TokenService
 
 PHONE = "+380000000071"
@@ -36,7 +35,14 @@ def settings() -> Settings:
 
 
 async def new_account_id(session: AsyncSession, phone: str = PHONE) -> str:
-    return (await AccountService(session).create_customer(phone)).id
+    """The id of an account with a profile and no identity row, which `issue` and `revoke` must both cope with."""
+    account = Account(
+        last_login_at=utc_now(), profile=AccountProfile(phone_number=phone)
+    )
+    account.identity = None
+    session.add(account)
+    await session.flush()
+    return account.id
 
 
 async def identity_of(session: AsyncSession, account_id: str) -> AccountIdentity:
@@ -95,7 +101,7 @@ async def test_a_second_issue_gives_a_different_pair_and_replaces_the_stored_has
     )
 
 
-async def test_an_existing_identity_keeps_its_password_and_otp_columns(
+async def test_an_existing_identity_keeps_its_password_columns(
     db_session: AsyncSession, settings: Settings
 ) -> None:
     account_id = await new_account_id(db_session)
@@ -104,7 +110,6 @@ async def test_an_existing_identity_keeps_its_password_and_otp_columns(
             account_id=account_id,
             hash=STORED_HASH,
             salt=STORED_SALT,
-            otp_hash="stored-otp-hash",
         )
     )
     await db_session.flush()
@@ -112,11 +117,7 @@ async def test_an_existing_identity_keeps_its_password_and_otp_columns(
     await TokenService(db_session, settings).issue(account_id)
 
     identity = await identity_of(db_session, account_id)
-    assert (identity.hash, identity.salt, identity.otp_hash) == (
-        STORED_HASH,
-        STORED_SALT,
-        "stored-otp-hash",
-    )
+    assert (identity.hash, identity.salt) == (STORED_HASH, STORED_SALT)
 
 
 async def test_issuing_tokens_does_not_mark_the_phone_verified(
@@ -236,7 +237,7 @@ async def test_rotate_rejects_a_soft_deleted_account_or_identity(
         await service.rotate(account_id, pair.refresh_token)
 
 
-async def test_revoke_clears_the_refresh_hash_and_the_sign_in_code_and_keeps_the_password(
+async def test_revoke_clears_the_refresh_hash_and_keeps_the_password(
     db_session: AsyncSession, settings: Settings
 ) -> None:
     account_id = await new_account_id(db_session)
@@ -246,9 +247,6 @@ async def test_revoke_clears_the_refresh_hash_and_the_sign_in_code_and_keeps_the
             hash=STORED_HASH,
             salt=STORED_SALT,
             refresh_token=STORED_REFRESH_HASH,
-            otp_hash="stored-otp-hash",
-            otp_salt="stored-otp-salt",
-            otp_expires_at=utc_now(),
         )
     )
     await db_session.flush()
@@ -256,14 +254,11 @@ async def test_revoke_clears_the_refresh_hash_and_the_sign_in_code_and_keeps_the
     await TokenService(db_session, settings).revoke(account_id)
 
     identity = await identity_of(db_session, account_id)
-    assert (
-        identity.refresh_token,
-        identity.otp_hash,
-        identity.otp_salt,
-        identity.otp_expires_at,
-        identity.hash,
-        identity.salt,
-    ) == (None, None, None, None, STORED_HASH, STORED_SALT)
+    assert (identity.refresh_token, identity.hash, identity.salt) == (
+        None,
+        STORED_HASH,
+        STORED_SALT,
+    )
 
 
 async def test_revoke_of_an_account_with_no_identity_row_does_nothing(

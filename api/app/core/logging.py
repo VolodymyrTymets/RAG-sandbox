@@ -2,8 +2,7 @@
 
 Redaction is best effort (rule P4): it catches the shapes below, it does not make it safe
 to log a secret. It errs towards over-matching: `tokens=5` is redacted too. It runs in the formatter on the final message, the extra fields and the
-traceback, so no handler that uses the formatter can skip it. Sentry events go through
-the same functions (app/core/sentry.py).
+traceback, so no handler that uses the formatter can skip it.
 """
 
 import json

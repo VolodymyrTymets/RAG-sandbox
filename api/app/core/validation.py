@@ -1,10 +1,10 @@
 """Request validation primitives: the strict base model and the reusable field types. Tasks: 4.3 (ADR-0003).
 
 Request models in `app/schemas/` inherit `StrictModel` and use these types, so every route
-agrees on what a valid email, password, phone number or UUID is.
+agrees on what a valid email, password or UUID is.
 
 Failures raise `PydanticCustomError` with our own `type` and a fixed message. Pydantic's built-in
-messages can echo a character of the input (a bad UUID does), and a password or phone number must
+messages can echo a character of the input (a bad UUID does), and a password or email must
 never reach a response or a log (rules D8, P4); `validation_details` in `core/errors.py` reads only
 `loc`, `msg` and `type`, so a message written here must never contain the value.
 """
@@ -13,7 +13,6 @@ import unicodedata
 import uuid
 from typing import Annotated
 
-import phonenumbers
 from email_validator import EmailNotValidError, validate_email
 from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 from pydantic.alias_generators import to_camel
@@ -110,21 +109,6 @@ def _profile_email(value: str) -> str:
     return _normalised_email(value, require_domain_suffix=False)
 
 
-def _phone_number(value: str) -> str:
-    # `parse(value, None)` needs the leading "+"; a national number has no region to read.
-    try:
-        parsed = phonenumbers.parse(value, None)
-    except phonenumbers.NumberParseException:
-        raise PydanticCustomError(
-            "phone_invalid", "Must be a valid phone number in international format"
-        ) from None
-    if not phonenumbers.is_valid_number(parsed):
-        raise PydanticCustomError(
-            "phone_invalid", "Must be a valid phone number in international format"
-        )
-    return phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.E164)
-
-
 def _uuid(value: str) -> str:
     try:
         return str(uuid.UUID(value))
@@ -141,7 +125,6 @@ ProfileEmail = Annotated[
 ]
 NewPassword = Annotated[str, AfterValidator(_new_password)]
 CurrentPassword = Annotated[str, AfterValidator(_current_password)]
-PhoneNumber = Annotated[str, AfterValidator(_phone_number)]
 UuidStr = Annotated[str, AfterValidator(_uuid)]
 # A file name, from the `name` form field or an upload's filename (task 8.2); the same limits for both.
 FileName = Annotated[

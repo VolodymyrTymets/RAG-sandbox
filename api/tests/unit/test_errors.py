@@ -6,7 +6,6 @@ from app.core.errors import (
     ErrorCode,
     ForbiddenError,
     InvalidCredentialsError,
-    InvalidResetTokenError,
     NotFoundError,
     PayloadTooLargeError,
     UnauthorizedError,
@@ -17,7 +16,6 @@ from app.core.errors import (
 CASES: list[tuple[type[AppError], int, ErrorCode]] = [
     (UnauthorizedError, 401, ErrorCode.UNAUTHORIZED),
     (InvalidCredentialsError, 401, ErrorCode.INVALID_CREDENTIALS),
-    (InvalidResetTokenError, 400, ErrorCode.INVALID_RESET_TOKEN),
     (EmailAlreadyRegisteredError, 409, ErrorCode.EMAIL_ALREADY_REGISTERED),
     (ForbiddenError, 403, ErrorCode.FORBIDDEN),
     (NotFoundError, 404, ErrorCode.NOT_FOUND),

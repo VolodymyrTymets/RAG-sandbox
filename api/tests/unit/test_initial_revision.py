@@ -50,11 +50,19 @@ def names(pattern: str, sql: str) -> set[str]:
 
 # Built by revision 0002 (task 5.1), not by 0001_init, which this file checks.
 LATER_TABLES = {"SeedHistory"}
+# Built by 0001_init and dropped by revision 0003 (RAG-1.1), so the models no longer declare them.
+DROPPED_TABLES = {"DeletedHistory", "Notification", "NotificationRecipient"}
+DROPPED_INDEXES = {"AccountIdentity_resetTokenHash_key"}
+DROPPED_TABLE_INDEXES = {"DeletedHistory_relationId_idx"}
+DROPPED_FOREIGN_KEYS = {
+    "NotificationRecipient_notificationId_fkey",
+    "NotificationRecipient_accountId_fkey",
+}
 
 
 def tables() -> list[str]:
     importlib.import_module("app.models")
-    return sorted(set(Base.metadata.tables) - LATER_TABLES)
+    return sorted((set(Base.metadata.tables) - LATER_TABLES) | DROPPED_TABLES)
 
 
 def test_the_initial_revision_is_the_root_of_the_history() -> None:
@@ -101,7 +109,7 @@ def test_upgrade_creates_exactly_the_indexes_of_the_models() -> None:
         for table in Base.metadata.tables.values()
         if table.name not in LATER_TABLES
         for index in table.indexes
-    }
+    } | (DROPPED_INDEXES | DROPPED_TABLE_INDEXES)
 
     assert (
         names(r'CREATE (?:UNIQUE )?INDEX "([^"]+)"', render(upgrade=True)) == expected
@@ -116,7 +124,7 @@ def test_upgrade_creates_exactly_the_unique_indexes_of_the_models() -> None:
         if table.name not in LATER_TABLES
         for index in table.indexes
         if index.unique
-    }
+    } | DROPPED_INDEXES
 
     assert names(r'CREATE UNIQUE INDEX "([^"]+)"', render(upgrade=True)) == expected
 
@@ -127,7 +135,7 @@ def test_upgrade_creates_exactly_the_foreign_keys_of_the_models() -> None:
         str(fk.name)
         for table in Base.metadata.tables.values()
         for fk in table.foreign_key_constraints
-    }
+    } | DROPPED_FOREIGN_KEYS
 
     assert names(r'CONSTRAINT "([^"]+)" FOREIGN KEY', render(upgrade=True)) == expected
 

@@ -15,7 +15,7 @@ from fastapi import FastAPI
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 from time_machine import TimeMachineFixture
-from utils.auth import AuthTokens, sign_in, sign_up
+from utils.auth import AuthTokens, register_and_sign_in, sign_in
 from utils.client import running_client
 from utils.jwt import ACCESS_KEY, REFRESH_KEY
 
@@ -71,7 +71,7 @@ async def test_refresh_gives_a_new_pair_and_stores_the_hash_of_the_new_refresh_t
 ) -> None:
     email = unique_email()
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, email, PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, email, PHRASE)
 
         response = await client.post(REFRESH_PATH, headers=tokens.refresh_headers)
         body = response.json()
@@ -91,9 +91,10 @@ async def test_refresh_gives_a_new_pair_and_stores_the_hash_of_the_new_refresh_t
 
 async def test_the_old_refresh_token_is_rejected_after_a_refresh_and_the_new_one_works(
     module_database_url: str,
+    db_engine: AsyncEngine,
 ) -> None:
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, unique_email(), PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, unique_email(), PHRASE)
         first = await client.post(REFRESH_PATH, headers=tokens.refresh_headers)
 
         replayed = await client.post(REFRESH_PATH, headers=tokens.refresh_headers)
@@ -110,10 +111,11 @@ async def test_the_old_refresh_token_is_rejected_after_a_refresh_and_the_new_one
 
 async def test_an_older_refresh_token_is_rejected_after_a_newer_sign_in(
     module_database_url: str,
+    db_engine: AsyncEngine,
 ) -> None:
     email = unique_email()
     async with running_client(make_app(module_database_url)) as client:
-        first = await sign_up(client, email, PHRASE)
+        first = await register_and_sign_in(client, db_engine, email, PHRASE)
         await sign_in(client, email, PHRASE)
 
         response = await client.post(REFRESH_PATH, headers=first.refresh_headers)
@@ -129,10 +131,12 @@ def tampered(token: str) -> str:
     "case", ["missing", "empty", "garbage", "tampered", "access-token"]
 )
 async def test_a_bad_refresh_token_is_401_unauthorized(
-    module_database_url: str, case: str
+    module_database_url: str,
+    case: str,
+    db_engine: AsyncEngine,
 ) -> None:
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, unique_email(), PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, unique_email(), PHRASE)
         headers: dict[str, dict[str, str]] = {
             "missing": {},
             "empty": with_refresh_token(""),
@@ -147,10 +151,12 @@ async def test_a_bad_refresh_token_is_401_unauthorized(
 
 
 async def test_an_expired_refresh_token_is_401_unauthorized(
-    module_database_url: str, frozen_clock: TimeMachineFixture
+    module_database_url: str,
+    frozen_clock: TimeMachineFixture,
+    db_engine: AsyncEngine,
 ) -> None:
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, unique_email(), PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, unique_email(), PHRASE)
         # The default refresh lifetime is 7 days.
         frozen_clock.shift(timedelta(days=8))
 
@@ -164,7 +170,7 @@ async def test_a_soft_deleted_account_cannot_refresh(
 ) -> None:
     email = unique_email()
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, email, PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, email, PHRASE)
         async with db_engine.begin() as connection:
             await connection.execute(
                 update(Account)
@@ -190,7 +196,7 @@ async def test_two_parallel_refreshes_with_one_token_give_one_200_and_one_401(
     proved by `test_two_rotations_with_one_token_give_one_winner_and_one_rejection` in `test_db_token_service.py`."""
     email = unique_email()
     async with running_client(make_app(module_database_url)) as client:
-        tokens = await sign_up(client, email, PHRASE)
+        tokens = await register_and_sign_in(client, db_engine, email, PHRASE)
 
         first, second = await asyncio.gather(
             client.post(REFRESH_PATH, headers=tokens.refresh_headers),
@@ -204,10 +210,14 @@ async def test_two_parallel_refreshes_with_one_token_give_one_200_and_one_401(
 
 
 async def test_refresh_logs_no_token(
-    module_database_url: str, caplog: pytest.LogCaptureFixture
+    module_database_url: str,
+    caplog: pytest.LogCaptureFixture,
+    db_engine: AsyncEngine,
 ) -> None:
     async with running_client(make_app(module_database_url)) as client:
-        tokens: AuthTokens = await sign_up(client, unique_email(), PHRASE)
+        tokens: AuthTokens = await register_and_sign_in(
+            client, db_engine, unique_email(), PHRASE
+        )
         caplog.set_level(logging.DEBUG)
         rotated = await client.post(REFRESH_PATH, headers=tokens.refresh_headers)
         await client.post(REFRESH_PATH, headers=tokens.refresh_headers)

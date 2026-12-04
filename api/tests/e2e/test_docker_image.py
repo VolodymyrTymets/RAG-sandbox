@@ -326,7 +326,7 @@ def test_the_worker_image_starts_the_arq_worker(running_worker: Container) -> No
     logs = running_worker.logs().decode()
 
     # Assert
-    assert f"{WORKER_STARTED} 3 functions" in logs
+    assert f"{WORKER_STARTED} 1 functions" in logs
 
 
 async def test_the_worker_image_does_not_migrate_or_seed(
