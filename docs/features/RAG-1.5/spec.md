@@ -17,24 +17,25 @@ P4 (fits 16 GB). Closes Phase 1: "the backend can reach both models".
   worker; a Docker healthcheck for the `api` service.
 
 ## Acceptance criteria
-- [ ] AC1 Given env files without the new variables, when the app boots on the host, then it starts with the defaults
+- [x] AC1 Given env files without the new variables, when the app boots on the host, then it starts with the defaults
       (`localhost` Ollama and Kafka, `qwen3:8b`, `bge-m3`, 1024).
-- [ ] AC2 Given the running stack with host Ollama, when the chat client is asked for a completion and the embedding
+- [x] AC2 Given the running stack with host Ollama, when the chat client is asked for a completion and the embedding
       client for one vector inside the `api` container, then a completion returns and the vector has
       `VECTOR_DIMENSION` values.
-- [ ] AC3 Given all four dependencies up, when `GET /api/v1/health`, then 200 with `status: ok` and each check `ok`.
-- [ ] AC4 Given one or more dependencies down, when `GET /api/v1/health`, then 503 with code `SERVICE_UNAVAILABLE`
+- [x] AC3 Given all four dependencies up, when `GET /api/v1/health`, then 200 with `status: ok` and each check `ok`.
+- [x] AC4 Given one or more dependencies down, when `GET /api/v1/health`, then 503 with code `SERVICE_UNAVAILABLE`
       and one detail per failed check, within a bounded time, without addresses, passwords or exception text.
-- [ ] AC5 Given any state of the dependencies, when `GET /api/v1/health/live`, then 200 `{"status":"ok"}`.
-- [ ] AC6 Given a LangSmith or LangChain tracing variable set to a true value, when the app boots, then it refuses to
+- [x] AC5 Given any state of the dependencies, when `GET /api/v1/health/live`, then 200 `{"status":"ok"}`.
+- [x] AC6 Given a LangSmith or LangChain tracing variable set to a true value, when the app boots, then it refuses to
       start and names the variable.
-- [ ] AC7 `./set-ports.sh <BASE>` points `KAFKA_BOOTSTRAP_SERVERS` in `api/.env` at BASE+4.
-- [ ] AC8 The memory use of the `api` container is measured before and after and recorded (P4).
+- [x] AC7 `./set-ports.sh <BASE>` points `KAFKA_BOOTSTRAP_SERVERS` in `api/.env` at BASE+4.
+- [x] AC8 The memory use of the `api` container is measured before and after and recorded (P4).
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |
 |------|--------------------|-----------|
 | Ollama answers but a configured model is not pulled | `ollama` check is down | assumed |
+| a hanging Postgres | `/health` takes about 4 s, not 2 (ADR-110) | measured |
 | `OLLAMA_LLM` and `OLLAMA_EMB` name different servers | both are checked, each for its own model; one `ollama` result | assumed |
 | no `DATABASE_URL` | `postgres` check is down; the app still boots | follows today's boot behaviour |
 | a dependency hangs | its check is down after the timeout; the others still report | assumed |

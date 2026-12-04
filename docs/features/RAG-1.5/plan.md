@@ -84,12 +84,12 @@ Branch: `feat/RAG-1.5-config-langchain-health`.
 - risk: Kafka client may retry past the timeout or log the broker address; Redis `PING` needs the password path
 
 ## Docs to update in this PR
-- [ ] spec.md checked off
-- [ ] docs/decisions/ADR-110 (health contract, `SERVICE_UNAVAILABLE`, liveness route, `langchain-ollama` and
+- [x] spec.md checked off
+- [x] docs/decisions/ADR-110 (health contract, `SERVICE_UNAVAILABLE`, liveness route, `langchain-ollama` and
       `aiokafka`, tracing guard, a probe-based service on the engine rather than a session, measured memory)
-- [ ] docs/ARCHITECTURE.md (Ollama and Kafka are now called; remove the static-health landmine)
-- [ ] docs/RUNBOOK.md (health output, new variables, failures); README.md and api/README.md (curl, wording)
-- [ ] docs/DOMAIN_GLOSSARY.md: no new domain term
+- [x] docs/ARCHITECTURE.md (Ollama and Kafka are now called; remove the static-health landmine)
+- [x] docs/RUNBOOK.md (health output, new variables, failures); README.md and api/README.md (curl, wording)
+- [x] docs/DOMAIN_GLOSSARY.md: no new domain term
 
 ## Risks
 | Risk | Impact | Cheapest way to find out early |
