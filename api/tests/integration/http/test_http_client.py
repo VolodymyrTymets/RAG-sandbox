@@ -13,7 +13,8 @@ LIFESPAN_LOGGER = "app.main"
 async def test_health_answers_through_the_client_fixture(
     client: httpx.AsyncClient,
 ) -> None:
-    response = await client.get("/api/v1/health")
+    # WHY: /health is about the dependencies from RAG-1.5 on; this asks only whether the process is up (RAG-1.5).
+    response = await client.get("/api/v1/health/live")
 
     assert (response.status_code, response.json()) == (200, {"status": "ok"})
 
@@ -34,7 +35,8 @@ async def test_the_lifespan_starts_before_the_call_and_stops_after_the_client_cl
     seen: list[list[str]] = []
 
     async with running_client(asgi_app) as client:
-        await client.get("/api/v1/health")
+        # WHY: /health is about the dependencies from RAG-1.5 on; this asks only whether the process is up (RAG-1.5).
+        await client.get("/api/v1/health/live")
         seen.append(lifespan_messages())
     after = lifespan_messages()
 

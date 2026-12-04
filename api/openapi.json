@@ -331,7 +331,7 @@
         "title": "FileMetadataResponse",
         "type": "object"
       },
-      "HealthResponse": {
+      "LivenessResponse": {
         "properties": {
           "status": {
             "const": "ok",
@@ -342,7 +342,7 @@
         "required": [
           "status"
         ],
-        "title": "HealthResponse",
+        "title": "LivenessResponse",
         "type": "object"
       },
       "SignInInput": {
@@ -1041,7 +1041,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HealthResponse"
+                  "$ref": "#/components/schemas/LivenessResponse"
                 }
               }
             },
@@ -1068,7 +1068,52 @@
             "description": "Unexpected error"
           }
         },
-        "summary": "Health"
+        "summary": "Health",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/api/v1/health/live": {
+      "get": {
+        "description": "Whether the process is up. It looks at no dependency.",
+        "operationId": "live_api_v1_health_live_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivenessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Live",
+        "tags": [
+          "health"
+        ]
       }
     }
   },
@@ -1092,6 +1137,10 @@
     {
       "description": "File upload and download.",
       "name": "files"
+    },
+    {
+      "description": "State of the service and its dependencies.",
+      "name": "health"
     }
   ]
 }

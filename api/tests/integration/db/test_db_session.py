@@ -117,7 +117,8 @@ async def test_without_a_database_url_the_app_boots_and_health_answers() -> None
     app = create_app(Settings())
 
     async with app.router.lifespan_context(app), client_for(app) as client:
-        response = await client.get("/api/v1/health")
+        # WHY: /health is about the dependencies from RAG-1.5 on; this asks only whether the process is up (RAG-1.5).
+        response = await client.get("/api/v1/health/live")
 
     assert (response.status_code, response.json()) == (200, {"status": "ok"})
 

@@ -194,7 +194,8 @@ async def test_the_api_boots_without_redis_and_an_enqueue_then_fails() -> None:
     app = create_app(settings)
 
     async with running_client(app) as http_client:
-        health = await http_client.get(f"{API_PREFIX}/health")
+        # WHY: /health is about the dependencies from RAG-1.5 on; this asks only whether the process is up (RAG-1.5).
+        health = await http_client.get(f"{API_PREFIX}/health/live")
         with pytest.raises(QueueUnavailableError):
             await app.state.queue.enqueue("ping")
 

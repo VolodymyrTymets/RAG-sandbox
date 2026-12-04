@@ -1,15 +1,14 @@
-"""The FastAPI application: create_app() with lifespan and CORS, a health route, and include_router for every module in routers/. Tasks: 1.5, 4.1. The OpenAPI export command is in app/cli.py."""
+"""The FastAPI application: create_app() with lifespan and CORS, and include_router for every module in routers/. Tasks: 1.5, 4.1. The OpenAPI export command is in app/cli.py."""
 
 import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any, Literal
+from typing import Any
 
 import uvicorn
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import Settings, get_settings
@@ -21,14 +20,14 @@ from app.core.logging import configure_logging
 from app.core.queue import ArqQueueClient
 from app.core.request_id import RequestIdMiddleware
 from app.core.security_headers import SecurityHeadersMiddleware
-from app.routers import account, account_profile, account_role, auth, files
+from app.routers import account, account_profile, account_role, auth, files, health
 from app.seeds.registry import seed_items
 from app.seeds.runner import run_seeds
 
 API_PREFIX = "/api/v1"
 
 # The one list of feature routers: the include loop in create_app and the layout test read it.
-ROUTERS = (account, account_profile, account_role, auth, files)
+ROUTERS = (account, account_profile, account_role, auth, files, health)
 
 # One tag per feature router, in the order of the docs. Declared here so /docs lists
 # every module even while its router has no route yet.
@@ -38,6 +37,7 @@ TAGS = [
     {"name": "account_role", "description": "Roles of an account."},
     {"name": "auth", "description": "Sign-in, tokens and passwords."},
     {"name": "files", "description": "File upload and download."},
+    {"name": "health", "description": "State of the service and its dependencies."},
 ]
 
 # Declared on the app so every route, including one added straight to `app`, documents the
@@ -52,10 +52,6 @@ logger = logging.getLogger(__name__)
 
 # The environments that serve /docs, /redoc and /openapi.json (task 11.6): the two a developer runs by hand.
 CONTRACT_PAGE_ENVS = frozenset({"local", "development"})
-
-
-class HealthResponse(BaseModel):
-    status: Literal["ok"]
 
 
 @asynccontextmanager
@@ -124,10 +120,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_error_handlers(app, expose_trace=settings.app_env == "local")
 
     api = APIRouter(prefix=API_PREFIX)
-
-    @api.get("/health")
-    async def health() -> HealthResponse:
-        return HealthResponse(status="ok")
 
     for module in ROUTERS:
         api.include_router(module.router)

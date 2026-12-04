@@ -47,3 +47,9 @@ def test_configured_origins_replace_the_defaults() -> None:
 
     assert preflight(client, "http://localhost:4000") == (200, "http://localhost:4000")
     assert preflight(client, WEB_APP) == (400, None)
+
+
+def test_the_liveness_route_answers_ok() -> None:
+    response = make_client().get("/api/v1/health/live")
+
+    assert (response.status_code, response.json()) == (200, {"status": "ok"})
