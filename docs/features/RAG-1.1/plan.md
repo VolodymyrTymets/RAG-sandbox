@@ -108,5 +108,5 @@ revision therefore never reaches existing data during this work.
 | the whole ticket is more than a day (F2) | large review | one commit per requirement; can split after R3 |
 
 ## Assumptions
-- `# noqa` is needed only if ruff flags the constant; the password meets the existing new-password rules.
+- A lint suppression is needed only if ruff flags the constant; the password meets the existing new-password rules.
 - No new runtime dependency. Client commands outside Docker: `pnpm --dir client dev --port <BASE>`.
