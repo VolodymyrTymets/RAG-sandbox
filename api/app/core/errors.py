@@ -42,6 +42,7 @@ class ErrorCode(StrEnum):
     FORBIDDEN = auto()
     NOT_FOUND = auto()
     VALIDATION_FAILED = auto()
+    SERVICE_UNAVAILABLE = auto()
     INTERNAL_SERVER_ERROR = auto()
 
 
@@ -146,6 +147,14 @@ class PayloadTooLargeError(ValidationFailedError):
 
     status_code = 413
     default_message = "Payload too large"
+
+
+class ServiceUnavailableError(AppError):
+    """A dependency of the service does not answer (ADR-110)."""
+
+    status_code = 503
+    code = ErrorCode.SERVICE_UNAVAILABLE
+    default_message = "Service unavailable"
 
 
 # HTTP statuses raised by Starlette or a dependency (HTTPException) that have a code of

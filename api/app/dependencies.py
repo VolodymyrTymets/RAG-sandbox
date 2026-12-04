@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import Settings
 from app.core.db import get_session
 from app.core.errors import ForbiddenError, UnauthorizedError
+from app.core.health import build_probes
 from app.core.queue import QueueClient
 from app.core.security import TokenClaims, TokenType, verify_token
 from app.models import AccountRoleType
@@ -26,6 +27,7 @@ from app.services.account_profile import AccountProfileService
 from app.services.account_role import AccountRoleService
 from app.services.file_assert import FileAssertService
 from app.services.files import FilesService
+from app.services.health import HealthService
 from app.services.password_auth import PasswordAuthService
 from app.services.tokens import TokenService
 
@@ -49,6 +51,13 @@ def get_queue(request: Request) -> QueueClient:
     """The queue a route or service enqueues jobs on (task 6.1); tests override it with `FakeQueue`."""
     queue: QueueClient = request.app.state.queue
     return queue
+
+
+def get_health_service(
+    request: Request, settings: Annotated[Settings, Depends(app_settings)]
+) -> HealthService:
+    """The `HealthService` with one probe per dependency; it takes the engine, not a session (ADR-110)."""
+    return HealthService(build_probes(request.app.state.engine, settings))
 
 
 def get_account_service(

@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
+    "aiokafka>=0.15.0",
     "alembic>=1.20.1",
     "arq>=0.28.0",
     "asyncpg>=0.32.0",
@@ -61,6 +62,8 @@ extend-select = ["B", "S", "ASYNC", "T20"]
 [tool.mypy]
 strict = true
 files = ["app", "tests", "migrations", "scripts"]
+# Local stubs for the libraries that ship no types (aiokafka).
+mypy_path = "stubs"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

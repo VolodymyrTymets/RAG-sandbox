@@ -245,6 +245,7 @@
           "FORBIDDEN",
           "NOT_FOUND",
           "VALIDATION_FAILED",
+          "SERVICE_UNAVAILABLE",
           "INTERNAL_SERVER_ERROR"
         ],
         "title": "ErrorCode",
@@ -329,6 +330,30 @@
           "contentUrl"
         ],
         "title": "FileMetadataResponse",
+        "type": "object"
+      },
+      "HealthResponse": {
+        "description": "Sent only when every check passed; a failed one is an `ErrorResponse` with status 503.",
+        "properties": {
+          "checks": {
+            "additionalProperties": {
+              "const": "ok",
+              "type": "string"
+            },
+            "title": "Checks",
+            "type": "object"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ],
+        "title": "HealthResponse",
         "type": "object"
       },
       "LivenessResponse": {
@@ -1035,13 +1060,14 @@
     },
     "/api/v1/health": {
       "get": {
+        "description": "Whether Postgres, Redis, Kafka and Ollama answer.",
         "operationId": "health_api_v1_health_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LivenessResponse"
+                  "$ref": "#/components/schemas/HealthResponse"
                 }
               }
             },
@@ -1066,6 +1092,16 @@
               }
             },
             "description": "Unexpected error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A dependency is down"
           }
         },
         "summary": "Health",
