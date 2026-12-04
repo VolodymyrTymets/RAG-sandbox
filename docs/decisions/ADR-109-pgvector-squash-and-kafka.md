@@ -24,7 +24,7 @@ Embeddings need pgvector, and nothing uses PostGIS. The first revision, declared
 ## Consequences
 - Accepted cost: a database at the old head cannot upgrade. The old `pgdata` volume is neither read nor deleted.
 - Accepted cost: Kafka and its host port have no authentication; the port is published on `127.0.0.1`.
-- Accepted cost, memory, measured on 2026-12-04 with `docker stats` just after start: client 332 MiB, kafka 284 MiB, api 78 MiB, worker 41 MiB, db 35 MiB, redis 4 MiB, about 0.8 GiB. Host Ollama (`ollama ps`): `qwen3:8b` 5.1 GB and `bge-m3` 0.7 GB, loaded together. That fits 16 GB, but with the usual desktop applications open the machine had 20% memory free and 9.8 GB of swap in use.
+- Accepted cost, memory, measured on 2026-12-04 with `docker stats` just after start: client 332 MiB, kafka 284 MiB, api 78 MiB, worker 41 MiB, db 35 MiB, redis 4 MiB, about 0.8 GiB. The Kafka healthcheck starts a short-lived JVM (64 MB heap) every 15 s, which these figures may not include. Host Ollama (`ollama ps`): `qwen3:8b` 5.1 GB and `bge-m3` 0.7 GB, loaded together. That fits 16 GB, but with the usual desktop applications open the machine had 20% memory free and 9.8 GB of swap in use.
 - Follow-ups: Langfuse (5.5) and a reranker (6.2) add to this; measure again then.
 
 ## Revisit when

@@ -4,8 +4,8 @@ Revision ID: 0001_init
 Revises: (none)
 
 RAG-1.3 squashed the earlier `0001_init`, `0002_seed_history` and `0003_drop_unused` into this one when pgvector
-replaced PostGIS (ADR-109). Columns keep the physical order the old head had. A database stamped with an old head
-cannot upgrade; recreate it (docs/RUNBOOK.md, "Resetting the database").
+replaced PostGIS (ADR-109). A database stamped with an old head cannot upgrade; recreate it (docs/RUNBOOK.md,
+"Resetting the database").
 
 This file is frozen: it names every table and column itself and imports nothing from `app`, so a later change
 to a model cannot change what this revision builds. Any schema change is a new revision.

@@ -41,7 +41,7 @@ The API container waits for Postgres, runs migrations and seeds, then serves. Th
 From the scope breakdown: calls to Ollama (`qwen3:8b`, `bge-m3`, 1024 dimensions), vector columns and indexes, Kafka ingestion (`document.added`), LangChain retrieval, SSE chat, Ragas and Langfuse evaluation, Neo4j for GraphRAG only. None of these is in the code today; the `vector` extension, a Kafka broker and the Ollama settings in the env templates are in place.
 
 ## External integrations
-None.
+None outside this machine. Ollama runs on the host (ADR-108); nothing calls it yet.
 
 ## Known constraints and landmines
 - `CORS_ORIGINS` names one client origin. After changing ports with `set-ports.sh`, restart the stack so the API reads the new one.

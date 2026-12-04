@@ -60,12 +60,13 @@ Before RAG-1.1 the stack was started from `api/`, as compose project `api`. Its 
 | API container exits: `jwt_secret must be at least 32 characters` | placeholder secrets in the development env file | set both secrets |
 | `port is already allocated` | another Postgres, Redis, Kafka or stack on 3000, 3001, 5432, 6379 or 9092 | `./set-ports.sh <BASE_PORT>` |
 | Seeded user gets 401 with the development password | database seeded before RAG-1.1 | reset the database |
+| Database tests fail with `extension "vector" is not available` | the test env file sets `TEST_DATABASE_URL` to a Postgres without pgvector | install pgvector on that server, or run with `TEST_DATABASE_URL=` to use a container |
 | Containers cannot reach Ollama | Ollama is not running, or the env file says `localhost` | start Ollama; use `host.docker.internal` in `api/.env.development` |
 | Browser blocks API calls from the client (CORS) | `CORS_ORIGINS` names another port | set it to the client's origin, or run `./set-ports.sh` |
 | Queue tests fail to connect to `localhost:6379` | the test env file sets `TEST_REDIS_URL` and no Redis runs there | start one, or run with `TEST_REDIS_URL=` to use a container |
 
 ## Network exposure
-Ports are published on `127.0.0.1`. `EXPOSE_HOST=0.0.0.0` opens them to your network, including sample users whose password is public in this repo, and a Redis and a Kafka without authentication. Do not do that on a network you do not control.
+Ports are published on `127.0.0.1`. `EXPOSE_HOST=0.0.0.0` opens them to your network, including sample users whose password is public in this repo, and a Redis and a Kafka without authentication. Do not do that on a network you do not control. Kafka tells its clients to connect to `localhost`, so using it from another machine also needs a different advertised address.
 
 ## Release
 None. Deployment is out of scope.
