@@ -29,6 +29,7 @@
 ## Consequences
 - Accepted cost: a hanging Postgres makes `/health` take about 4 s, not 2: SQLAlchemy spends up to 2 s more closing the stuck connection. Kafka and Redis answer in 2 s.
 - Accepted cost: `aiokafka` logs the broker address itself when it cannot connect. No password is involved.
+- Accepted cost: the Postgres probe takes a connection from the pool the requests use. With the pool exhausted, `/health` can report `postgres` down while the server is fine.
 - Accepted cost: `/health` is unauthenticated and opens connections on each call. Ports are published on `127.0.0.1`.
 - Accepted cost, memory, `docker stats` on the `api` container: 78 MiB before, 113 MiB with LangChain, 127 MiB with the Kafka client and after health calls.
 - `langsmith` also brings `httpx2`, which Starlette's `TestClient` now uses.

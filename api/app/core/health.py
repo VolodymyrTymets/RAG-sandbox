@@ -126,7 +126,9 @@ class OllamaProbe:
     async def check(self) -> None:
         for base_url, model in self._targets:
             # Ollama lists a model pulled without a tag as `name:latest`.
-            wanted = model if ":" in model else f"{model}:latest"
+            # Only the last path segment can hold the tag: a registry host may have a port.
+            tagged = ":" in model.rsplit("/", 1)[-1]
+            wanted = model if tagged else f"{model}:latest"
             if wanted not in await self._list_models(base_url):
                 raise ModelNotPulledError
 

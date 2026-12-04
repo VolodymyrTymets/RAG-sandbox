@@ -13,6 +13,7 @@ import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
+from utils.client import client_for
 
 from app.config import Settings
 from app.core.errors import ServiceUnavailableError
@@ -24,6 +25,7 @@ from app.core.health import (
     RedisProbe,
     build_probes,
 )
+from app.main import create_app
 from app.services.health import HealthService
 
 
@@ -129,3 +131,38 @@ def test_the_app_checks_all_four_dependencies() -> None:
     probes = build_probes(None, Settings())
 
     assert [probe.name for probe in probes] == ["postgres", "redis", "kafka", "ollama"]
+
+
+async def test_a_model_from_a_registry_with_a_port_is_found_untagged() -> None:
+    async def list_models(base_url: str) -> set[str]:
+        return {"registry:5000/qwen:latest"}
+
+    await OllamaProbe(
+        [("http://llm.test", "registry:5000/qwen")], list_models=list_models
+    ).check()
+
+
+async def test_the_route_probes_what_the_app_was_built_with(database_url: str) -> None:
+    # No override: the real provider, the app's engine and its settings. Only Postgres is there to answer.
+    nowhere = f"127.0.0.1:{closed_port()}"
+    app = create_app(
+        Settings(
+            database_url=database_url,
+            redis_host="127.0.0.1",
+            redis_port=closed_port(),
+            kafka_bootstrap_servers=nowhere,
+            ollama_llm=f"http://{nowhere}",
+            ollama_emb=f"http://{nowhere}",
+        )
+    )
+
+    async with client_for(app) as client:
+        response = await client.get("/api/v1/health")
+    await app.state.engine.dispose()
+
+    assert response.status_code == 503
+    assert [detail["check"] for detail in response.json()["error"]["details"]] == [
+        "redis",
+        "kafka",
+        "ollama",
+    ]
