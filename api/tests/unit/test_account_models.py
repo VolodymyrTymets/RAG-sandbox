@@ -158,6 +158,35 @@ FOREIGN_KEYS = {
         "RESTRICT",
         "CASCADE",
     ),
+    # WHY: RAG-2.3 extends the closed set with the chat tables' foreign keys.
+    "chat_sessions_account_id_fkey": (
+        "chat_sessions",
+        "account_id",
+        "Account",
+        "RESTRICT",
+        "CASCADE",
+    ),
+    "chat_messages_session_id_fkey": (
+        "chat_messages",
+        "session_id",
+        "chat_sessions",
+        "RESTRICT",
+        "CASCADE",
+    ),
+    "chat_message_sources_message_id_fkey": (
+        "chat_message_sources",
+        "message_id",
+        "chat_messages",
+        "RESTRICT",
+        "CASCADE",
+    ),
+    "chat_message_sources_chunk_id_fkey": (
+        "chat_message_sources",
+        "chunk_id",
+        "chunks",
+        "RESTRICT",
+        "CASCADE",
+    ),
 }
 
 

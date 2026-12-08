@@ -28,6 +28,7 @@ DATABASE_PREFIX = "poc_migrations_"
 
 # The table Alembic puts in the database itself.
 FOREIGN_TABLES = {"alembic_version"}
+CHAT_TABLES = {"chat_sessions", "chat_messages", "chat_message_sources"}
 
 
 @dataclass
@@ -142,7 +143,7 @@ async def test_upgrade_records_the_revision_and_installs_vector_only(
     extensions = await column(migrated.engine, "select extname from pg_extension")
 
     assert "vector" in extensions
-    assert versions == ["0002_documents_chunks"]  # WHY: RAG-2.2 second revision
+    assert versions == ["0003_chat"]  # WHY: RAG-2.3 third revision
     assert "postgis" not in extensions
 
 
@@ -209,6 +210,7 @@ async def test_stepping_down_to_the_first_revision_keeps_its_tables_and_rows(
         await connection.execute(
             text('insert into "Account" (id, "lastLoginAt") values (\'kept\', now())')
         )
+    # WHY: RAG-2.3 third revision. Head now also holds the chat tables, which go with the step down to 0001 as well.
     with_new = await schema_objects(migrated.engine)
 
     await run(command.downgrade, "0001_init")
@@ -216,12 +218,19 @@ async def test_stepping_down_to_the_first_revision_keeps_its_tables_and_rows(
     after = await schema_objects(migrated.engine)
     accounts = await column(migrated.engine, 'select id from "Account"')
     versions = await column(migrated.engine, "select version_num from alembic_version")
-    assert after["tables"] == with_new["tables"] - {"documents", "chunks"}
+    # WHY: RAG-2.3 third revision. The chat tables and their indexes are gone at 0001 too.
+    assert after["tables"] == with_new["tables"] - {
+        "documents",
+        "chunks",
+        "chat_sessions",
+        "chat_messages",
+        "chat_message_sources",
+    }
     assert after["enums"] == with_new["enums"]
     assert after["indexes"] == {
         name
         for name in with_new["indexes"]
-        if not name.startswith(("documents_", "chunks_"))
+        if not name.startswith(("documents_", "chunks_", "chat_"))
     }
     assert accounts == ["kept"]
     assert versions == ["0001_init"]
@@ -229,6 +238,53 @@ async def test_stepping_down_to_the_first_revision_keeps_its_tables_and_rows(
     await run(command.upgrade, "head")
 
     assert await schema_objects(migrated.engine) == with_new
+    await run(command.check)
+
+
+async def test_stepping_down_to_0002_drops_only_the_chat_tables_and_keeps_rows(
+    migrated: EmptyDatabase,
+) -> None:
+    """AC6 of RAG-2.3: only the three chat tables go; accounts, documents and chunks stay with their rows."""
+    vector = "[" + ",".join(["0"] * get_settings().vector_dimension) + "]"
+    async with migrated.engine.begin() as connection:
+        await connection.execute(
+            text('insert into "Account" (id, "lastLoginAt") values (\'kept\', now())')
+        )
+        await connection.execute(
+            text(
+                "insert into documents (id, source_path, content_hash) "
+                "values ('doc', 'a.md', 'h')"
+            )
+        )
+        await connection.execute(
+            text(
+                "insert into chunks (id, document_id, chunk_index, content, embedding) "
+                "values ('chunk', 'doc', 0, 'x', CAST(:vector AS vector))"
+            ),
+            {"vector": vector},
+        )
+    with_chat = await schema_objects(migrated.engine)
+
+    await run(command.downgrade, "0002_documents_chunks")
+
+    after = await schema_objects(migrated.engine)
+    versions = await column(migrated.engine, "select version_num from alembic_version")
+    assert after["tables"] == with_chat["tables"] - CHAT_TABLES
+    assert after["enums"] == with_chat["enums"]
+    assert after["indexes"] == {
+        name for name in with_chat["indexes"] if not name.startswith("chat_")
+    }
+    assert after["foreign_keys"] == {
+        name for name in with_chat["foreign_keys"] if not name.startswith("chat_")
+    }
+    assert await column(migrated.engine, 'select id from "Account"') == ["kept"]
+    assert await column(migrated.engine, "select id from documents") == ["doc"]
+    assert await column(migrated.engine, "select id from chunks") == ["chunk"]
+    assert versions == ["0002_documents_chunks"]
+
+    await run(command.upgrade, "head")
+
+    assert await schema_objects(migrated.engine) == with_chat
     await run(command.check)
 
 

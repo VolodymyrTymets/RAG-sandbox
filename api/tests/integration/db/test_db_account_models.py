@@ -121,6 +121,14 @@ INDEX_DEFINITIONS = {
     "chunks_document_id_idx": "CREATE INDEX chunks_document_id_idx ON chunks USING btree (document_id)",
     "chunks_parent_id_idx": "CREATE INDEX chunks_parent_id_idx ON chunks USING btree (parent_id)",
     "chunks_embedding_idx": "CREATE INDEX chunks_embedding_idx ON chunks USING hnsw (embedding vector_cosine_ops) WITH (m='16', ef_construction='64')",
+    # WHY: RAG-2.3 extends the closed set with the chat tables.
+    "chat_sessions_pkey": "CREATE UNIQUE INDEX chat_sessions_pkey ON chat_sessions USING btree (id)",
+    "chat_sessions_account_id_idx": "CREATE INDEX chat_sessions_account_id_idx ON chat_sessions USING btree (account_id)",
+    "chat_messages_pkey": "CREATE UNIQUE INDEX chat_messages_pkey ON chat_messages USING btree (id)",
+    "chat_messages_session_id_seq_idx": "CREATE INDEX chat_messages_session_id_seq_idx ON chat_messages USING btree (session_id, seq)",
+    "chat_message_sources_pkey": "CREATE UNIQUE INDEX chat_message_sources_pkey ON chat_message_sources USING btree (id)",
+    "chat_message_sources_message_id_chunk_id_key": "CREATE UNIQUE INDEX chat_message_sources_message_id_chunk_id_key ON chat_message_sources USING btree (message_id, chunk_id)",
+    "chat_message_sources_chunk_id_idx": "CREATE INDEX chat_message_sources_chunk_id_idx ON chat_message_sources USING btree (chunk_id)",
 }
 
 # pg_constraint codes: r = RESTRICT, c = CASCADE, n = SET NULL.
@@ -136,6 +144,11 @@ FOREIGN_KEY_ACTIONS = {
     # RAG-2.2
     "chunks_document_id_fkey": ("r", "c"),
     "chunks_parent_id_fkey": ("r", "c"),
+    # WHY: RAG-2.3 extends the closed set with the chat tables.
+    "chat_sessions_account_id_fkey": ("r", "c"),
+    "chat_messages_session_id_fkey": ("r", "c"),
+    "chat_message_sources_message_id_fkey": ("r", "c"),
+    "chat_message_sources_chunk_id_fkey": ("r", "c"),
 }
 
 

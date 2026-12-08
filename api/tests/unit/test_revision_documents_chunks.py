@@ -57,14 +57,15 @@ def names(pattern: str, sql: str) -> set[str]:
     return set(re.findall(pattern, sql))
 
 
-def test_the_revision_follows_the_initial_one_and_is_the_head() -> None:
+def test_the_revision_follows_the_initial_one() -> None:
     script = ScriptDirectory.from_config(Config(str(ALEMBIC_INI)))
 
     revision = script.get_revision("0002_documents_chunks")
 
     assert revision is not None
     assert revision.down_revision == "0001_init"
-    assert script.get_heads() == ["0002_documents_chunks"]
+    # WHY: RAG-2.3 third revision. The head is now 0003_chat, which follows this revision.
+    assert script.get_revision("0003_chat") is not None
 
 
 def test_the_docstring_carries_the_rollback_note() -> None:
