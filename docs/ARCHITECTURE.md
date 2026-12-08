@@ -13,7 +13,7 @@
 | `docker-compose.yml`, `set-ports.sh`, `move-env.sh` | the development stack and its helper scripts (ADR-106, ADR-108, ADR-109) | no | developer |
 
 ## Where data truth lives
-Postgres is authoritative for accounts, roles, profiles, uploaded files (file bytes are stored in the database) and, since RAG-2.2, the corpus: `documents` and their `chunks` with embeddings (`vector(1024)`, HNSW index on cosine distance, ADR-112). Nothing writes to them yet. Redis holds the arq job queue and nothing authoritative; today the only job is `ping`. Kafka runs in the stack for ingestion events; only the health check connects to it so far.
+Postgres is authoritative for accounts, roles, profiles, uploaded files (file bytes are stored in the database) and, since RAG-2.2, the corpus: `documents` and their `chunks` with embeddings (`vector(1024)`, HNSW index on cosine distance, ADR-112) and, since RAG-2.3, the chat: `chat_sessions` of an account, their `chat_messages` (ordered by an identity column `seq`) and `chat_message_sources`, the chunks each answer was built from, with a rank (ADR-113). Nothing writes to the corpus or the chat tables yet. Redis holds the arq job queue and nothing authoritative; today the only job is `ping`. Kafka runs in the stack for ingestion events; only the health check connects to it so far.
 
 ## Boundaries and contracts
 | Boundary | Format | Source of truth | Generated output (never hand-edited) | Regeneration command |
@@ -42,7 +42,7 @@ The API container waits for Postgres, runs migrations and seeds, then serves. Th
 `GET /api/v1/health` asks Postgres, Redis, Kafka and Ollama at once: 200, or 503 naming each that is down. `GET /api/v1/health/live` only says the process is up (ADR-110).
 
 ## Planned, not built yet
-From the scope breakdown: Kafka ingestion (`document.added`), LangChain retrieval, SSE chat, Ragas and Langfuse evaluation, Neo4j for GraphRAG only. None of these is in the code today; the `vector` extension, the `documents` and `chunks` tables, a Kafka broker and the LangChain Ollama clients (`api/app/core/llm.py`, not used by a route yet) are in place.
+From the scope breakdown: Kafka ingestion (`document.added`), LangChain retrieval, SSE chat, Ragas and Langfuse evaluation, Neo4j for GraphRAG only. None of these is in the code today; the `vector` extension, the `documents`, `chunks` and chat tables, a Kafka broker and the LangChain Ollama clients (`api/app/core/llm.py`, not used by a route yet) are in place.
 
 ## External integrations
 None outside this machine. Ollama runs on the host (ADR-108). LangSmith is installed with LangChain and must stay off: the app refuses to start otherwise.

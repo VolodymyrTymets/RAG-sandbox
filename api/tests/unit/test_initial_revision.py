@@ -26,7 +26,14 @@ ALEMBIC_INI = REPO_ROOT / "alembic.ini"
 REVISION_FILE = REPO_ROOT / "migrations" / "versions" / "0001_init.py"
 # WHY: RAG-2.2 second revision. These tables belong to 0002_documents_chunks, which has its own test
 # (test_revision_documents_chunks.py); 0001_init is compared with the models of RAG-2.1.
-LATER_TABLES = {"documents", "chunks"}
+# WHY: RAG-2.3 third revision. The chat tables belong to 0003_chat (test_revision_chat.py).
+LATER_TABLES = {
+    "documents",
+    "chunks",
+    "chat_sessions",
+    "chat_messages",
+    "chat_message_sources",
+}
 
 
 @pytest.fixture(autouse=True)
@@ -65,9 +72,7 @@ def test_the_initial_revision_is_the_root_of_the_history() -> None:
     script = ScriptDirectory.from_config(Config(str(ALEMBIC_INI)))
 
     assert script.get_bases() == ["0001_init"]
-    assert script.get_heads() == [
-        "0002_documents_chunks"
-    ]  # WHY: RAG-2.2 second revision
+    assert script.get_heads() == ["0003_chat"]  # WHY: RAG-2.3 third revision
     revision = script.get_revision("0001_init")
     assert revision is not None
     assert revision.down_revision is None
