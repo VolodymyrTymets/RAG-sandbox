@@ -32,8 +32,7 @@ P1 and P2 untouched. P4: three small tables, negligible memory.
 - [x] AC5 `alembic check` finds no difference between the models and the database at head.
 - [x] AC6 Given the database at head, when it steps down to `0002_documents_chunks` and up again, then both succeed,
       the three chat tables are the only objects removed, and accounts, documents and chunks are untouched.
-- [ ] AC7 All checks of the command map pass for `api/` (ruff check, ruff format --check, mypy, unit, db, e2e).
-      Met except the tests that need a Redis on `localhost:6379` (5 e2e, 1 db probe): none was running here; see the PR.
+- [x] AC7 All checks of the command map pass for `api/` (ruff check, ruff format --check, mypy, unit, db, e2e).
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |
