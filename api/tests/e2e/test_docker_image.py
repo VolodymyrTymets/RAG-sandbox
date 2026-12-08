@@ -5,6 +5,7 @@ The image runs in a container, which reaches the test Postgres through `host.doc
 that name work on Linux as well as Docker Desktop). A missing Docker daemon fails the test with a message, never a skip.
 """
 
+import secrets
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -28,6 +29,8 @@ from utils.db import (
 )
 
 from app.config import Settings
+from app.seeds.items.init_admin import DEV_SEED_PASSWORD
+from app.seeds.items.init_client import CLIENTS
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 IMAGE_REPOSITORY = "poc-base-image-test"
@@ -169,7 +172,12 @@ def running_api(
         images["development"],
         detach=True,
         extra_hosts={HOST_ALIAS: "host-gateway"},
-        environment={"DATABASE_URL": for_container(api_database)},
+        environment={
+            "DATABASE_URL": for_container(api_database),
+            # Signing in needs both secrets; random per run, so no secret value is kept in the repo (RAG-2.1).
+            "JWT_SECRET": secrets.token_urlsafe(48),
+            "JWT_REFRESH_TOKEN_SECRET": secrets.token_urlsafe(48),
+        },
         ports={CONTAINER_PORT: None},
     )
     try:
@@ -211,6 +219,25 @@ async def test_the_development_image_seeded_the_two_roles(
 
     # Assert
     assert roles == ["ADMIN", "CLIENT"]
+
+
+def test_a_seeded_client_signs_in_on_the_running_development_image(
+    running_api: Container,
+) -> None:
+    # Arrange
+    port = health_port(running_api)
+    credentials = {"email": CLIENTS[0]["email"], "password": DEV_SEED_PASSWORD}
+
+    # Act
+    response = httpx.post(
+        f"http://127.0.0.1:{port}/api/v1/auth/sign-in", json=credentials
+    )
+
+    # Assert
+    assert (response.status_code, sorted(response.json())) == (
+        200,
+        ["accessToken", "refreshToken"],
+    )
 
 
 def test_the_development_image_runs_as_a_non_root_user(running_api: Container) -> None:
