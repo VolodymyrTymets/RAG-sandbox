@@ -1,4 +1,4 @@
-"""The init.customer seed item on a real, migrated and unseeded database. Task: 5.5.
+"""The init.client seed item on a real, migrated and unseeded database. Task: 5.5.
 
 Each test has its own database (`unseeded_session_factory`), so none needs to delete a row to start empty (rule P6).
 """
@@ -10,7 +10,7 @@ from app.config import Settings
 from app.models import AccountProfile, AccountRoleType, SeedHistory
 from app.seeds.base import SeedItem
 from app.seeds.items.init_admin import InitAdmin
-from app.seeds.items.init_customer import CUSTOMERS, InitCustomer
+from app.seeds.items.init_client import CLIENTS, InitClient
 from app.seeds.items.init_roles import InitRoles
 from app.seeds.runner import run_seeds
 from app.services.account import AccountService
@@ -19,7 +19,7 @@ from app.services.account_role import AccountRoleService
 type Factory = async_sessionmaker[AsyncSession]
 
 SETTINGS = Settings(database_url=None)
-FIRST = CUSTOMERS[0]
+FIRST = CLIENTS[0]
 
 
 async def profiles_by_email(factory: Factory) -> dict[str, AccountProfile]:
@@ -43,10 +43,10 @@ async def history(factory: Factory) -> dict[str, tuple[bool, str | None]]:
         return {row.name: (row.successful, row.result) for row in rows}
 
 
-async def test_each_customer_has_the_sample_profile_and_the_customer_role_only(
+async def test_each_client_has_the_sample_profile_and_the_client_role_only(
     unseeded_session_factory: Factory,
 ) -> None:
-    await run_seeds(unseeded_session_factory, [InitRoles(), InitCustomer(SETTINGS)])
+    await run_seeds(unseeded_session_factory, [InitRoles(), InitClient(SETTINGS)])
 
     profiles = await profiles_by_email(unseeded_session_factory)
     assert {
@@ -59,50 +59,50 @@ async def test_each_customer_has_the_sample_profile_and_the_customer_role_only(
             sample["middle_name"],
             sample["date_of_birth"],
         )
-        for sample in CUSTOMERS
+        for sample in CLIENTS
     }
-    for sample in CUSTOMERS:
+    for sample in CLIENTS:
         assert await roles_of(unseeded_session_factory, sample["email"]) == [
-            AccountRoleType.CUSTOMER
+            AccountRoleType.CLIENT
         ]
 
 
-async def test_the_customers_are_created_although_an_admin_already_exists(
+async def test_the_clients_are_created_although_an_admin_already_exists(
     unseeded_session_factory: Factory,
 ) -> None:
-    # Node's `account.count() === 0` check made the customers a no-op once the admin existed.
+    # Node's `account.count() === 0` check made the clients a no-op once the admin existed.
     await run_seeds(
         unseeded_session_factory,
-        [InitRoles(), InitAdmin(SETTINGS), InitCustomer(SETTINGS)],
+        [InitRoles(), InitAdmin(SETTINGS), InitClient(SETTINGS)],
     )
 
-    assert len(await profiles_by_email(unseeded_session_factory)) == 1 + len(CUSTOMERS)
+    assert len(await profiles_by_email(unseeded_session_factory)) == 1 + len(CLIENTS)
 
 
 async def test_two_runs_add_nothing_and_leave_one_history_row(
     unseeded_session_factory: Factory,
 ) -> None:
-    items: list[SeedItem] = [InitRoles(), InitCustomer(SETTINGS)]
+    items: list[SeedItem] = [InitRoles(), InitClient(SETTINGS)]
     await run_seeds(unseeded_session_factory, items)
     await run_seeds(unseeded_session_factory, items)
 
-    assert len(await profiles_by_email(unseeded_session_factory)) == len(CUSTOMERS)
+    assert len(await profiles_by_email(unseeded_session_factory)) == len(CLIENTS)
     assert await history(unseeded_session_factory) == {
         "init.roles": (True, None),
-        "init.customer": (True, None),
+        "init.client": (True, None),
     }
 
 
-async def test_a_customer_that_already_exists_is_not_duplicated_and_the_others_are_created(
+async def test_a_client_that_already_exists_is_not_duplicated_and_the_others_are_created(
     unseeded_session_factory: Factory,
 ) -> None:
     await run_seeds(unseeded_session_factory, [InitRoles()])
     async with unseeded_session_factory() as session, session.begin():
         await AccountService(session).create_password_account(FIRST["email"], "h")
 
-    await run_seeds(unseeded_session_factory, [InitCustomer(SETTINGS)])
+    await run_seeds(unseeded_session_factory, [InitClient(SETTINGS)])
 
     profiles = await profiles_by_email(unseeded_session_factory)
-    assert sorted(profiles) == sorted(sample["email"] for sample in CUSTOMERS)
+    assert sorted(profiles) == sorted(sample["email"] for sample in CLIENTS)
     # The pre-existing account was left as it was: no profile fields were written to it.
     assert profiles[FIRST["email"]].first_name is None

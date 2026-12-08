@@ -27,7 +27,7 @@ class AccountService:
     async def create_password_account(
         self, email: str, password_hash: str, password_salt: str | None = None
     ) -> Account:
-        """A `CUSTOMER` account with a profile (email), a password identity and the role link, in the caller's transaction.
+        """A `CLIENT` account with a profile (email), a password identity and the role link, in the caller's transaction.
 
         The caller normalises the email. The salt is `None` for an Argon2 hash, which carries its own (ADR-0028). A second account with the same email fails on the unique
         index with `IntegrityError`; the caller rolls back, and nothing of this call remains.
@@ -38,7 +38,7 @@ class AccountService:
         self._session.add(account)
         await self._session.flush()
         await AccountRoleService(self._session).add_account_to_role(
-            account.id, AccountRoleType.CUSTOMER
+            account.id, AccountRoleType.CLIENT
         )
         return account
 

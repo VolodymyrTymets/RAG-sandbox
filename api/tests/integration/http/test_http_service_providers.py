@@ -24,7 +24,7 @@ from app.main import create_app
 from app.models import Account, AccountRoleType
 from app.services.account_role import AccountRoleService
 
-CUSTOMER = AccountRoleType.CUSTOMER
+CLIENT = AccountRoleType.CLIENT
 # Tokens carry a UUID subject; no such account exists, only the fake service knows it.
 FAKE_ID = "33333333-3333-4333-8333-333333333333"
 
@@ -66,7 +66,7 @@ async def test_a_provider_shares_the_session_the_route_commits(
         service: Annotated[AccountRoleService, Depends(get_account_role_service)],
         session: Annotated[AsyncSession, Depends(get_session)],
     ) -> dict[str, str]:
-        await service.add_account_to_role(account_id, CUSTOMER)
+        await service.add_account_to_role(account_id, CLIENT)
         await session.commit()
         return {"ok": "true"}
 
@@ -76,7 +76,7 @@ async def test_a_provider_shares_the_session_the_route_commits(
     assert response.status_code == 200
     async with create_session_factory(db_engine)() as session:
         assert await AccountRoleService(session).get_account_roles(account_id) == [
-            CUSTOMER
+            CLIENT
         ]
 
 
@@ -86,21 +86,21 @@ async def test_a_test_can_replace_the_role_service_behind_require_roles(
     account_id = await new_account(db_engine)
     app = make_app(module_database_url)
 
-    @app.get("/api/v1/_customer")
-    async def customer_only(
-        claims: Annotated[TokenClaims, Depends(require_roles(CUSTOMER))],
+    @app.get("/api/v1/_client")
+    async def client_only(
+        claims: Annotated[TokenClaims, Depends(require_roles(CLIENT))],
     ) -> dict[str, str]:
         return {"id": claims.account_id}
 
     async def roles_of_anyone(account_id: str) -> list[AccountRoleType]:
-        return [CUSTOMER]
+        return [CLIENT]
 
     app.dependency_overrides[get_account_role_service] = lambda: SimpleNamespace(
         get_account_roles=roles_of_anyone
     )
 
     async with running_client(app) as client:
-        response = await client.get("/api/v1/_customer", headers=token_for(account_id))
+        response = await client.get("/api/v1/_client", headers=token_for(account_id))
 
     # The account holds no role in the database: only the fake lets it through.
     assert response.status_code == 200

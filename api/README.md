@@ -2,7 +2,7 @@
 
 The backend of the RAG sandbox, a local RAG over the NestJS docs: a Python 3.14 + FastAPI REST API (`/api/v1`) with an arq background worker.
 
-**Today** it has what the starter kit provided: password sign-in, JWT access and refresh tokens, `ADMIN` and `CUSTOMER` roles, file storage in Postgres, seed data, a real-database test base, a dependency health check and LangChain clients for Ollama (no route calls a model yet).
+**Today** it has what the starter kit provided: password sign-in, JWT access and refresh tokens, `ADMIN` and `CLIENT` roles, file storage in Postgres, seed data, a real-database test base, a dependency health check and LangChain clients for Ollama (no route calls a model yet).
 **Not built yet:** ingestion, search and chat (model calls from a route, vector columns, Kafka events, retrieval, evaluation). See [what is planned](../docs/ARCHITECTURE.md#planned-not-built-yet).
 
 Run the commands below from `api/`. The [runbook](../docs/RUNBOOK.md) and `CLAUDE.md` give the same commands as run from the repo root.

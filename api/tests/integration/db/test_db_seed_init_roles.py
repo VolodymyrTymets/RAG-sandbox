@@ -34,7 +34,7 @@ async def test_two_runs_create_each_role_once_and_one_successful_history_row(
 
     assert await role_types(unseeded_session_factory) == [
         AccountRoleType.ADMIN,
-        AccountRoleType.CUSTOMER,
+        AccountRoleType.CLIENT,
     ]
     assert await history(unseeded_session_factory) == {"init.roles": (True, None)}
 
@@ -55,8 +55,8 @@ async def test_a_soft_deleted_role_still_counts_as_present(
     unseeded_session_factory: Factory,
 ) -> None:
     async with unseeded_session_factory() as session, session.begin():
-        session.add(AccountRole(type=AccountRoleType.CUSTOMER, deleted=True))
+        session.add(AccountRole(type=AccountRoleType.CLIENT, deleted=True))
 
     await run_seeds(unseeded_session_factory, [InitRoles()])
 
-    assert await role_types(unseeded_session_factory) == [AccountRoleType.CUSTOMER]
+    assert await role_types(unseeded_session_factory) == [AccountRoleType.CLIENT]

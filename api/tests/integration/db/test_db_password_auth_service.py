@@ -34,7 +34,7 @@ def service(session: AsyncSession) -> PasswordAuthService:
 
 
 async def new_account(session: AsyncSession, email: str) -> str:
-    """The id of a `CUSTOMER` account whose password is `PHRASE`."""
+    """The id of a `CLIENT` account whose password is `PHRASE`."""
     account = await AccountService(session).create_password_account(
         email, await hash_secret(PHRASE)
     )

@@ -34,7 +34,7 @@ curl localhost:3001/api/v1/health                      # checks Postgres, Redis,
 The client is on http://localhost:3000. Sample logins, other ports and a second checkout are covered in the [runbook](docs/RUNBOOK.md).
 
 ## Auth
-Sign in with `POST /api/v1/auth/sign-in` (email and password). There is no sign-up: development environments seed `admin+d1@example.com` and `customer+d1@example.com` to `customer+d3@example.com`.
+Sign in with `POST /api/v1/auth/sign-in` (email and password). There is no sign-up: development environments seed `admin+d1@example.com` and `client+d1@example.com` to `client+d3@example.com`.
 
 All seeded users share one password, `DEV_SEED_PASSWORD` (defined in [`init_admin.py`](api/app/seeds/items/init_admin.py)):
 ```

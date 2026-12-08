@@ -1,7 +1,7 @@
 # ADR-109 — Replace PostGIS with pgvector, squash the migrations once, add one Kafka node
 
 - **Date:** 2026-12-04
-- **Status:** accepted
+- **Status:** accepted; its one-time squash clause was used a second time by ADR-111
 - **Deciders:** maintainer
 - **Ticket:** RAG-1.3
 

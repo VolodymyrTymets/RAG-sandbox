@@ -184,7 +184,7 @@ async def test_the_database_holds_the_enum_types_with_their_labels(
         ).all()
 
     assert [(name, label) for name, label in rows] == [
-        ("AccountRoleType", "CUSTOMER"),
+        ("AccountRoleType", "CLIENT"),
         ("AccountRoleType", "ADMIN"),
         ("FileType", "IMG"),
         ("FileType", "VIDEO"),
@@ -202,7 +202,7 @@ async def seeded(database: Database) -> Seeded:
     """One account with an identity, a profile, a role and the link between them, committed."""
     factory = create_session_factory(database.engine)
     async with factory() as session:
-        role = AccountRole(type=AccountRoleType.CUSTOMER)
+        role = AccountRole(type=AccountRoleType.CLIENT)
         account = Account(last_login_at=utc_now(), last_account_role=role)
         session.add_all(
             [
@@ -242,7 +242,7 @@ async def test_an_account_graph_is_stored_and_read_back_through_its_relationship
         assert account.profile is not None
         assert account.profile.email == "first@example.com"
         assert [link.account_role.type for link in account.account_on_roles] == [
-            AccountRoleType.CUSTOMER
+            AccountRoleType.CLIENT
         ]
         assert account.last_account_role is not None
         assert account.last_account_role.id == seeded.role_id
@@ -280,7 +280,7 @@ def _account_with(**profile_or_identity: object) -> list[object]:
 # links to its neighbours, so an unused one would be pulled into the session and fail on another rule.
 OFFENCES: dict[str, tuple[Callable[[Seeded], list[object]], str]] = {
     "second_role_of_the_same_type": (
-        lambda s: [AccountRole(type=AccountRoleType.CUSTOMER)],
+        lambda s: [AccountRole(type=AccountRoleType.CLIENT)],
         "AccountRole_type_key",
     ),
     "second_identity_for_the_account": (

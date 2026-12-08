@@ -1,7 +1,7 @@
-"""Creates the sample customer accounts. Ports the Node `InitCustomerMigration`. Task: 5.5, RAG-1.1 (ADR-107).
+"""Creates the sample client accounts. Ports the starter kit's sample-account seed. Task: 5.5, RAG-1.1 (ADR-107).
 
 Development environments only (the registry). It runs although the admin account exists and creates only the sample emails that
-no profile holds yet. Each customer signs in with its email and the development password of `init_admin`.
+no profile holds yet. Each client signs in with its email and the development password of `init_admin`.
 """
 
 from typing import TypedDict
@@ -19,7 +19,7 @@ from app.services.account_profile import AccountProfileService
 from app.services.file_assert import FileAssertService
 
 
-class CustomerSample(TypedDict):
+class ClientSample(TypedDict):
     email: str
     first_name: str
     last_name: str
@@ -27,23 +27,23 @@ class CustomerSample(TypedDict):
     date_of_birth: str
 
 
-CUSTOMERS: list[CustomerSample] = [
+CLIENTS: list[ClientSample] = [
     {
-        "email": "customer+d1@example.com",
+        "email": "client+d1@example.com",
         "first_name": "John",
         "last_name": "Doe",
         "middle_name": "Smith",
         "date_of_birth": "1990-01-01",
     },
     {
-        "email": "customer+d2@example.com",
+        "email": "client+d2@example.com",
         "first_name": "Jane",
         "last_name": "Doe",
         "middle_name": "Smith",
         "date_of_birth": "1995-05-05",
     },
     {
-        "email": "customer+d3@example.com",
+        "email": "client+d3@example.com",
         "first_name": "Alice",
         "last_name": "Smith",
         "middle_name": "Johnson",
@@ -62,15 +62,15 @@ async def _email_is_held(session: AsyncSession, email: str) -> bool:
     )
 
 
-class InitCustomer:
-    # The Node name without the `.migration` suffix, like `init.roles`.
-    name = "init.customer"
+class InitClient:
+    # Renamed from the starter kit's sample-account item name by ADR-111; same naming style as `init.roles`.
+    name = "init.client"
 
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
 
     async def needs_to_run(self, session: AsyncSession) -> bool:
-        for sample in CUSTOMERS:
+        for sample in CLIENTS:
             if not await _email_is_held(session, sample["email"]):
                 return True
         return False
@@ -80,7 +80,7 @@ class InitCustomer:
         profiles = AccountProfileService(
             session, FileAssertService(session, self._settings)
         )
-        for sample in CUSTOMERS:
+        for sample in CLIENTS:
             if await _email_is_held(session, sample["email"]):
                 continue
             account = await accounts.create_password_account(

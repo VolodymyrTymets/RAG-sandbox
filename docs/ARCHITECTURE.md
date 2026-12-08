@@ -50,5 +50,4 @@ None outside this machine. Ollama runs on the host (ADR-108). LangSmith is insta
 ## Known constraints and landmines
 - `CORS_ORIGINS` names one client origin. After changing ports with `set-ports.sh`, restart the stack so the API reads the new one.
 - The database image is named in two places that must stay equal: `docker-compose.yml` and `api/tests/utils/db.py`.
-- Roles in code are `ADMIN` and `CUSTOMER`; the scope breakdown calls the second one "client".
 - To ask "is the API up", use `/api/v1/health/live`; `/api/v1/health` fails when any dependency does.

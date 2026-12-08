@@ -33,7 +33,7 @@ async def counts(factory: Factory) -> tuple[int, int, list[str]]:
         return roles or 0, accounts or 0, list(names)
 
 
-async def test_a_local_database_gets_two_roles_one_admin_and_three_customers(
+async def test_a_local_database_gets_two_roles_one_admin_and_three_clients(
     unseeded_session_factory: Factory,
 ) -> None:
     await run_seeds(unseeded_session_factory, seed_items(settings_for("local")))
@@ -41,7 +41,7 @@ async def test_a_local_database_gets_two_roles_one_admin_and_three_customers(
     assert await counts(unseeded_session_factory) == (
         2,
         4,
-        ["init.admin", "init.customer", "init.roles"],
+        ["init.admin", "init.client", "init.roles"],
     )
 
 
@@ -52,7 +52,7 @@ async def test_a_second_boot_adds_nothing(unseeded_session_factory: Factory) -> 
     assert await counts(unseeded_session_factory) == (
         2,
         4,
-        ["init.admin", "init.customer", "init.roles"],
+        ["init.admin", "init.client", "init.roles"],
     )
 
 
@@ -67,7 +67,7 @@ async def test_production_gets_the_roles_and_no_account(
 async def test_the_first_failing_item_stops_the_rest(
     unseeded_session_factory: Factory,
 ) -> None:
-    # Without the roles the admin fails, and the customer item after it never runs.
+    # Without the roles the admin fails, and the client item after it never runs.
     items = seed_items(settings_for("local"))[1:]
 
     with pytest.raises(SeedError, match="init.admin"):

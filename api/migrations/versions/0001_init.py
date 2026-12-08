@@ -33,7 +33,7 @@ TIMESTAMP_3 = postgresql.TIMESTAMP(precision=3)
 
 # The types are created and dropped by the SQL below, so the columns must not try to.
 account_role_type = postgresql.ENUM(
-    "CUSTOMER", "ADMIN", name="AccountRoleType", create_type=False
+    "CLIENT", "ADMIN", name="AccountRoleType", create_type=False
 )
 
 
@@ -74,7 +74,7 @@ def foreign_key(
 
 def upgrade() -> None:
     op.execute("CREATE EXTENSION IF NOT EXISTS vector")
-    op.execute("CREATE TYPE \"AccountRoleType\" AS ENUM ('CUSTOMER', 'ADMIN')")
+    op.execute("CREATE TYPE \"AccountRoleType\" AS ENUM ('CLIENT', 'ADMIN')")
     op.execute("CREATE TYPE \"FileType\" AS ENUM ('IMG', 'VIDEO')")
 
     op.create_table(
