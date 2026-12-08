@@ -85,10 +85,10 @@ One commit: models without a revision make `alembic check` red.
   beyond the foreign keys and `(session_id, seq)`); who may read a session (4.4).
 
 ## Docs to update in this PR
-- [ ] docs/features/RAG-2.3/spec.md (acceptance criteria)
-- [ ] docs/ARCHITECTURE.md (chat tables in Postgres; planned list)
-- [ ] docs/DOMAIN_GLOSSARY.md (Chat session, Message, source)
-- [ ] docs/decisions/ADR-113 (new)
+- [x] docs/features/RAG-2.3/spec.md (acceptance criteria)
+- [x] docs/ARCHITECTURE.md (chat tables in Postgres; planned list)
+- [x] docs/DOMAIN_GLOSSARY.md (Chat session, Message, source)
+- [x] docs/decisions/ADR-113 (new)
 
 ## Risks
 | Risk | Impact | Cheapest way to find out early |
@@ -96,6 +96,11 @@ One commit: models without a revision make `alembic check` red.
 | FK from `chat_sessions.account_id` to the PascalCase `"Account"` table needs quoting in the revision and in the offline comparison | R1 stalls | write `tests/unit/test_revision_chat.py` first and run `uv --directory api run pytest tests/unit/test_revision_chat.py`; it renders the revision offline |
 | Three existing tests assume a fixed head; missing one leaves a red gate | R1 not green | run the full unit and db suites after R1 and fix by the `# WHY` pattern only |
 | Join table reads awkward for 4.3, or scores are wanted per source for eval | 4.3/5.x need a new revision | accepted: additive columns later are cheap; ADR-113 says so |
+
+## Deviations found while implementing
+- Three more existing tests are closed lists of every table, foreign key or index, so they gained the chat names
+  (additive, each line marked `# WHY: RAG-2.3`): `tests/unit/test_db_base.py`, `tests/unit/test_account_models.py`,
+  `tests/integration/db/test_db_account_models.py`. The signature named three other test files; this is reported in the PR.
 
 ## Assumptions
 - Message order is by `seq` (answered by the maintainer after the second gate round).

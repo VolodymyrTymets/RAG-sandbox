@@ -19,20 +19,21 @@ P1 and P2 untouched. P4: three small tables, negligible memory.
   editing `0001_init` or `0002_documents_chunks` (frozen); any `client/` change.
 
 ## Acceptance criteria
-- [ ] AC1 Given an empty Postgres, when migrations run to head, then `chat_sessions`, `chat_messages` and
+- [x] AC1 Given an empty Postgres, when migrations run to head, then `chat_sessions`, `chat_messages` and
       `chat_message_sources` exist with the columns and indexes the models declare.
-- [ ] AC2 Given a session with a user message and an assistant message, when two chunks are linked to the assistant
+- [x] AC2 Given a session with a user message and an assistant message, when two chunks are linked to the assistant
       message with ranks 1 and 2, then reading the message's sources returns those chunk ids in rank order
       ("a message row stores its source chunk ids").
-- [ ] AC2b Given a user and an assistant message saved in one transaction, when the session's messages are read, then they come back as user, assistant.
-- [ ] AC3 An assistant message with no sources is valid (the "not found in the docs" answer, P3).
-- [ ] AC4 The database refuses: a message with an unknown `session_id`, a source with an unknown `message_id` or
+- [x] AC2b Given a user and an assistant message saved in one transaction, when the session's messages are read, then they come back as user, assistant.
+- [x] AC3 An assistant message with no sources is valid (the "not found in the docs" answer, P3).
+- [x] AC4 The database refuses: a message with an unknown `session_id`, a source with an unknown `message_id` or
       `chunk_id`, a session with an unknown `account_id`, a `role` other than `user` or `assistant`, and the same chunk
       linked twice to one message.
-- [ ] AC5 `alembic check` finds no difference between the models and the database at head.
-- [ ] AC6 Given the database at head, when it steps down to `0002_documents_chunks` and up again, then both succeed,
+- [x] AC5 `alembic check` finds no difference between the models and the database at head.
+- [x] AC6 Given the database at head, when it steps down to `0002_documents_chunks` and up again, then both succeed,
       the three chat tables are the only objects removed, and accounts, documents and chunks are untouched.
 - [ ] AC7 All checks of the command map pass for `api/` (ruff check, ruff format --check, mypy, unit, db, e2e).
+      Met except the tests that need a Redis on `localhost:6379` (5 e2e, 1 db probe): none was running here; see the PR.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |
