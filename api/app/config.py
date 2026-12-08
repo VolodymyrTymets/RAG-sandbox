@@ -147,7 +147,8 @@ class Settings(BaseSettings):
     ollama_emb: str = "http://localhost:11434"
     ollama_llm_model: str = Field(default="qwen3:8b", min_length=1)
     ollama_emb_model: str = Field(default="bge-m3", min_length=1)
-    # The length of one embedding of `ollama_emb_model`; the vector columns (2.2) take their size from it.
+    # The length of one embedding of `ollama_emb_model`. The `chunks.embedding` column is fixed at 1024
+    # (`EMBEDDING_DIMENSION` in app/models/chunk.py, ADR-112); a different value needs a new revision.
     vector_dimension: int = Field(default=1024, gt=0)
     # Comma-separated host:port list. Containers use kafka:19092, a run on the host the published port.
     kafka_bootstrap_servers: str = Field(default="localhost:9092", min_length=1)

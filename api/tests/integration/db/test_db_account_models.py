@@ -140,7 +140,11 @@ async def test_the_database_holds_exactly_the_prisma_indexes(
         ).all()
 
     actual = {
-        name: definition.replace(f"{database.schema}.", "") for name, definition in rows
+        name: definition.replace(f"{database.schema}.", "")
+        for name, definition in rows
+        # WHY: RAG-2.2 second revision. The indexes of documents and chunks are asserted in
+        # test_db_migrations.py and test_document_models.py, not in this Prisma-parity set.
+        if not name.startswith(("documents_", "chunks_"))
     }
 
     assert actual == INDEX_DEFINITIONS
@@ -162,7 +166,10 @@ async def test_the_database_holds_the_prisma_foreign_key_actions(
         ).all()
 
     assert {
-        name: (on_delete, on_update) for name, on_delete, on_update in rows
+        name: (on_delete, on_update)
+        for name, on_delete, on_update in rows
+        # WHY: RAG-2.2 second revision. The keys of chunks are asserted in test_document_models.py.
+        if not name.startswith("chunks_")
     } == FOREIGN_KEY_ACTIONS
 
 

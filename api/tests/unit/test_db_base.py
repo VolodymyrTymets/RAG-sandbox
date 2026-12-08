@@ -70,6 +70,8 @@ def test_only_the_app_models_are_on_the_real_base() -> None:
         "AccountProfile",
         "File",
         "SeedHistory",
+        "documents",  # WHY: RAG-2.2 extends the set, as the comment above says tasks do
+        "chunks",
     }
 
 
