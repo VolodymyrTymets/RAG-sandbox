@@ -83,13 +83,14 @@ def test_the_foreign_keys_restrict_deletion_like_the_rest_of_the_schema() -> Non
         str(key.name): (
             [element.target_fullname for element in key.elements],
             key.ondelete,
+            key.onupdate,
         )
         for key in table_of(Chunk).foreign_key_constraints
     }
 
     assert keys == {
-        "chunks_document_id_fkey": (["documents.id"], "RESTRICT"),
-        "chunks_parent_id_fkey": (["chunks.id"], "RESTRICT"),
+        "chunks_document_id_fkey": (["documents.id"], "RESTRICT", "CASCADE"),
+        "chunks_parent_id_fkey": (["chunks.id"], "RESTRICT", "CASCADE"),
     }
 
 

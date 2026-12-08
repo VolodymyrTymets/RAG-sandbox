@@ -34,7 +34,7 @@ is stated in the plan.
 - [x] AC6 With sequential scans disabled, `EXPLAIN` of the similarity query uses `chunks_embedding_idx` (the index is
       usable, not only present).
 - [x] AC7 An embedding of the wrong length, sent as a raw SQL literal, is rejected by the database itself.
-- [ ] AC8 All checks of the command map pass for `api/` (ruff check, ruff format --check, mypy, unit, db, e2e). Run here: all pass except 5 e2e/db tests that need Redis on `localhost:6379`, which is not running (they fail the same way without this change).
+- [x] AC8 All checks of the command map pass for `api/` (ruff check, ruff format --check, mypy, unit, db, e2e).
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

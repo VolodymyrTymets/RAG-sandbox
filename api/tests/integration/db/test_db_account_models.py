@@ -111,6 +111,13 @@ INDEX_DEFINITIONS = {
     # Task 5.1: not a Prisma table (the seed runner's own), but it is on the same metadata.
     "SeedHistory_pkey": 'CREATE UNIQUE INDEX "SeedHistory_pkey" ON "SeedHistory" USING btree (id)',
     "SeedHistory_name_key": 'CREATE UNIQUE INDEX "SeedHistory_name_key" ON "SeedHistory" USING btree (name)',
+    # RAG-2.2: documents and chunks, snake_case and not Prisma tables, on the same metadata.
+    "documents_pkey": "CREATE UNIQUE INDEX documents_pkey ON documents USING btree (id)",
+    "documents_source_path_key": "CREATE UNIQUE INDEX documents_source_path_key ON documents USING btree (source_path)",
+    "chunks_pkey": "CREATE UNIQUE INDEX chunks_pkey ON chunks USING btree (id)",
+    "chunks_document_id_idx": "CREATE INDEX chunks_document_id_idx ON chunks USING btree (document_id)",
+    "chunks_parent_id_idx": "CREATE INDEX chunks_parent_id_idx ON chunks USING btree (parent_id)",
+    "chunks_embedding_idx": "CREATE INDEX chunks_embedding_idx ON chunks USING hnsw (embedding vector_cosine_ops) WITH (m='16', ef_construction='64')",
 }
 
 # pg_constraint codes: r = RESTRICT, c = CASCADE, n = SET NULL.
@@ -123,6 +130,9 @@ FOREIGN_KEY_ACTIONS = {
     # Task 2.3
     "AccountProfile_avatarId_fkey": ("n", "c"),
     "File_createdById_fkey": ("r", "c"),
+    # RAG-2.2
+    "chunks_document_id_fkey": ("r", "c"),
+    "chunks_parent_id_fkey": ("r", "c"),
 }
 
 
@@ -140,11 +150,7 @@ async def test_the_database_holds_exactly_the_prisma_indexes(
         ).all()
 
     actual = {
-        name: definition.replace(f"{database.schema}.", "")
-        for name, definition in rows
-        # WHY: RAG-2.2 second revision. The indexes of documents and chunks are asserted in
-        # test_db_migrations.py and test_document_models.py, not in this Prisma-parity set.
-        if not name.startswith(("documents_", "chunks_"))
+        name: definition.replace(f"{database.schema}.", "") for name, definition in rows
     }
 
     assert actual == INDEX_DEFINITIONS
@@ -166,10 +172,7 @@ async def test_the_database_holds_the_prisma_foreign_key_actions(
         ).all()
 
     assert {
-        name: (on_delete, on_update)
-        for name, on_delete, on_update in rows
-        # WHY: RAG-2.2 second revision. The keys of chunks are asserted in test_document_models.py.
-        if not name.startswith("chunks_")
+        name: (on_delete, on_update) for name, on_delete, on_update in rows
     } == FOREIGN_KEY_ACTIONS
 
 

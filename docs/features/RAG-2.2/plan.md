@@ -102,10 +102,10 @@ One commit: models without a revision make `alembic check` red, so they land tog
   the memory figures below; the scope breakdown row, which the maintainer ticks.
 
 ## Docs to update in this PR
-- [ ] docs/features/RAG-2.2/spec.md (acceptance criteria checked off)
-- [ ] docs/ARCHITECTURE.md (documents and chunks in Postgres; planned list)
-- [ ] docs/DOMAIN_GLOSSARY.md (Document, Chunk)
-- [ ] docs/decisions/ADR-112 (new dependency and the settled index type)
+- [x] docs/features/RAG-2.2/spec.md (acceptance criteria checked off)
+- [x] docs/ARCHITECTURE.md (documents and chunks in Postgres; planned list)
+- [x] docs/DOMAIN_GLOSSARY.md (Document, Chunk)
+- [x] docs/decisions/ADR-112 (new dependency and the settled index type)
 
 ## Risks
 | Risk | Impact | Cheapest way to find out early |

@@ -143,6 +143,21 @@ FOREIGN_KEYS = {
         "RESTRICT",
         "CASCADE",
     ),
+    # RAG-2.2: not Prisma tables, on the same metadata.
+    "chunks_document_id_fkey": (
+        "chunks",
+        "document_id",
+        "documents",
+        "RESTRICT",
+        "CASCADE",
+    ),
+    "chunks_parent_id_fkey": (
+        "chunks",
+        "parent_id",
+        "chunks",
+        "RESTRICT",
+        "CASCADE",
+    ),
 }
 
 
@@ -231,9 +246,6 @@ def test_the_tables_have_no_foreign_key_beyond_the_prisma_ones() -> None:
     actual = {
         fk.name
         for t in Base.metadata.tables.values()
-        # WHY: RAG-2.2 second revision. documents and chunks are not Prisma tables; their keys are asserted in
-        # test_document_models.py and test_revision_documents_chunks.py.
-        if t.name not in {"documents", "chunks"}
         for fk in t.foreign_key_constraints
     }
 
