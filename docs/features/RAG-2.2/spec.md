@@ -22,19 +22,19 @@ is stated in the plan.
   seeding documents (3.x); editing `0001_init` (ADR-111 says no); any `client/` change.
 
 ## Acceptance criteria
-- [ ] AC1 Given an empty Postgres, when the migrations run to head, then tables `documents` and `chunks` exist,
+- [x] AC1 Given an empty Postgres, when the migrations run to head, then tables `documents` and `chunks` exist,
       `chunks.embedding` is `vector(1024)`, and the HNSW index `chunks_embedding_idx` uses `vector_cosine_ops`.
-- [ ] AC2 Given that database, when the migrations step down to `0001_init` and up to head again, then both succeed
+- [x] AC2 Given that database, when the migrations step down to `0001_init` and up to head again, then both succeed
       and the 2.1 tables are untouched.
-- [ ] AC3 Given one document and three chunks with known embeddings, when a cosine-distance query for a vector close to
+- [x] AC3 Given one document and three chunks with known embeddings, when a cosine-distance query for a vector close to
       chunk B runs, then chunk B comes first, and a chunk with `deleted = true` never appears.
-- [ ] AC4 A chunk with `parent_id` pointing at another chunk is stored and read back; `metadata` round-trips as JSON on
+- [x] AC4 A chunk with `parent_id` pointing at another chunk is stored and read back; `metadata` round-trips as JSON on
       both tables.
-- [ ] AC5 `alembic check` finds no difference between the models and the database at head.
-- [ ] AC6 With sequential scans disabled, `EXPLAIN` of the similarity query uses `chunks_embedding_idx` (the index is
+- [x] AC5 `alembic check` finds no difference between the models and the database at head.
+- [x] AC6 With sequential scans disabled, `EXPLAIN` of the similarity query uses `chunks_embedding_idx` (the index is
       usable, not only present).
-- [ ] AC7 An embedding of the wrong length, sent as a raw SQL literal, is rejected by the database itself.
-- [ ] AC8 All checks of the command map pass for `api/` (ruff check, ruff format --check, mypy, unit, db, e2e).
+- [x] AC7 An embedding of the wrong length, sent as a raw SQL literal, is rejected by the database itself.
+- [ ] AC8 All checks of the command map pass for `api/` (ruff check, ruff format --check, mypy, unit, db, e2e). Run here: all pass except 5 e2e/db tests that need Redis on `localhost:6379`, which is not running (they fail the same way without this change).
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

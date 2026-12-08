@@ -11,8 +11,8 @@
 | Admin | `AccountRoleType.ADMIN` | may (later) upload documents | |
 | Client (user) | `AccountRoleType.CLIENT` | a user who asks questions | `client/`, the Next.js app |
 | File | `File` | an uploaded image stored in Postgres | a corpus document |
-| Document (planned) | none yet | one Markdown file of the corpus | `File` |
-| Chunk (planned) | none yet | a piece of a document with its embedding, source file and heading path | |
+| Document | `Document` (table `documents`) | one Markdown file of the corpus, identified by its path in the corpus folder and a content hash | `File` |
+| Chunk | `Chunk` (table `chunks`) | a piece of a document with its embedding; the heading path is in its `metadata`, an optional `parent_id` points at the bigger chunk it was cut from | the database chunk of a file upload |
 | Chat session, message (planned) | none yet | a conversation; each answer stores its source chunk ids | the database session |
 | Golden dataset (planned) | none yet | reviewed questions with expected answers and source chunks | |
 | Baseline (planned) | none yet | run 0, the simple RAG with frozen settings | |

@@ -13,14 +13,14 @@
 | `docker-compose.yml`, `set-ports.sh`, `move-env.sh` | the development stack and its helper scripts (ADR-106, ADR-108, ADR-109) | no | developer |
 
 ## Where data truth lives
-Postgres is authoritative for accounts, roles, profiles and uploaded files (file bytes are stored in the database). Redis holds the arq job queue and nothing authoritative; today the only job is `ping`. Kafka runs in the stack for ingestion events; only the health check connects to it so far.
+Postgres is authoritative for accounts, roles, profiles, uploaded files (file bytes are stored in the database) and, since RAG-2.2, the corpus: `documents` and their `chunks` with embeddings (`vector(1024)`, HNSW index on cosine distance, ADR-112). Nothing writes to them yet. Redis holds the arq job queue and nothing authoritative; today the only job is `ping`. Kafka runs in the stack for ingestion events; only the health check connects to it so far.
 
 ## Boundaries and contracts
 | Boundary | Format | Source of truth | Generated output (never hand-edited) | Regeneration command |
 |----------|--------|-----------------|--------------------------------------|----------------------|
 | client to API | REST, JSON, `/api/v1` | routers and Pydantic schemas | `api/openapi.json` | `uv --directory api run python -m app.cli --export-openapi` |
 | API to worker | arq jobs over Redis | `api/app/core/queue.py` | none | none |
-| API to database | SQLAlchemy async (asyncpg) | `api/app/models/` and `api/migrations/` | none | none |
+| API to database | SQLAlchemy async (asyncpg); vectors through `pgvector` (ADR-112) | `api/app/models/` and `api/migrations/` | none | none |
 | API to Ollama | HTTP, `host.docker.internal:11434` | `OLLAMA_*` settings and `api/app/core/llm.py` (ADR-108, ADR-110) | none | none |
 | API to Kafka | Kafka protocol, `KAFKA_BOOTSTRAP_SERVERS` | `api/app/core/health.py`; no topics yet | none | none |
 
@@ -42,7 +42,7 @@ The API container waits for Postgres, runs migrations and seeds, then serves. Th
 `GET /api/v1/health` asks Postgres, Redis, Kafka and Ollama at once: 200, or 503 naming each that is down. `GET /api/v1/health/live` only says the process is up (ADR-110).
 
 ## Planned, not built yet
-From the scope breakdown: vector columns and indexes, Kafka ingestion (`document.added`), LangChain retrieval, SSE chat, Ragas and Langfuse evaluation, Neo4j for GraphRAG only. None of these is in the code today; the `vector` extension, a Kafka broker and the LangChain Ollama clients (`api/app/core/llm.py`, not used by a route yet) are in place.
+From the scope breakdown: Kafka ingestion (`document.added`), LangChain retrieval, SSE chat, Ragas and Langfuse evaluation, Neo4j for GraphRAG only. None of these is in the code today; the `vector` extension, the `documents` and `chunks` tables, a Kafka broker and the LangChain Ollama clients (`api/app/core/llm.py`, not used by a route yet) are in place.
 
 ## External integrations
 None outside this machine. Ollama runs on the host (ADR-108). LangSmith is installed with LangChain and must stay off: the app refuses to start otherwise.
