@@ -21,7 +21,7 @@ from app.models import Account, AccountRoleType
 from app.services.account_role import AccountRoleService
 
 ADMIN = AccountRoleType.ADMIN
-CUSTOMER = AccountRoleType.CUSTOMER
+CLIENT = AccountRoleType.CLIENT
 FORBIDDEN = {"error": {"code": "FORBIDDEN", "message": "Not allowed", "details": []}}
 
 
@@ -42,7 +42,7 @@ def make_app(database_url: str) -> FastAPI:
 
     @app.get("/api/v1/_any")
     async def either(
-        claims: Annotated[TokenClaims, Depends(require_roles(ADMIN, CUSTOMER))],
+        claims: Annotated[TokenClaims, Depends(require_roles(ADMIN, CLIENT))],
     ) -> dict[str, str]:
         return {"id": claims.account_id}
 
@@ -53,7 +53,7 @@ def make_app(database_url: str) -> FastAPI:
     ) -> dict[str, str]:
         # The pattern of ADR-0021: the guard has already read on this session, and the handler commits.
         target = await _new_account(session)
-        await AccountRoleService(session).add_account_to_role(target, CUSTOMER)
+        await AccountRoleService(session).add_account_to_role(target, CLIENT)
         await session.commit()
         return {"id": target}
 
@@ -82,10 +82,10 @@ def token_for(account_id: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-async def test_a_customer_is_forbidden_on_an_admin_route(
+async def test_a_client_is_forbidden_on_an_admin_route(
     module_database_url: str, db_engine: AsyncEngine
 ) -> None:
-    account_id = await account_with(db_engine, CUSTOMER)
+    account_id = await account_with(db_engine, CLIENT)
 
     async with running_client(make_app(module_database_url)) as client:
         response = await client.get("/api/v1/_admin", headers=token_for(account_id))
@@ -110,13 +110,13 @@ async def test_either_role_passes_a_route_that_lists_both(
     module_database_url: str, db_engine: AsyncEngine
 ) -> None:
     admin = await account_with(db_engine, ADMIN)
-    customer = await account_with(db_engine, CUSTOMER)
+    client_account = await account_with(db_engine, CLIENT)
 
     async with running_client(make_app(module_database_url)) as client:
         as_admin = await client.get("/api/v1/_any", headers=token_for(admin))
-        as_customer = await client.get("/api/v1/_any", headers=token_for(customer))
+        as_client = await client.get("/api/v1/_any", headers=token_for(client_account))
 
-    assert (as_admin.status_code, as_customer.status_code) == (200, 200)
+    assert (as_admin.status_code, as_client.status_code) == (200, 200)
 
 
 async def test_an_account_with_no_role_is_forbidden(
@@ -187,4 +187,4 @@ async def test_a_guarded_route_can_write_and_commit_on_the_shared_session(
         roles = await AccountRoleService(session).get_account_roles(
             response.json()["id"]
         )
-    assert roles == [CUSTOMER]
+    assert roles == [CLIENT]

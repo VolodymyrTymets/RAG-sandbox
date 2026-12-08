@@ -73,7 +73,7 @@ class InitAdmin:
             session, FileAssertService(session, self._settings)
         )
         for sample in ADMINS:
-            # WHY: AccountService.create_password_account always grants CUSTOMER, and an admin must not hold it; this follows
+            # WHY: AccountService.create_password_account always grants CLIENT, and an admin must not hold it; this follows
             # that method (task 5.3): the role is added after the flush. A change to it must revisit this.
             account = Account(last_login_at=utc_now())
             account.profile = AccountProfile()

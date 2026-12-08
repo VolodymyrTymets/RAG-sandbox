@@ -42,7 +42,7 @@ class AuthTokens:
 
 
 async def register(engine: AsyncEngine, email: str, password: str) -> None:
-    """A committed `CUSTOMER` account with this email and password. `email` is stored as given: pass it lowercase."""
+    """A committed `CLIENT` account with this email and password. `email` is stored as given: pass it lowercase."""
     async with AsyncSession(engine) as session, session.begin():
         await AccountService(session).create_password_account(
             email, await hash_secret(password)

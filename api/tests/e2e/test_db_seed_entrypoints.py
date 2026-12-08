@@ -62,7 +62,7 @@ async def test_starting_the_app_seeds_the_roles_and_a_second_start_adds_nothing(
             response = await client.get("/api/v1/health/live")
         assert response.status_code == 200
 
-    assert await values(unseeded_database_url, ROLES_SQL) == ["ADMIN", "CUSTOMER"]
+    assert await values(unseeded_database_url, ROLES_SQL) == ["ADMIN", "CLIENT"]
     assert await values(unseeded_database_url, HISTORY_SQL) == [
         "init.admin:true",
         "init.customer:true",
@@ -106,7 +106,7 @@ async def test_the_command_seeds_and_exits_0_twice(unseeded_database_url: str) -
     second = run_module(env)
 
     assert (first.returncode, second.returncode) == (0, 0), first.stderr + second.stderr
-    assert await values(unseeded_database_url, ROLES_SQL) == ["ADMIN", "CUSTOMER"]
+    assert await values(unseeded_database_url, ROLES_SQL) == ["ADMIN", "CLIENT"]
     assert await values(unseeded_database_url, HISTORY_SQL) == [
         "init.admin:true",
         "init.customer:true",

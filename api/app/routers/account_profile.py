@@ -26,7 +26,7 @@ async def update_account_profile(
     # Authenticate, then the role (rule P7); the third layer, that the caller owns `account_id`, is the service's.
     claims: Annotated[
         TokenClaims,
-        Depends(require_roles(AccountRoleType.ADMIN, AccountRoleType.CUSTOMER)),
+        Depends(require_roles(AccountRoleType.ADMIN, AccountRoleType.CLIENT)),
     ],
     service: Annotated[AccountProfileService, Depends(get_account_profile_service)],
     # The same session the service uses (`get_session` is cached per request): the handler owns the commit (ADR-0021).

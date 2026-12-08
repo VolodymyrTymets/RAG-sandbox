@@ -63,7 +63,7 @@ async def test_each_customer_has_the_sample_profile_and_the_customer_role_only(
     }
     for sample in CUSTOMERS:
         assert await roles_of(unseeded_session_factory, sample["email"]) == [
-            AccountRoleType.CUSTOMER
+            AccountRoleType.CLIENT
         ]
 
 

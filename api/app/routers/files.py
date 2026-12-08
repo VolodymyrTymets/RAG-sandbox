@@ -18,7 +18,7 @@ router = APIRouter(prefix="/files", tags=["files"])
 # Authenticate, then the role (rule P7); the third layer, that the caller owns the file, is the service's (ADR-0022).
 Caller = Annotated[
     TokenClaims,
-    Depends(require_roles(AccountRoleType.ADMIN, AccountRoleType.CUSTOMER)),
+    Depends(require_roles(AccountRoleType.ADMIN, AccountRoleType.CLIENT)),
 ]
 FileId = Annotated[str, Path(alias="id", description="The file's id")]
 

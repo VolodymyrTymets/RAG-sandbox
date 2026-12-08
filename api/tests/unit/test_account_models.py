@@ -242,8 +242,8 @@ def test_the_role_type_enum_is_the_prisma_type() -> None:
 
     assert isinstance(column_type, Enum)
     assert column_type.name == "AccountRoleType"
-    assert column_type.enums == ["CUSTOMER", "ADMIN"]
-    assert list(AccountRoleType) == ["CUSTOMER", "ADMIN"]
+    assert column_type.enums == ["CLIENT", "ADMIN"]
+    assert list(AccountRoleType) == ["CLIENT", "ADMIN"]
 
 
 @pytest.mark.parametrize("name", COLUMNS)
@@ -323,7 +323,7 @@ def test_linking_one_side_fills_the_other_side_in_memory() -> None:
     account = Account()
     identity = AccountIdentity(account=account)
     profile = AccountProfile(account=account)
-    role = AccountRole(type=AccountRoleType.CUSTOMER)
+    role = AccountRole(type=AccountRoleType.CLIENT)
     link = AccountOnRole(account=account, account_role=role)
     account.last_account_role = role
 

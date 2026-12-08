@@ -180,7 +180,7 @@ async def test_an_account_with_no_role_is_forbidden(
     )
 
 
-async def test_an_admin_with_no_customer_role_may_update_their_own_profile(
+async def test_an_admin_with_no_client_role_may_update_their_own_profile(
     module_database_url: str, db_engine: AsyncEngine
 ) -> None:
     async with create_session_factory(db_engine)() as session, session.begin():

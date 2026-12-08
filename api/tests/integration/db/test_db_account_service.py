@@ -32,7 +32,7 @@ async def test_a_password_account_has_profile_identity_and_role(
     assert account.identity is not None
     assert (account.identity.hash, account.identity.salt) == ("h", "s")
     assert await AccountRoleService(db_session).get_account_roles(account.id) == [
-        AccountRoleType.CUSTOMER
+        AccountRoleType.CLIENT
     ]
 
 

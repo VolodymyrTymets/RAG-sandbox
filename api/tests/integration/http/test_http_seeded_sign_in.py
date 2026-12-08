@@ -22,7 +22,7 @@ SIGN_IN_PATH = "/api/v1/auth/sign-in"
 ACCOUNT_PATH = "/api/v1/account"
 
 USERS = [(sample["email"], AccountRoleType.ADMIN) for sample in ADMINS] + [
-    (sample["email"], AccountRoleType.CUSTOMER) for sample in CUSTOMERS
+    (sample["email"], AccountRoleType.CLIENT) for sample in CUSTOMERS
 ]
 
 

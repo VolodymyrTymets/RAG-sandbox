@@ -28,21 +28,21 @@ async def test_a_role_added_is_returned(db_session: AsyncSession) -> None:
     service = AccountRoleService(db_session)
     account_id = await make_account(db_session)
 
-    link = await service.add_account_to_role(account_id, AccountRoleType.CUSTOMER)
+    link = await service.add_account_to_role(account_id, AccountRoleType.CLIENT)
 
     assert link.account_id == account_id
-    assert await service.get_account_roles(account_id) == [AccountRoleType.CUSTOMER]
+    assert await service.get_account_roles(account_id) == [AccountRoleType.CLIENT]
 
 
 async def test_both_roles_are_returned(db_session: AsyncSession) -> None:
     service = AccountRoleService(db_session)
     account_id = await make_account(db_session)
-    await service.add_account_to_role(account_id, AccountRoleType.CUSTOMER)
+    await service.add_account_to_role(account_id, AccountRoleType.CLIENT)
     await service.add_account_to_role(account_id, AccountRoleType.ADMIN)
 
     roles = await service.get_account_roles(account_id)
 
-    assert sorted(roles) == [AccountRoleType.ADMIN, AccountRoleType.CUSTOMER]
+    assert sorted(roles) == [AccountRoleType.ADMIN, AccountRoleType.CLIENT]
 
 
 async def test_another_accounts_roles_are_not_returned(
@@ -103,12 +103,12 @@ async def test_adding_the_same_role_twice_is_not_swallowed(
 ) -> None:
     service = AccountRoleService(db_session)
     account_id = await make_account(db_session)
-    await service.add_account_to_role(account_id, AccountRoleType.CUSTOMER)
+    await service.add_account_to_role(account_id, AccountRoleType.CLIENT)
     # A fresh identity map, as a second request has: the same object twice would only trip an SQLAlchemy warning.
     db_session.expunge_all()
 
     with pytest.raises(IntegrityError):
-        await service.add_account_to_role(account_id, AccountRoleType.CUSTOMER)
+        await service.add_account_to_role(account_id, AccountRoleType.CLIENT)
 
 
 async def test_add_is_flushed_so_the_row_is_visible_in_the_same_transaction(
@@ -116,7 +116,7 @@ async def test_add_is_flushed_so_the_row_is_visible_in_the_same_transaction(
 ) -> None:
     account_id = await make_account(db_session)
     await AccountRoleService(db_session).add_account_to_role(
-        account_id, AccountRoleType.CUSTOMER
+        account_id, AccountRoleType.CLIENT
     )
 
     # The service never calls commit (ADR-0021); this proves the flush, a plain query sees the row.

@@ -210,7 +210,7 @@ async def test_the_development_image_seeded_the_two_roles(
         await engine.dispose()
 
     # Assert
-    assert roles == ["ADMIN", "CUSTOMER"]
+    assert roles == ["ADMIN", "CLIENT"]
 
 
 def test_the_development_image_runs_as_a_non_root_user(running_api: Container) -> None:

@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 
 class AccountRoleType(enum.StrEnum):
-    CUSTOMER = "CUSTOMER"
+    CLIENT = "CLIENT"
     ADMIN = "ADMIN"
 
 
