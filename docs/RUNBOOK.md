@@ -26,7 +26,7 @@ pnpm --dir client install --frozen-lockfile
 In both development env files, `OLLAMA_LLM` and `OLLAMA_EMB` are `http://host.docker.internal:11434` for containers (`api/.env.development`) and `http://localhost:11434` for a run on the host (`api/.env`). `KAFKA_BOOTSTRAP_SERVERS` is `kafka:19092` for containers and `localhost:9092` for a run on the host. `/api/v1/health` checks Ollama and the models named by `OLLAMA_LLM_MODEL` and `OLLAMA_EMB_MODEL`. A change to an env file needs `docker compose up -d` to reach the containers.
 
 ## Signing in
-The seeds create `admin+d1@example.com` and `customer+d1@example.com` to `customer+d3@example.com`. All four use `DEV_SEED_PASSWORD` from `api/app/seeds/items/init_admin.py`. They exist in development environments only.
+The seeds create `admin+d1@example.com` and `client+d1@example.com` to `client+d3@example.com`. All four use `DEV_SEED_PASSWORD` from `api/app/seeds/items/init_admin.py`. They exist in development environments only.
 
 ## Ports and a second checkout
 `./set-ports.sh <BASE>` sets client BASE, API BASE+1, Postgres BASE+2, Redis BASE+3, Kafka BASE+4 (for example `3000` here, `4000` in a second checkout). It writes `.env`, `api/.env` and, if the development env file exists, its `CORS_ORIGINS` line. Restart the stack afterwards.
@@ -58,6 +58,7 @@ Before RAG-1.1 the stack was started from `api/`, as compose project `api`. Its 
 | API container exits: `jwt_secret must be at least 32 characters` | placeholder secrets in the development env file | set both secrets |
 | `port is already allocated` | another Postgres, Redis, Kafka or stack on 3000, 3001, 5432, 6379 or 9092 | `./set-ports.sh <BASE_PORT>` |
 | Seeded user gets 401 with the development password | database seeded before RAG-1.1 | reset the database |
+| Seeded client gets 401, or the seed fails on the role enum | database built before RAG-2.1 (old role name, ADR-111) | the maintainer resets the database (see "Resetting the database") |
 | Database tests fail with `extension "vector" is not available` | the test env file sets `TEST_DATABASE_URL` to a Postgres without pgvector | install pgvector on that server, or run with `TEST_DATABASE_URL=` to use a container |
 | `/health` is 503 for `ollama` | Ollama is not running, a model is not pulled, or `OLLAMA_*` says `localhost` in a container | see the next row; `ollama list` shows the models |
 | `/health` is 503 for `kafka` in the stack | `KAFKA_BOOTSTRAP_SERVERS` is missing from `api/.env.development` | set it to `kafka:19092` |

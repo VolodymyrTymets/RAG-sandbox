@@ -19,17 +19,17 @@ Phase 4 build on it. The non-negotiables P1 to P4 are untouched.
   (it has no role code); a squash or a second Alembic revision; wiping anyone's local database (maintainer step).
 
 ## Acceptance criteria
-- [ ] AC1 Given an empty Postgres, when the migrations run to head, then `AccountRole.type` is the enum
+- [x] AC1 Given an empty Postgres, when the migrations run to head, then `AccountRole.type` is the enum
       `AccountRoleType` with values `ADMIN` and `CLIENT`, and `Account`, `AccountRole`, `AccountOnRole` exist.
-- [ ] AC2 Given that database, when the migrations step down to base and up to head again, then both succeed.
-- [ ] AC3 Given the dev seeds, when they run, then roles `ADMIN` and `CLIENT` exist, `admin+d1@example.com` and
+- [x] AC2 Given that database, when the migrations step down to base and up to head again, then both succeed.
+- [x] AC3 Given the dev seeds, when they run, then roles `ADMIN` and `CLIENT` exist, `admin+d1@example.com` and
       `client+d1@example.com` to `client+d3@example.com` can sign in, and a second seed run adds nothing.
-- [ ] AC4 Given an account with the `CLIENT` role, when it calls a route guarded by `ADMIN` or `CLIENT`, then 200;
+- [x] AC4 Given an account with the `CLIENT` role, when it calls a route guarded by `ADMIN` or `CLIENT`, then 200;
       a token with neither role is refused as before.
-- [ ] AC5 A case-insensitive substring search for `customer` in `api/app`, `api/tests`, `api/migrations`, `docs`
+- [x] AC5 A case-insensitive substring search for `customer` in `api/app`, `api/tests`, `api/migrations`, `docs`
       and both READMEs finds only these allowed hits: `PydanticCustomError`; files under `docs/features/` (finished
       plans and this spec describe the rename); `docs/decisions/ADR-111*` and the status line of `ADR-109`.
-- [ ] AC6 All checks of the command map pass for `api/`.
+- [x] AC6 All checks of the command map pass for `api/`.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

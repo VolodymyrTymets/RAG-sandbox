@@ -9,7 +9,7 @@
 | Profile | `AccountProfile` | name, email and phone of an account | the account |
 | Identity | `AccountIdentity` | password and refresh token hashes of an account | the profile |
 | Admin | `AccountRoleType.ADMIN` | may (later) upload documents | |
-| Client (user) | `AccountRoleType.CUSTOMER` | a user who asks questions | `client/`, the Next.js app |
+| Client (user) | `AccountRoleType.CLIENT` | a user who asks questions | `client/`, the Next.js app |
 | File | `File` | an uploaded image stored in Postgres | a corpus document |
 | Document (planned) | none yet | one Markdown file of the corpus | `File` |
 | Chunk (planned) | none yet | a piece of a document with its embedding, source file and heading path | |
@@ -20,4 +20,4 @@
 ## Status/enum vocabularies
 | Enum | Values | Meaning of each |
 |------|--------|-----------------|
-| `AccountRoleType` | `ADMIN`, `CUSTOMER` | administrator; ordinary user |
+| `AccountRoleType` | `ADMIN`, `CLIENT` | administrator; ordinary user |
