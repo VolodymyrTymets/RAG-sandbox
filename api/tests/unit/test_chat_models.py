@@ -115,9 +115,21 @@ def test_the_stored_roles_are_a_question_and_an_answer_and_never_system() -> Non
             ["message_id", "chunk_id"],
             True,
         ),
+        (
+            ChatMessageSource,
+            "chat_message_sources_message_id_rank_key",
+            ["message_id", "rank"],
+            True,
+        ),
         (ChatMessageSource, "chat_message_sources_chunk_id_idx", ["chunk_id"], False),
     ],
-    ids=["session-account", "message-order", "source-once", "source-by-chunk"],
+    ids=[
+        "session-account",
+        "message-order",
+        "source-once",
+        "rank-once",
+        "source-by-chunk",
+    ],
 )
 def test_the_indexes_are_declared(
     model: type[Base], name: str, columns: list[str], unique: bool

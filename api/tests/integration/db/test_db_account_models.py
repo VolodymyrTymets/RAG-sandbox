@@ -128,6 +128,7 @@ INDEX_DEFINITIONS = {
     "chat_messages_session_id_seq_idx": "CREATE INDEX chat_messages_session_id_seq_idx ON chat_messages USING btree (session_id, seq)",
     "chat_message_sources_pkey": "CREATE UNIQUE INDEX chat_message_sources_pkey ON chat_message_sources USING btree (id)",
     "chat_message_sources_message_id_chunk_id_key": "CREATE UNIQUE INDEX chat_message_sources_message_id_chunk_id_key ON chat_message_sources USING btree (message_id, chunk_id)",
+    "chat_message_sources_message_id_rank_key": "CREATE UNIQUE INDEX chat_message_sources_message_id_rank_key ON chat_message_sources USING btree (message_id, rank)",
     "chat_message_sources_chunk_id_idx": "CREATE INDEX chat_message_sources_chunk_id_idx ON chat_message_sources USING btree (chunk_id)",
 }
 

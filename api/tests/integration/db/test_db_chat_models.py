@@ -240,6 +240,27 @@ async def test_postgres_refuses_the_same_chunk_twice_in_one_answer(
         await db_session.flush()
 
 
+async def test_postgres_refuses_two_sources_with_the_same_rank_in_one_answer(
+    db_session: AsyncSession, seeded: Seeded
+) -> None:
+    other = new_chunk(seeded.document, 1)
+    db_session.add(other)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            ChatMessageSource(
+                message_id=seeded.message.id, chunk_id=seeded.chunk.id, rank=1
+            ),
+            ChatMessageSource(message_id=seeded.message.id, chunk_id=other.id, rank=1),
+        ]
+    )
+
+    with pytest.raises(
+        IntegrityError, match="chat_message_sources_message_id_rank_key"
+    ):
+        await db_session.flush()
+
+
 async def test_postgres_refuses_to_delete_a_chunk_an_answer_cites(
     db_session: AsyncSession, seeded: Seeded
 ) -> None:

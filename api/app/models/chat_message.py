@@ -97,5 +97,12 @@ class ChatMessageSource(IdMixin, SoftDeleteMixin, Base):
             "chunk_id",
             unique=True,
         ),
+        # One place per rank, so the order of the sources of an answer is never a tie.
+        Index(
+            "chat_message_sources_message_id_rank_key",
+            "message_id",
+            "rank",
+            unique=True,
+        ),
         Index("chat_message_sources_chunk_id_idx", "chunk_id"),
     )

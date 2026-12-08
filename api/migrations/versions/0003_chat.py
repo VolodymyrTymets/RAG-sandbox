@@ -127,6 +127,12 @@ def upgrade() -> None:
         unique=True,
     )
     op.create_index(
+        "chat_message_sources_message_id_rank_key",
+        "chat_message_sources",
+        ["message_id", "rank"],
+        unique=True,
+    )
+    op.create_index(
         "chat_message_sources_chunk_id_idx", "chat_message_sources", ["chunk_id"]
     )
 

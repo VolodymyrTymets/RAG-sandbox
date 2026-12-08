@@ -28,7 +28,7 @@ P1 and P2 untouched. P4: three small tables, negligible memory.
 - [x] AC3 An assistant message with no sources is valid (the "not found in the docs" answer, P3).
 - [x] AC4 The database refuses: a message with an unknown `session_id`, a source with an unknown `message_id` or
       `chunk_id`, a session with an unknown `account_id`, a `role` other than `user` or `assistant`, and the same chunk
-      linked twice to one message.
+      linked twice to one message, and two sources with the same rank in one message.
 - [x] AC5 `alembic check` finds no difference between the models and the database at head.
 - [x] AC6 Given the database at head, when it steps down to `0002_documents_chunks` and up again, then both succeed,
       the three chat tables are the only objects removed, and accounts, documents and chunks are untouched.
@@ -42,6 +42,7 @@ P1 and P2 untouched. P4: three small tables, negligible memory.
 | Chunk later hard-removed | Refused by `RESTRICT`; nothing deletes chunks today | convention |
 | Account soft-deleted | Its sessions stay; filtering is a service concern | rule 4 |
 | Message order inside a session | By `seq`, a database identity column. `created_at` is not used: a question and its answer are saved in one transaction and share a timestamp | decided by the maintainer |
+| Two sources with the same rank in one answer | Refused by the unique index on `(message_id, rank)` (added after the self-review, maintainer's decision) | AC4 |
 | Same chunk twice in one answer | Refused by the unique index on `(message_id, chunk_id)` | AC4 |
 | Downgrade past `0003` | Drops the three tables and every stored conversation; stated in the revision docstring | ADR-111 |
 
