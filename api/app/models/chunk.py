@@ -13,13 +13,9 @@ from sqlalchemy import ForeignKey, Index, Integer, Text, text
 from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.config import get_settings
 from app.core.db import Base, IdMixin, SoftDeleteMixin
 from app.models.document import Document
-
-# The length of a bge-m3 embedding (ADR-105). A constant, not `Settings.vector_dimension`: reading the cached
-# settings while the models are imported would be a new pattern, and the revision `0002_documents_chunks`
-# writes the same number out. A different model needs a new revision and a re-embedding (ADR-112).
-EMBEDDING_DIMENSION = 1024
 
 
 class Chunk(IdMixin, SoftDeleteMixin, Base):
@@ -34,7 +30,11 @@ class Chunk(IdMixin, SoftDeleteMixin, Base):
     )
     chunk_index: Mapped[int] = mapped_column(Integer)
     content: Mapped[str] = mapped_column(Text)
-    embedding: Mapped[list[float]] = mapped_column(VECTOR(EMBEDDING_DIMENSION))
+    # The length comes from `VECTOR_DIMENSION`, read once when the models are imported (ADR-112). The frozen revision
+    # `0002_documents_chunks` wrote 1024, so another value needs a new revision and a re-embedding.
+    embedding: Mapped[list[float]] = mapped_column(
+        VECTOR(get_settings().vector_dimension)
+    )
     # `metadata` is the table registry on a declarative class, so the attribute has another name.
     chunk_metadata: Mapped[dict[str, Any]] = mapped_column(
         "metadata", JSONB, server_default=text("'{}'::jsonb")

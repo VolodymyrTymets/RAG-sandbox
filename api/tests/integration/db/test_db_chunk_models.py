@@ -9,13 +9,16 @@ from sqlalchemy import Select, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.models import Chunk, Document
-from app.models.chunk import EMBEDDING_DIMENSION
+
+# The length of the column: `VECTOR_DIMENSION`, read when the models were imported.
+DIMENSION = get_settings().vector_dimension
 
 
 def one_hot(position: int, weight: float = 1.0) -> list[float]:
     """A vector with a single non-zero value: its cosine distance to another one-hot vector is 0 or 1."""
-    vector = [0.0] * EMBEDDING_DIMENSION
+    vector = [0.0] * DIMENSION
     vector[position] = weight
     return vector
 
@@ -171,7 +174,7 @@ async def test_the_similarity_query_can_use_the_hnsw_index(
 
 
 @pytest.mark.parametrize(
-    "length", [EMBEDDING_DIMENSION - 1, EMBEDDING_DIMENSION + 1], ids=["short", "long"]
+    "length", [DIMENSION - 1, DIMENSION + 1], ids=["short", "long"]
 )
 async def test_postgres_refuses_an_embedding_of_the_wrong_length(
     db_session: AsyncSession, length: int
@@ -180,7 +183,7 @@ async def test_postgres_refuses_an_embedding_of_the_wrong_length(
 
     # A raw literal, so the refusal is the database's own: the Python type does not count the values.
     with pytest.raises(
-        DBAPIError, match=f"expected {EMBEDDING_DIMENSION} dimensions, not {length}"
+        DBAPIError, match=f"expected {DIMENSION} dimensions, not {length}"
     ):
         await db_session.execute(
             text(

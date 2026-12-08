@@ -11,6 +11,10 @@ planning round); (b) updating the expectations of `tests/unit/test_initial_revis
 revision, so a new table makes them fail. Nothing is removed or loosened: the same checks run per revision, and each
 changed line carries `# WHY: RAG-2.2 second revision`.
 
+Review change (PR #6, maintainer comment): the model takes the column length from `VECTOR_DIMENSION` with
+`get_settings().vector_dimension` instead of the constant `EMBEDDING_DIMENSION` this plan describes; the frozen revision
+still writes 1024. `api/app/config.py` is therefore not edited. ADR-112 records it.
+
 Pattern followed: `api/app/models/file.py` (model, FK with `RESTRICT`, index declared after the class, `IdMixin` and
 `SoftDeleteMixin`), `api/migrations/versions/0001_init.py` (frozen revision, names written out, rollback note) and
 `tests/integration/db/test_db_file_models.py` (real Postgres). Departure: timestamps are `created_at` and `updated_at`,

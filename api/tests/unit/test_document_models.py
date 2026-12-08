@@ -7,10 +7,9 @@ import pytest
 from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import Index, Table
 
-from app.config import Settings
+from app.config import get_settings
 from app.core.db import Base
 from app.models import Chunk, Document
-from app.models.chunk import EMBEDDING_DIMENSION
 
 SNAKE_CASE = re.compile(r"^[a-z][a-z0-9_]*$")
 
@@ -49,12 +48,11 @@ def test_the_metadata_column_is_named_metadata_behind_a_safe_attribute(
     assert column.nullable is False
 
 
-def test_the_embedding_is_a_vector_of_the_default_dimension_and_not_null() -> None:
+def test_the_embedding_is_a_vector_of_the_configured_dimension_and_not_null() -> None:
     column = table_of(Chunk).c["embedding"]
 
     assert isinstance(column.type, VECTOR)
-    assert column.type.dim == EMBEDDING_DIMENSION
-    assert EMBEDDING_DIMENSION == Settings.model_fields["vector_dimension"].default
+    assert column.type.dim == get_settings().vector_dimension
     assert column.nullable is False
 
 

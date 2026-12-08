@@ -42,7 +42,7 @@ is stated in the plan.
 | Soft-deleted chunk | Excluded: the query filters `deleted` (rule 4); the index is not partial | convention |
 | Embedding with 1023 or 1025 values | Postgres refuses the insert | AC7 |
 | Chunk whose `parent_id` is missing | Foreign key refuses it (`RESTRICT`, like the rest of the schema) | assumption |
-| `VECTOR_DIMENSION` set to another value | The column stays 1024 (a constant in the model, written out in the revision). A different dimension needs a new revision and re-embedding | stated in ADR-112 |
+| `VECTOR_DIMENSION` set to another value | The model follows it, the frozen revision wrote 1024, so `alembic check` fails until a new revision changes the column; every chunk is re-embedded | stated in ADR-112 |
 | Existing local databases | `alembic upgrade head` adds the tables; no reset needed (additive revision) | ADR-111 |
 | Downgrade past `0002` | Drops both tables and their rows; ingested chunks are gone and must be re-ingested | stated in the revision docstring |
 

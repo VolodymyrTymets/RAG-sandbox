@@ -13,11 +13,11 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import Table
 
 from app.config import get_settings
 from app.core.db import Base
-from app.models.chunk import EMBEDDING_DIMENSION
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 ALEMBIC_INI = REPO_ROOT / "alembic.ini"
@@ -121,11 +121,16 @@ def test_upgrade_creates_the_primary_keys_indexes_and_foreign_keys_of_the_new_mo
     }
 
 
-def test_upgrade_creates_a_1024_long_embedding_and_a_cosine_hnsw_index() -> None:
+def test_upgrade_creates_an_embedding_as_long_as_the_model_and_a_cosine_hnsw_index() -> (
+    None
+):
     sql = render(upgrade=True)
+    column = new_models()["chunks"].c["embedding"]
 
-    assert EMBEDDING_DIMENSION == 1024
-    assert f"embedding VECTOR({EMBEDDING_DIMENSION}) NOT NULL" in sql
+    # The revision is frozen at 1024; the model follows VECTOR_DIMENSION, whose default is 1024.
+    assert isinstance(column.type, VECTOR)
+    assert column.type.dim == 1024
+    assert "embedding VECTOR(1024) NOT NULL" in sql
     assert re.search(
         r"CREATE INDEX chunks_embedding_idx ON chunks USING hnsw \(embedding vector_cosine_ops\) "
         r"WITH \(m = 16, ef_construction = 64\)",

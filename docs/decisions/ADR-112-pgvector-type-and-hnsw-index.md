@@ -11,7 +11,7 @@ Chunks need a `vector(1024)` column and a fast nearest-neighbour query. SQLAlche
 ## Decision
 - The runtime dependency `pgvector` (its `pgvector.sqlalchemy.VECTOR` type and `cosine_distance`) maps the column. It ships types and works through asyncpg without a connection hook; `tests/integration/db/test_db_vector_type.py` shows the round trip and reflection.
 - `chunks.embedding` has an HNSW index on cosine distance (`vector_cosine_ops`, `m = 16`, `ef_construction = 64`, the pgvector defaults). It needs no training data, so it works on an empty table and after re-ingestion. The index is not partial: queries filter `deleted` themselves.
-- The length 1024 (bge-m3, ADR-105) is the constant `EMBEDDING_DIMENSION` in `app/models/chunk.py` and is written out in `0002_documents_chunks`; a unit test keeps them equal and equal to the default of `VECTOR_DIMENSION`. The setting does not change the column. A different embedding model needs a new revision and a re-embedding.
+- The column length comes from `VECTOR_DIMENSION` (default 1024, bge-m3, ADR-105): the model reads it once with `get_settings()` when `app.models` is imported, so the length is not hardcoded in the code (maintainer's review comment on PR #6). The frozen revision `0002_documents_chunks` wrote 1024. Both must agree: with another value `alembic check` fails until a new revision changes the column, and every chunk has to be re-embedded. Changing the variable alone does not alter an existing database.
 - `chunks.embedding` is NOT NULL: a chunk is stored with its embedding (3.4). `documents.source_path` is unique and `content_hash` is stored for re-ingestion (3.5).
 - On a declarative class `metadata` is the table registry, so the attributes are `doc_metadata` and `chunk_metadata`, mapped to the column `metadata`.
 - The tables are snake_case and soft-deleted (`.claude/rules/api-conventions.md`). A soft-deleted document still holds its `source_path`.
@@ -21,7 +21,7 @@ Chunks need a `vector(1024)` column and a fast nearest-neighbour query. SQLAlche
 |-------------|---------|
 | A custom SQLAlchemy type | code to maintain for what a small, typed package already does |
 | IVFFlat | its lists are fixed from the rows present when it is built, so an index made before ingestion gives poor recall until it is rebuilt |
-| Reading `Settings.vector_dimension` in the model | builds the cached settings while models are imported; a setting that disagrees with a frozen revision would break `alembic check` |
+| A constant `EMBEDDING_DIMENSION = 1024` in the model (my first version) | the maintainer asked for the env value, one place to configure the length |
 
 ## Consequences
 - Accepted cost: one more runtime dependency.
