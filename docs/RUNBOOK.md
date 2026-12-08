@@ -3,14 +3,15 @@
 > How to run this project, and what goes wrong. Commands run from the repo root.
 
 ## First run
-Prerequisites: Docker, and [Ollama](https://ollama.com) running on the host (it is not part of the stack, ADR-108) with `ollama pull qwen3:8b` and `ollama pull bge-m3`. Nothing calls it yet. For work outside the containers: uv (fetches Python 3.14), Node 24 with pnpm 12.4.2.
+Prerequisites: Docker, and [Ollama](https://ollama.com) running on the host (it is not part of the stack, ADR-108) with `ollama pull qwen3:8b` and `ollama pull bge-m3`. For work outside the containers: uv (fetches Python 3.14), Node 24 with pnpm 12.4.2.
 
 ```bash
 cp api/.env.development.example api/.env.development
 # set JWT_SECRET and JWT_REFRESH_TOKEN_SECRET to two different 32+ character values, e.g. `openssl rand -hex 32`
 docker compose up -d --build           # db, redis, kafka, api, worker, client
 docker compose ps                      # db, redis and kafka show (healthy)
-curl localhost:3001/api/v1/health      # {"status":"ok"}
+curl localhost:3001/api/v1/health      # {"status":"ok","checks":{...}}, or 503 naming what is down
+curl localhost:3001/api/v1/health/live # {"status":"ok"} whenever the API process is up
 open http://localhost:3000             # the client dev server; source edits reload
 ```
 
@@ -22,10 +23,7 @@ uv --directory api sync
 pnpm --dir client install --frozen-lockfile
 ```
 
-In both development env files, `OLLAMA_LLM` and `OLLAMA_EMB` are `http://host.docker.internal:11434` for containers (`api/.env.development`) and `http://localhost:11434` for a run on the host (`api/.env`). Check Ollama from the API container:
-```bash
-docker compose exec api python -c "import urllib.request as u; print(u.urlopen('http://host.docker.internal:11434/api/tags').read())"
-```
+In both development env files, `OLLAMA_LLM` and `OLLAMA_EMB` are `http://host.docker.internal:11434` for containers (`api/.env.development`) and `http://localhost:11434` for a run on the host (`api/.env`). `KAFKA_BOOTSTRAP_SERVERS` is `kafka:19092` for containers and `localhost:9092` for a run on the host. `/api/v1/health` checks Ollama and the models named by `OLLAMA_LLM_MODEL` and `OLLAMA_EMB_MODEL`. A change to an env file needs `docker compose up -d` to reach the containers.
 
 ## Signing in
 The seeds create `admin+d1@example.com` and `customer+d1@example.com` to `customer+d3@example.com`. All four use `DEV_SEED_PASSWORD` from `api/app/seeds/items/init_admin.py`. They exist in development environments only.
@@ -61,12 +59,16 @@ Before RAG-1.1 the stack was started from `api/`, as compose project `api`. Its 
 | `port is already allocated` | another Postgres, Redis, Kafka or stack on 3000, 3001, 5432, 6379 or 9092 | `./set-ports.sh <BASE_PORT>` |
 | Seeded user gets 401 with the development password | database seeded before RAG-1.1 | reset the database |
 | Database tests fail with `extension "vector" is not available` | the test env file sets `TEST_DATABASE_URL` to a Postgres without pgvector | install pgvector on that server, or run with `TEST_DATABASE_URL=` to use a container |
+| `/health` is 503 for `ollama` | Ollama is not running, a model is not pulled, or `OLLAMA_*` says `localhost` in a container | see the next row; `ollama list` shows the models |
+| `/health` is 503 for `kafka` in the stack | `KAFKA_BOOTSTRAP_SERVERS` is missing from `api/.env.development` | set it to `kafka:19092` |
+| API exits: `cloud tracing is not allowed` | a LangSmith or LangChain tracing variable is on | unset it |
+| The `worker` container stays `Exited` after Redis was stopped | the service has no restart policy | `docker compose up -d worker` |
 | Containers cannot reach Ollama | Ollama is not running, or the env file says `localhost` | start Ollama; use `host.docker.internal` in `api/.env.development` |
 | Browser blocks API calls from the client (CORS) | `CORS_ORIGINS` names another port | set it to the client's origin, or run `./set-ports.sh` |
 | Queue tests fail to connect to `localhost:6379` | the test env file sets `TEST_REDIS_URL` and no Redis runs there | start one, or run with `TEST_REDIS_URL=` to use a container |
 
 ## Network exposure
-Ports are published on `127.0.0.1`. `EXPOSE_HOST=0.0.0.0` opens them to your network, including sample users whose password is public in this repo, and a Redis and a Kafka without authentication. Do not do that on a network you do not control. Kafka tells its clients to connect to `localhost`, so using it from another machine also needs a different advertised address.
+Ports are published on `127.0.0.1`. `EXPOSE_HOST=0.0.0.0` opens them to your network, including sample users whose password is public in this repo, and a Redis and a Kafka without authentication. It also lets anyone there call `/api/v1/health`, which opens connections on every call. Do not do that on a network you do not control. Kafka tells its clients to connect to `localhost`, so using it from another machine also needs a different advertised address.
 
 ## Release
 None. Deployment is out of scope.

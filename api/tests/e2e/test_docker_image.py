@@ -147,13 +147,16 @@ def wait_for_health(port: int, container: Container) -> httpx.Response:
     def answers() -> bool:
         try:
             return (
-                httpx.get(f"http://127.0.0.1:{port}/api/v1/health").status_code == 200
+                # WHY: /health is about the dependencies from RAG-1.5 on; this asks only whether the process is up (RAG-1.5).
+                httpx.get(f"http://127.0.0.1:{port}/api/v1/health/live").status_code
+                == 200
             )
         except httpx.TransportError:
             return False
 
-    wait_until(answers, "GET /api/v1/health", lambda: container.logs().decode())
-    return httpx.get(f"http://127.0.0.1:{port}/api/v1/health")
+    wait_until(answers, "GET /api/v1/health/live", lambda: container.logs().decode())
+    # WHY: /health is about the dependencies from RAG-1.5 on; this asks only whether the process is up (RAG-1.5).
+    return httpx.get(f"http://127.0.0.1:{port}/api/v1/health/live")
 
 
 @pytest.fixture(scope="module")
@@ -183,7 +186,8 @@ def test_the_development_image_serves_health_after_it_migrated(
     port = health_port(running_api)
 
     # Act
-    response = httpx.get(f"http://127.0.0.1:{port}/api/v1/health")
+    # WHY: /health is about the dependencies from RAG-1.5 on; this asks only whether the process is up (RAG-1.5).
+    response = httpx.get(f"http://127.0.0.1:{port}/api/v1/health/live")
 
     # Assert
     assert (response.status_code, response.json()) == (200, {"status": "ok"})

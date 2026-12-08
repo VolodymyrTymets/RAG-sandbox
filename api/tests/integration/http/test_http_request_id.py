@@ -76,7 +76,8 @@ async def test_a_well_formed_id_is_echoed() -> None:
     # Arrange
     async with client_for(make_app()) as client:
         # Act
-        response = await client.get("/api/v1/health", headers={HEADER: "abc-123"})
+        # WHY: /health is about the dependencies from RAG-1.5 on; this asks only whether the process is up (RAG-1.5).
+        response = await client.get("/api/v1/health/live", headers={HEADER: "abc-123"})
 
     # Assert
     assert response.headers[HEADER] == "abc-123"
@@ -86,7 +87,8 @@ async def test_a_missing_id_is_generated() -> None:
     # Arrange
     async with client_for(make_app()) as client:
         # Act
-        response = await client.get("/api/v1/health")
+        # WHY: /health is about the dependencies from RAG-1.5 on; this asks only whether the process is up (RAG-1.5).
+        response = await client.get("/api/v1/health/live")
 
     # Assert
     assert GENERATED.fullmatch(response.headers[HEADER])

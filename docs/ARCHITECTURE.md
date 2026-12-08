@@ -13,7 +13,7 @@
 | `docker-compose.yml`, `set-ports.sh`, `move-env.sh` | the development stack and its helper scripts (ADR-106, ADR-108, ADR-109) | no | developer |
 
 ## Where data truth lives
-Postgres is authoritative for accounts, roles, profiles and uploaded files (file bytes are stored in the database). Redis holds the arq job queue and nothing authoritative; today the only job is `ping`. Kafka runs in the stack for ingestion events; nothing connects to it yet.
+Postgres is authoritative for accounts, roles, profiles and uploaded files (file bytes are stored in the database). Redis holds the arq job queue and nothing authoritative; today the only job is `ping`. Kafka runs in the stack for ingestion events; only the health check connects to it so far.
 
 ## Boundaries and contracts
 | Boundary | Format | Source of truth | Generated output (never hand-edited) | Regeneration command |
@@ -21,7 +21,8 @@ Postgres is authoritative for accounts, roles, profiles and uploaded files (file
 | client to API | REST, JSON, `/api/v1` | routers and Pydantic schemas | `api/openapi.json` | `uv --directory api run python -m app.cli --export-openapi` |
 | API to worker | arq jobs over Redis | `api/app/core/queue.py` | none | none |
 | API to database | SQLAlchemy async (asyncpg) | `api/app/models/` and `api/migrations/` | none | none |
-| containers to Ollama (not called yet) | HTTP, `host.docker.internal:11434` | `OLLAMA_LLM`, `OLLAMA_EMB` (ADR-108) | none | none |
+| API to Ollama | HTTP, `host.docker.internal:11434` | `OLLAMA_*` settings and `api/app/core/llm.py` (ADR-108, ADR-110) | none | none |
+| API to Kafka | Kafka protocol, `KAFKA_BOOTSTRAP_SERVERS` | `api/app/core/health.py`; no topics yet | none | none |
 
 ## Environments
 | Env | URL | Database | Who may touch it |
@@ -37,14 +38,17 @@ Postgres is authoritative for accounts, roles, profiles and uploaded files (file
 ### 2. Boot
 The API container waits for Postgres, runs migrations and seeds, then serves. The worker never migrates. A failed seed stops the boot.
 
+### 3. Health
+`GET /api/v1/health` asks Postgres, Redis, Kafka and Ollama at once: 200, or 503 naming each that is down. `GET /api/v1/health/live` only says the process is up (ADR-110).
+
 ## Planned, not built yet
-From the scope breakdown: calls to Ollama (`qwen3:8b`, `bge-m3`, 1024 dimensions), vector columns and indexes, Kafka ingestion (`document.added`), LangChain retrieval, SSE chat, Ragas and Langfuse evaluation, Neo4j for GraphRAG only. None of these is in the code today; the `vector` extension, a Kafka broker and the Ollama settings in the env templates are in place.
+From the scope breakdown: vector columns and indexes, Kafka ingestion (`document.added`), LangChain retrieval, SSE chat, Ragas and Langfuse evaluation, Neo4j for GraphRAG only. None of these is in the code today; the `vector` extension, a Kafka broker and the LangChain Ollama clients (`api/app/core/llm.py`, not used by a route yet) are in place.
 
 ## External integrations
-None outside this machine. Ollama runs on the host (ADR-108); nothing calls it yet.
+None outside this machine. Ollama runs on the host (ADR-108). LangSmith is installed with LangChain and must stay off: the app refuses to start otherwise.
 
 ## Known constraints and landmines
 - `CORS_ORIGINS` names one client origin. After changing ports with `set-ports.sh`, restart the stack so the API reads the new one.
 - The database image is named in two places that must stay equal: `docker-compose.yml` and `api/tests/utils/db.py`.
 - Roles in code are `ADMIN` and `CUSTOMER`; the scope breakdown calls the second one "client".
-- `/api/v1/health` returns a static `ok`; task 1.5 asks for dependency checks.
+- To ask "is the API up", use `/api/v1/health/live`; `/api/v1/health` fails when any dependency does.

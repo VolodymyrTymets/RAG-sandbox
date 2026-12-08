@@ -67,6 +67,7 @@ def test_the_local_api_run_gets_its_ports_and_the_client_origin(
         "PORT": "4001",
         "REDIS_PORT": "4003",
         "CORS_ORIGINS": "http://localhost:4000",
+        "KAFKA_BOOTSTRAP_SERVERS": "localhost:4004",
     }
 
 
