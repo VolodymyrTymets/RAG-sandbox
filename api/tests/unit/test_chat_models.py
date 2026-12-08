@@ -76,6 +76,9 @@ def test_a_message_is_ordered_by_a_database_identity_column() -> None:
     assert isinstance(column.identity, Identity)
     assert column.identity.always is True
     assert column.nullable is False
+
+
+def test_the_messages_of_a_session_are_read_in_seq_order() -> None:
     assert [order.name for order in ChatSession.messages.property.order_by] == ["seq"]
 
 

@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import pytest
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -124,6 +124,16 @@ async def test_messages_saved_in_one_transaction_are_read_back_in_the_order_they
     ]
     db_session.add_all(turn)
     await db_session.flush()
+    # Rewriting the first row puts its new version last in the table, so the physical order no longer matches `seq`.
+    # The index on (session_id, seq) would hand the rows back in `seq` order by itself, so it is switched off: only the
+    # ORDER BY on the relationship can restore the order from a table scan.
+    await db_session.execute(text("SET LOCAL enable_indexscan = off"))
+    await db_session.execute(text("SET LOCAL enable_bitmapscan = off"))
+    await db_session.execute(
+        update(ChatMessage)
+        .where(ChatMessage.id == seeded.message.id)
+        .values(content="Use a cache.")
+    )
     session_id = seeded.session.id
     db_session.expire_all()
 
