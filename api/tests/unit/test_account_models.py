@@ -143,6 +143,21 @@ FOREIGN_KEYS = {
         "RESTRICT",
         "CASCADE",
     ),
+    # RAG-2.2: not Prisma tables, on the same metadata.
+    "chunks_document_id_fkey": (
+        "chunks",
+        "document_id",
+        "documents",
+        "RESTRICT",
+        "CASCADE",
+    ),
+    "chunks_parent_id_fkey": (
+        "chunks",
+        "parent_id",
+        "chunks",
+        "RESTRICT",
+        "CASCADE",
+    ),
 }
 
 

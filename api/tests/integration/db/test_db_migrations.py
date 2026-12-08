@@ -142,7 +142,7 @@ async def test_upgrade_records_the_revision_and_installs_vector_only(
     extensions = await column(migrated.engine, "select extname from pg_extension")
 
     assert "vector" in extensions
-    assert versions == ["0001_init"]
+    assert versions == ["0002_documents_chunks"]  # WHY: RAG-2.2 second revision
     assert "postgis" not in extensions
 
 
@@ -198,6 +198,37 @@ async def test_the_schema_can_be_built_again_after_a_downgrade(
     await run(command.upgrade, "head")
 
     assert await schema_objects(migrated.engine) == expected_objects()
+    await run(command.check)
+
+
+async def test_stepping_down_to_the_first_revision_keeps_its_tables_and_rows(
+    migrated: EmptyDatabase,
+) -> None:
+    """AC2 of RAG-2.2: only the two new tables go; the rest of the schema and its data stay."""
+    async with migrated.engine.begin() as connection:
+        await connection.execute(
+            text('insert into "Account" (id, "lastLoginAt") values (\'kept\', now())')
+        )
+    with_new = await schema_objects(migrated.engine)
+
+    await run(command.downgrade, "0001_init")
+
+    after = await schema_objects(migrated.engine)
+    accounts = await column(migrated.engine, 'select id from "Account"')
+    versions = await column(migrated.engine, "select version_num from alembic_version")
+    assert after["tables"] == with_new["tables"] - {"documents", "chunks"}
+    assert after["enums"] == with_new["enums"]
+    assert after["indexes"] == {
+        name
+        for name in with_new["indexes"]
+        if not name.startswith(("documents_", "chunks_"))
+    }
+    assert accounts == ["kept"]
+    assert versions == ["0001_init"]
+
+    await run(command.upgrade, "head")
+
+    assert await schema_objects(migrated.engine) == with_new
     await run(command.check)
 
 

@@ -69,6 +69,9 @@ async def database(database_url: str) -> AsyncIterator[Database]:
 
     schema = f"{OWN_SCHEMA_PREFIX}{uuid.uuid4().hex[:8]}"
     async with base_engine.begin() as connection:
+        # The chunks table has a `vector` column, and only the migrations create the extension: a fresh server
+        # (CI) has none in this database (RAG-2.2).
+        await connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         await connection.execute(CreateSchema(schema))
     engine = base_engine.execution_options(schema_translate_map={None: schema})
     try:

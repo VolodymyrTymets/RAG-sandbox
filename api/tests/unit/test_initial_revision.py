@@ -24,6 +24,9 @@ from app.models import AccountRoleType, FileType
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 ALEMBIC_INI = REPO_ROOT / "alembic.ini"
 REVISION_FILE = REPO_ROOT / "migrations" / "versions" / "0001_init.py"
+# WHY: RAG-2.2 second revision. These tables belong to 0002_documents_chunks, which has its own test
+# (test_revision_documents_chunks.py); 0001_init is compared with the models of RAG-2.1.
+LATER_TABLES = {"documents", "chunks"}
 
 
 @pytest.fixture(autouse=True)
@@ -51,14 +54,20 @@ def names(pattern: str, sql: str) -> set[str]:
 
 def models() -> dict[str, Table]:
     importlib.import_module("app.models")
-    return dict(Base.metadata.tables)
+    return {
+        name: table
+        for name, table in Base.metadata.tables.items()
+        if name not in LATER_TABLES  # WHY: RAG-2.2 second revision
+    }
 
 
-def test_the_initial_revision_is_the_root_and_head_of_the_history() -> None:
+def test_the_initial_revision_is_the_root_of_the_history() -> None:
     script = ScriptDirectory.from_config(Config(str(ALEMBIC_INI)))
 
     assert script.get_bases() == ["0001_init"]
-    assert script.get_heads() == ["0001_init"]
+    assert script.get_heads() == [
+        "0002_documents_chunks"
+    ]  # WHY: RAG-2.2 second revision
     revision = script.get_revision("0001_init")
     assert revision is not None
     assert revision.down_revision is None

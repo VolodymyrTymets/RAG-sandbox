@@ -76,6 +76,9 @@ async def database(database_url: str) -> AsyncIterator[Database]:
 
     schema = f"{OWN_SCHEMA_PREFIX}{uuid.uuid4().hex[:8]}"
     async with base_engine.begin() as connection:
+        # The chunks table has a `vector` column, and only the migrations create the extension: a fresh server
+        # (CI) has none in this database (RAG-2.2).
+        await connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         await connection.execute(CreateSchema(schema))
     engine = base_engine.execution_options(schema_translate_map={None: schema})
     try:
@@ -111,6 +114,13 @@ INDEX_DEFINITIONS = {
     # Task 5.1: not a Prisma table (the seed runner's own), but it is on the same metadata.
     "SeedHistory_pkey": 'CREATE UNIQUE INDEX "SeedHistory_pkey" ON "SeedHistory" USING btree (id)',
     "SeedHistory_name_key": 'CREATE UNIQUE INDEX "SeedHistory_name_key" ON "SeedHistory" USING btree (name)',
+    # RAG-2.2: documents and chunks, snake_case and not Prisma tables, on the same metadata.
+    "documents_pkey": "CREATE UNIQUE INDEX documents_pkey ON documents USING btree (id)",
+    "documents_source_path_key": "CREATE UNIQUE INDEX documents_source_path_key ON documents USING btree (source_path)",
+    "chunks_pkey": "CREATE UNIQUE INDEX chunks_pkey ON chunks USING btree (id)",
+    "chunks_document_id_idx": "CREATE INDEX chunks_document_id_idx ON chunks USING btree (document_id)",
+    "chunks_parent_id_idx": "CREATE INDEX chunks_parent_id_idx ON chunks USING btree (parent_id)",
+    "chunks_embedding_idx": "CREATE INDEX chunks_embedding_idx ON chunks USING hnsw (embedding vector_cosine_ops) WITH (m='16', ef_construction='64')",
 }
 
 # pg_constraint codes: r = RESTRICT, c = CASCADE, n = SET NULL.
@@ -123,6 +133,9 @@ FOREIGN_KEY_ACTIONS = {
     # Task 2.3
     "AccountProfile_avatarId_fkey": ("n", "c"),
     "File_createdById_fkey": ("r", "c"),
+    # RAG-2.2
+    "chunks_document_id_fkey": ("r", "c"),
+    "chunks_parent_id_fkey": ("r", "c"),
 }
 
 
