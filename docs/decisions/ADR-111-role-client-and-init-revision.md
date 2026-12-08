@@ -21,7 +21,7 @@ The scope breakdown names the roles "admin" and "client". The schema inherited f
 | Keep `CUSTOMER` and document the difference | two words for one role stays a landmine |
 
 ## Consequences
-- Accepted cost: a database built from the old `0001_init` cannot start the API or seed. The maintainer resets it (the RUNBOOK section "Resetting the database"); the agent never runs that. The maintainer did it on 2026-12-08.
+- Accepted cost: a database built from the old `0001_init` cannot start the API or seed. The maintainer resets it (the RUNBOOK section "Resetting the database"); the agent never runs that.
 - Accepted cost: `init.customer` rows in an old `SeedHistory` table go with the reset.
 - Follow-up: from the next schema change on (2.2), every change is a new revision again.
 

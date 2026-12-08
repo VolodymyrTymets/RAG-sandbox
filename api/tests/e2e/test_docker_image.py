@@ -234,10 +234,8 @@ def test_a_seeded_client_signs_in_on_the_running_development_image(
     )
 
     # Assert
-    assert (response.status_code, sorted(response.json())) == (
-        200,
-        ["accessToken", "refreshToken"],
-    )
+    assert response.status_code == 200, response.text
+    assert sorted(response.json()) == ["accessToken", "refreshToken"]
 
 
 def test_the_development_image_runs_as_a_non_root_user(running_api: Container) -> None:

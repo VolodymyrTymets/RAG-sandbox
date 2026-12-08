@@ -63,7 +63,7 @@ async def _email_is_held(session: AsyncSession, email: str) -> bool:
 
 
 class InitClient:
-    # The Node name without the `.migration` suffix, like `init.roles`.
+    # Renamed from the starter kit's sample-account item name by ADR-111; same naming style as `init.roles`.
     name = "init.client"
 
     def __init__(self, settings: Settings) -> None:

@@ -80,12 +80,12 @@ Branch: `feat/RAG-2.1-role-client`.
   (needs the maintainer's reset); the scope breakdown row, which the maintainer ticks.
 
 ## Docs to update in this PR
-- [ ] docs/features/RAG-2.1/spec.md (acceptance criteria checked off)
-- [ ] docs/RUNBOOK.md (line 29, seed emails), README.md (line 37), api/README.md (line 5)
-- [ ] docs/decisions/ADR-109 (status line points at ADR-111)
-- [ ] docs/ARCHITECTURE.md (landmine line removed)
-- [ ] docs/DOMAIN_GLOSSARY.md (`CLIENT`)
-- [ ] docs/decisions/ADR-111 (role naming; init revision edited in place a second time)
+- [x] docs/features/RAG-2.1/spec.md (acceptance criteria checked off)
+- [x] docs/RUNBOOK.md (line 29, seed emails), README.md (line 37), api/README.md (line 5)
+- [x] docs/decisions/ADR-109 (status line points at ADR-111)
+- [x] docs/ARCHITECTURE.md (landmine line removed)
+- [x] docs/DOMAIN_GLOSSARY.md (`CLIENT`)
+- [x] docs/decisions/ADR-111 (role naming; init revision edited in place a second time)
 - [ ] Scope breakdown doc, row 2.1: marked Done by the maintainer
 
 ## Risks
