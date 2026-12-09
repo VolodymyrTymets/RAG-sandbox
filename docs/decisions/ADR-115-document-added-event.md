@@ -29,7 +29,7 @@ Ingestion goes through Kafka (ADR-104, ADR-105): something announces each file o
 - Accepted cost: the topic is persistent (`kafkadata`): the events of the first run stay for the consumer, and a consumer that starts at the beginning sees all of them.
 - Accepted cost, memory (P4): none added; Kafka already runs (ADR-109) and the producer lives for one command.
 - The host command reads `api/.env`: its `KAFKA_BOOTSTRAP_SERVERS` must be the port compose publishes (`localhost:9092` by default).
-- Follow-up: 3.3 decides how the consumer reaches the corpus folder, which is excluded from the API image (`api/.dockerignore`).
+- Follow-up, resolved in [ADR-118](ADR-118-chunking-and-ingest-consumer.md): the consumer reaches the corpus folder, which is excluded from the API image (`api/.dockerignore`), through a read-only mount in the `ingest` compose service.
 
 ## Revisit when
 The upload (7.1) needs a payload the corpus folder cannot serve, or ingestion needs more than one consumer.

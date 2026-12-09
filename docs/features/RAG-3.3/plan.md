@@ -158,3 +158,18 @@ The scope breakdown gives no value for size and overlap, hence open question 3 o
 ## Assumptions
 - The spec's open questions 3 to 6 stand as written until you change them. Retained 3.2 events are read again on the first start.
 - Chunk drafts are only logged and counted in 3.3; 3.4 turns them into rows. Complexity: R0 S, R1 S, R2 M, R3 M, R4 M, R5 S, R6 M; one draft PR.
+
+## Deviations found while implementing
+- R0 confirmed both unknowns: `getmany` returns `{}` for 25+ polls with the broker stopped and never raises (so R3's probe stays), and
+  `consumer.topics()` raises the base `KafkaError` when no broker is left, so the probe maps any `KafkaError` to unavailable (not "refused").
+  `consumer.stop()` can raise `CancelledError` with the broker down; `close` bounds it and passes on only a cancellation of its own task.
+- The two analyze advisories were taken in R1 and R3: the stubs hold `getmany` and `topics`; `ConsumedEvent` carries the partition and
+  `commit(event)` builds `{TopicPartition: offset + 1}`. The `poll` argument is `wait_seconds` (ruff's async rule refuses `timeout`, S3).
+- `CHUNK_OVERLAP=0` is allowed (spec AC7 amended). Heading-only pieces are dropped (6491 chunks in the spike, 6489 with the chunker).
+- `DocumentConsumerService(consumer, chunker, corpus_dir)` takes no topic: the consumer is already bound to it.
+- Added in R5/R6, not in the plan: the command checks the corpus has Markdown files before reading an event, and it configures the
+  JSON logging (the first compose run printed nothing per file; found by running it).
+- `api/.env.example` and `api/.env.development.example` carry the three new settings, but the git guard blocks staging `.env*` (rule A6),
+  so those two edits are left unstaged for the maintainer, as in RAG-3.2.
+- `FakeEventConsumer` owns a `stop` event set after its last event is committed, so tests end a run without polling.
+- Not done, as in RAG-3.2: the e2e test with the `kafka` marker. `docker-compose.yml` was edited under the signature on this plan.
