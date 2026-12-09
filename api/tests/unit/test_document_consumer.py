@@ -47,22 +47,8 @@ def service_for(consumer: FakeEventConsumer, corpus: Path) -> DocumentConsumerSe
     )
 
 
-class StopsAfterAllCommits(FakeEventConsumer):
-    """Sets its `stop` flag once every event it was given is committed, as SIGTERM would after the last one."""
-
-    def __init__(self, events: list[ConsumedEvent]) -> None:
-        super().__init__(events)
-        self.stop = asyncio.Event()
-        self._expected = len(events)
-
-    async def commit(self, event: ConsumedEvent) -> None:
-        await super().commit(event)
-        if len(self.commits) >= self._expected:
-            self.stop.set()
-
-
 async def run_through(
-    service: DocumentConsumerService, consumer: StopsAfterAllCommits
+    service: DocumentConsumerService, consumer: FakeEventConsumer
 ) -> ConsumeSummary:
     async with asyncio.timeout(5):
         return await service.run(consumer.stop)
@@ -74,7 +60,7 @@ async def test_each_event_of_a_file_is_chunked_logged_and_committed(
     # Arrange
     one = added("a.md", write(corpus, "a.md"), offset=0)
     two = added("sub/b.md", write(corpus, "sub/b.md", "# Only\n\ntext\n"), offset=1)
-    consumer = StopsAfterAllCommits([one, two])
+    consumer = FakeEventConsumer([one, two])
 
     # Act
     with caplog.at_level(logging.INFO, logger="app.services.document_consumer"):
@@ -93,7 +79,7 @@ async def test_the_log_names_the_file_and_never_its_text(
     corpus: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     # Arrange
-    consumer = StopsAfterAllCommits([added("a.md", write(corpus, "a.md"))])
+    consumer = FakeEventConsumer([added("a.md", write(corpus, "a.md"))])
 
     # Act
     with caplog.at_level(logging.DEBUG):
@@ -105,7 +91,7 @@ async def test_the_log_names_the_file_and_never_its_text(
 
 async def test_a_file_with_no_text_is_consumed_with_zero_chunks(corpus: Path) -> None:
     # Arrange
-    consumer = StopsAfterAllCommits([added("a.md", write(corpus, "a.md", ""))])
+    consumer = FakeEventConsumer([added("a.md", write(corpus, "a.md", ""))])
 
     # Act
     summary = await run_through(service_for(consumer, corpus), consumer)
@@ -131,7 +117,7 @@ async def test_an_event_that_is_not_a_document_added_is_skipped_committed_and_th
     # Arrange
     bad = ConsumedEvent(TOPIC, 0, 0, b"a.md", value)
     good = added("good.md", write(corpus, "good.md"), offset=1)
-    consumer = StopsAfterAllCommits([bad, good])
+    consumer = FakeEventConsumer([bad, good])
 
     # Act
     with caplog.at_level(logging.WARNING, logger="app.services.document_consumer"):
@@ -150,7 +136,7 @@ async def test_the_log_of_an_invalid_event_never_holds_its_value(
 ) -> None:
     # Arrange
     bad = ConsumedEvent(TOPIC, 0, 3, b"a.md", b"RAW-VALUE-THAT-MUST-NOT-BE-LOGGED")
-    consumer = StopsAfterAllCommits([bad])
+    consumer = FakeEventConsumer([bad])
 
     # Act
     with caplog.at_level(logging.DEBUG):
@@ -166,7 +152,7 @@ async def test_a_file_that_changed_after_its_event_is_skipped(
     # Arrange
     stale = added("a.md", sha256(b"what it was"))
     write(corpus, "a.md")
-    consumer = StopsAfterAllCommits([stale])
+    consumer = FakeEventConsumer([stale])
 
     # Act
     with caplog.at_level(logging.WARNING, logger="app.services.document_consumer"):
@@ -184,7 +170,7 @@ async def test_a_file_that_is_not_there_is_skipped_and_committed(
 ) -> None:
     # Arrange
     event = added("gone.md", sha256(b"x"))
-    consumer = StopsAfterAllCommits([event])
+    consumer = FakeEventConsumer([event])
 
     # Act
     with caplog.at_level(logging.WARNING, logger="app.services.document_consumer"):
@@ -204,7 +190,7 @@ async def test_a_file_that_is_not_utf_8_is_skipped(
     # Arrange
     data = b"\xff\xfe not utf-8"
     (corpus / "bad.md").write_bytes(data)
-    consumer = StopsAfterAllCommits([added("bad.md", sha256(data))])
+    consumer = FakeEventConsumer([added("bad.md", sha256(data))])
 
     # Act
     with caplog.at_level(logging.WARNING, logger="app.services.document_consumer"):
@@ -225,7 +211,7 @@ async def test_a_symlink_that_leaves_the_corpus_is_skipped_and_its_target_never_
     data = b"# Outside\n\nOUTSIDE-TEXT\n"
     outside.write_bytes(data)
     (corpus / "link.md").symlink_to(outside)
-    consumer = StopsAfterAllCommits([added("link.md", sha256(data))])
+    consumer = FakeEventConsumer([added("link.md", sha256(data))])
 
     # Act
     with caplog.at_level(logging.DEBUG):

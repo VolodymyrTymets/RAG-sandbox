@@ -86,6 +86,10 @@ class FakeEventConsumer:
         self._commits: list[ConsumedEvent] = []
         self._closed = False
         self._delivered = 0
+        # Set once every event given here is committed, as a SIGTERM would be after the last one: a test passes it to the
+        # code under test as its stop flag and the run ends by itself.
+        self.stop = asyncio.Event()
+        self._expected = len(events)
         # After this many events the next poll fails as a dead broker does; None means never.
         self._fail_after = fail_after
 
@@ -102,6 +106,8 @@ class FakeEventConsumer:
 
     async def commit(self, event: ConsumedEvent) -> None:
         self._commits.append(event)
+        if len(self._commits) >= self._expected:
+            self.stop.set()
 
     async def close(self) -> None:
         self._closed = True
