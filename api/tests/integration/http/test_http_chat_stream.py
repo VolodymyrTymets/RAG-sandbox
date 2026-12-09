@@ -178,7 +178,9 @@ async def test_a_bad_question_is_a_422_in_the_standard_shape_and_starts_no_strea
     response = await post(app, json={"question": question}, headers=auth_header())
 
     assert response.status_code == 422
-    assert response.json()["error"]["code"] == "VALIDATION_FAILED"
+    error = response.json()["error"]
+    # One detail for the one broken rule: a duplicate would mean the body is validated twice.
+    assert (error["code"], len(error["details"])) == ("VALIDATION_FAILED", 1)
     assert retriever.calls == []
 
 

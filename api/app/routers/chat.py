@@ -6,6 +6,7 @@ failure it can report, the model being down, as an `error` event.
 """
 
 from collections.abc import AsyncIterable
+from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -21,13 +22,22 @@ from app.services.retrieval import RetrievedChunk
 router = APIRouter(prefix="/chat", tags=["chat"])
 
 
-async def retrieved_chunks(
+@dataclass(frozen=True)
+class ChatTurn:
+    """The validated question and the chunks retrieved for it: what the stream needs, and nothing it must fetch."""
+
+    question: str
+    chunks: list[RetrievedChunk]
+
+
+async def retrieved_turn(
+    # The body is declared here only: declared on the route as well, FastAPI validates it twice and lists each error twice.
     body: ChatStreamRequest,
     # Listed before the service so that a bad token is a 401 before the question is embedded.
     _claims: Annotated[TokenClaims, Depends(current_account)],
     service: Annotated[ChatService, Depends(get_chat_service)],
-) -> list[RetrievedChunk]:
-    return await service.retrieve(body.question)
+) -> ChatTurn:
+    return ChatTurn(body.question, await service.retrieve(body.question))
 
 
 @router.post(
@@ -42,13 +52,12 @@ async def retrieved_chunks(
     },
 )
 async def stream_chat(
-    body: ChatStreamRequest,
+    turn: Annotated[ChatTurn, Depends(retrieved_turn)],
     service: Annotated[ChatService, Depends(get_chat_service)],
-    chunks: Annotated[list[RetrievedChunk], Depends(retrieved_chunks)],
 ) -> AsyncIterable[ServerSentEvent]:
     """Answer a question from the docs. Events: `token` (many), then `done`; or `token`s and one `error`."""
     try:
-        async for text in service.stream_answer(body.question, chunks):
+        async for text in service.stream_answer(turn.question, turn.chunks):
             yield ServerSentEvent(event="token", data=TokenEvent(text=text))
     except ServiceUnavailableError:
         yield ServerSentEvent(
