@@ -3,7 +3,8 @@
 The backend of the RAG sandbox, a local RAG over the NestJS docs: a Python 3.14 + FastAPI REST API (`/api/v1`) with an arq background worker.
 
 **Today** it has what the starter kit provided: password sign-in, JWT access and refresh tokens, `ADMIN` and `CLIENT` roles, file storage in Postgres, seed data, a real-database test base, a dependency health check and LangChain clients for Ollama (no route calls a model yet).
-**Not built yet:** ingestion, search and chat (model calls from a route, vector columns, Kafka events, retrieval, evaluation). See [what is planned](../docs/ARCHITECTURE.md#planned-not-built-yet).
+Since RAG-3.2 one command sends a `document.added` Kafka event per corpus file: `uv run python -m app.cli --publish-corpus` (Kafka up, corpus fetched by `../fetch-corpus.sh`, see [ADR-115](../docs/decisions/ADR-115-document-added-event.md)).
+**Not built yet:** the consumer of those events, search and chat (model calls from a route, retrieval, evaluation). See [what is planned](../docs/ARCHITECTURE.md#planned-not-built-yet).
 
 Run the commands below from `api/`. The [runbook](../docs/RUNBOOK.md) and `CLAUDE.md` give the same commands as run from the repo root.
 

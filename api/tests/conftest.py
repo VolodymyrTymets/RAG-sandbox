@@ -284,6 +284,8 @@ def isolated_settings_env(
         "OLLAMA_EMB_MODEL",
         "VECTOR_DIMENSION",
         "KAFKA_BOOTSTRAP_SERVERS",
+        "KAFKA_DOCUMENT_ADDED_TOPIC",
+        "CORPUS_DIR",
     ):
         monkeypatch.delenv(name, raising=False)
     get_settings.cache_clear()

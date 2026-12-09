@@ -42,6 +42,7 @@ Compose names a stack after its directory. If two checkouts have the same direct
 See the command map in `CLAUDE.md`. The full backend suite is `uv --directory api run pytest` (needs Docker, about 2 minutes). The client has no tests yet.
 
 ## Undocumented steps
+- To announce the corpus to Kafka (RAG-3.2, ADR-115): `./fetch-corpus.sh` once, `docker compose up -d kafka`, then `uv --directory api run python -m app.cli --publish-corpus`. It runs on the host and reads `api/.env`, so `KAFKA_BOOTSTRAP_SERVERS` there must be the port compose publishes for Kafka (`localhost:9092` by default). It prints `published N events to document.added`. Each run sends a full set again; to try it without touching the real topic set `KAFKA_DOCUMENT_ADDED_TOPIC=<other name>`.
 - After a route or schema change: `uv --directory api run python -m app.cli --export-openapi` (a unit test fails on a stale file).
 - After a change to the client's dependencies: `docker compose up -d --build --renew-anon-volumes`, or the container keeps the old `node_modules`.
 
@@ -62,6 +63,8 @@ Before RAG-1.1 the stack was started from `api/`, as compose project `api`. Its 
 | Database tests fail with `extension "vector" is not available` | the test env file sets `TEST_DATABASE_URL` to a Postgres without pgvector | install pgvector on that server, or run with `TEST_DATABASE_URL=` to use a container |
 | `/health` is 503 for `ollama` | Ollama is not running, a model is not pulled, or `OLLAMA_*` says `localhost` in a container | see the next row; `ollama list` shows the models |
 | `/health` is 503 for `kafka` in the stack | `KAFKA_BOOTSTRAP_SERVERS` is missing from `api/.env.development` | set it to `kafka:19092` |
+| `--publish-corpus` prints `cannot reach Kafka: ...` | Kafka is stopped, or `KAFKA_BOOTSTRAP_SERVERS` in `api/.env` is not the published port (`docker ps` shows it) | `docker compose up -d kafka`; fix the value, or set it for one run |
+| `--publish-corpus` prints `no corpus folder` or `no Markdown file` | the corpus was not fetched, or `CORPUS_DIR` points elsewhere | `./fetch-corpus.sh` |
 | API exits: `cloud tracing is not allowed` | a LangSmith or LangChain tracing variable is on | unset it |
 | The `worker` container stays `Exited` after Redis was stopped | the service has no restart policy | `docker compose up -d worker` |
 | Containers cannot reach Ollama | Ollama is not running, or the env file says `localhost` | start Ollama; use `host.docker.internal` in `api/.env.development` |
