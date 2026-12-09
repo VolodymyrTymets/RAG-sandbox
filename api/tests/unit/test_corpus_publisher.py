@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from utils.events import FakeEventPublisher
 
+from app.core.events import EventBusUnavailableError
 from app.schemas.document_events import DocumentAdded
 from app.services.corpus_publisher import (
     CorpusMissingError,
@@ -127,6 +128,45 @@ async def test_a_missing_folder_names_the_fetch_script_and_sends_nothing(
     assert fake.events == []
 
 
+async def test_the_topic_is_made_sure_of_once_before_the_first_event(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    write(tmp_path, "a.md")
+    fake = FakeEventPublisher()
+
+    # Act
+    await service(fake).publish(tmp_path)
+
+    # Assert
+    assert fake.topics == [TOPIC]
+
+
+async def test_a_missing_corpus_never_reaches_the_broker(tmp_path: Path) -> None:
+    # Arrange
+    fake = FakeEventPublisher()
+
+    # Act
+    with pytest.raises(CorpusMissingError):
+        await service(fake).publish(tmp_path / "nope")
+
+    # Assert
+    assert fake.topics == []
+
+
+async def test_an_unreachable_broker_fails_on_the_topic_before_any_event(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    write(tmp_path, "a.md")
+    fake = FakeEventPublisher(unreachable=True)
+
+    # Act / Assert
+    with pytest.raises(EventBusUnavailableError, match="KAFKA_BOOTSTRAP_SERVERS"):
+        await service(fake).publish(tmp_path)
+    assert fake.events == []
+
+
 async def test_an_empty_folder_names_the_fetch_script_and_sends_nothing(
     tmp_path: Path,
 ) -> None:
@@ -187,7 +227,7 @@ async def test_an_unreadable_file_reports_its_path_and_how_many_were_sent(
 async def test_nothing_in_the_error_carries_the_file_content(tmp_path: Path) -> None:
     # Arrange
     write(tmp_path, "a.md", b"top secret body")
-    fake = FakeEventPublisher(unreachable=True)
+    fake = FakeEventPublisher(fail_after=0)
 
     # Act
     with pytest.raises(CorpusPublishError) as raised:

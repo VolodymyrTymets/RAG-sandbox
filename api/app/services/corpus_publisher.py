@@ -57,8 +57,10 @@ class CorpusPublisherService:
         return sorted(files, key=lambda file: file.source_path)
 
     async def publish(self, corpus_dir: Path) -> int:
-        """Send one event per file, waiting for each acknowledgement. Returns how many were acknowledged."""
+        """Make sure the topic exists, then send one event per file, waiting for each acknowledgement. Returns the count."""
+        # The corpus is checked first: a missing folder must not touch the broker or create the topic.
         files = self.list_corpus(corpus_dir)
+        await self._publisher.ensure_topic(self._topic)
         for sent, file in enumerate(files):
             try:
                 # Off the event loop: reading a file is blocking I/O (python-core rule 6).

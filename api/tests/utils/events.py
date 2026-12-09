@@ -24,6 +24,7 @@ class FakeEventPublisher:
     ) -> None:
         self._events: list[PublishedEvent] = []
         self._topics: list[str] = []
+        self._closed = False
         # After this many events the next send fails as a dead broker does; None means never.
         self._fail_after = fail_after
         # The broker is down from the start: `ensure_topic` fails first, as it does in the command.
@@ -40,6 +41,13 @@ class FakeEventPublisher:
         ):
             raise EventBusUnavailableError(UNAVAILABLE_MESSAGE)
         self._events.append(PublishedEvent(topic, key, event))
+
+    async def close(self) -> None:
+        self._closed = True
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
 
     @property
     def events(self) -> list[PublishedEvent]:

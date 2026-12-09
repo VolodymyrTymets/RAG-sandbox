@@ -36,11 +36,13 @@ class EventBusUnavailableError(RuntimeError):
 
 
 class EventPublisher(Protocol):
-    """What a caller needs from the event bus: make sure a topic exists, and send one keyed event to it."""
+    """What a caller needs from the event bus: make sure a topic exists, send keyed events to it, and let go."""
 
     async def ensure_topic(self, topic: str) -> None: ...
 
     async def publish(self, topic: str, key: str, event: BaseModel) -> None: ...
+
+    async def close(self) -> None: ...
 
 
 class KafkaEventPublisher:
