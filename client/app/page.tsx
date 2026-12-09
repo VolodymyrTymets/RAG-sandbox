@@ -26,6 +26,7 @@ async function Account() {
   }
   const account = response.ok ? parseAccount(await response.json().catch(() => null)) : null;
   if (account === null) {
+    console.error("Account read got an unexpected answer", response.status);
     return <p role="alert" className="text-red-600">{UNEXPECTED_MESSAGE}</p>;
   }
   return (

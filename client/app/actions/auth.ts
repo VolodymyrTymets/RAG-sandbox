@@ -51,6 +51,10 @@ export async function signIn(_previous: SignInState, formData: FormData): Promis
       if (Object.keys(fieldErrors).length > 0) {
         return { email, fieldErrors };
       }
+      if (response.status !== 401) {
+        // Fixed message and the status only, never the body (rule D8).
+        console.error("Sign-in got an unexpected answer", response.status);
+      }
       return { email, message: signInMessage(response.status) };
     }
     tokens = parseTokenResponse(body);
@@ -62,6 +66,7 @@ export async function signIn(_previous: SignInState, formData: FormData): Promis
   }
 
   if (tokens === null) {
+    console.error("Sign-in answered 200 without usable tokens");
     return { email, message: UNEXPECTED_MESSAGE };
   }
   await setSession(tokens);
@@ -86,6 +91,8 @@ export async function signOut(): Promise<void> {
       }
     } catch (error: unknown) {
       if (!(error instanceof ApiUnreachableError)) {
+        // Still end the session here before the error surfaces, as the comment above promises.
+        await clearSession();
         throw error;
       }
       told = false;

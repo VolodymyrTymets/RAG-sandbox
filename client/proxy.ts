@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-import { ACCESS_COOKIE } from "./lib/cookie-names.ts";
+import { ACCESS_COOKIE } from "@/lib/cookie-names";
 
 // An optimistic check: the cookie is only present or not. The real check is the home page asking the API (ADR-116).
 export function proxy(request: NextRequest): NextResponse {

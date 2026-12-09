@@ -37,8 +37,8 @@ Branch: `feat/RAG-4.1-sign-in-page`.
   verified" and R1's test file is dropped; the browser run (R5) stays the proof. No tsconfig line is added if (b) fails.
 
 ### R1 — Pure parsing and API helper (M)
-- files: `client/lib/auth-response.ts` (new: `parseTokenResponse(unknown)`, `parseAccount(unknown)`, `parseApiError(unknown)`,
-  `signInMessage(status, code)`; no Next imports), `client/lib/auth-response.test.ts` (new, `node:test`),
+- files: `client/lib/auth-response.ts` (new: `parseTokenResponse(unknown)`, `parseAccount(unknown)`, `parseFieldErrors(unknown)`,
+  `signInMessage(status)` (the API's 401 has one code for a wrong password and an unknown email, so the status is enough); no Next imports), `client/lib/auth-response.test.ts` (new, `node:test`),
   `client/lib/api.ts` (new: `import "server-only"`; `apiFetch(path, init)` reads `API_URL`, throws a named error if unset,
   maps a network failure to `ApiUnreachableError`, never logs a body), `client/tsconfig.json` (change: only if R0b needs
   `allowImportingTsExtensions`; a tightening-neutral line, named in the PR), `client/package.json` (change: `"test": "node --test \"lib/**/*.test.ts\""`, the text signed above).
@@ -46,8 +46,8 @@ Branch: `feat/RAG-4.1-sign-in-page`.
 - note: `import "server-only"` relies on Next's built-in alias, so no package is added (C2); no `*.test.ts` may import `lib/api.ts` or `lib/session.ts`, only `lib/auth-response.ts`; `pnpm --dir client build` after R2 checks the import.
 - test: `auth-response.test.ts`. `node:test` has no table form (no `test.each`), so the cases are a typed `readonly` array with one
   `test(case.name, ...)` registered per case, the closest match to testing-ts rule 3; assertions use `node:assert/strict`. Cases: an account with `profile: null` and one with `profile.email: null` (the home page shows what it can); a valid token body; a missing field; a numeric token; `null`; 401
-  `INVALID_CREDENTIALS` and 401 `UNAUTHORIZED` both give the one wrong-credentials message; 422 `VALIDATION_FAILED` names
-  the field from `details`; an unknown status gives the generic message; the message never contains the input.
+  gives the one wrong-credentials message; a 422 body names the field from `details` (`parseFieldErrors`); an unknown status gives the
+  generic message. (Built as listed; the "message never contains the input" case was dropped because no function takes the input.)
 - executed how: `pnpm --dir client test` (after the maintainer approves the script and the command-map row), `lint`, `tsc`.
 - risk: the exact `details` shape of a 422 is read from `api/app/core/errors.py` and a real 422 response in R5.
 

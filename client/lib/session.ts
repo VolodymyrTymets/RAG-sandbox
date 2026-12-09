@@ -3,9 +3,9 @@ import "server-only";
 
 import { cookies } from "next/headers";
 
-import type { TokenPair } from "./auth-response.ts";
+import type { TokenPair } from "@/lib/auth-response";
 
-import { ACCESS_COOKIE, REFRESH_COOKIE } from "./cookie-names.ts";
+import { ACCESS_COOKIE, REFRESH_COOKIE } from "@/lib/cookie-names";
 
 // These mirror the API defaults JWT_ACCESS_TOKEN_EXPIRES_IN (15m) and JWT_REFRESH_TOKEN_EXPIRES_IN (7d); the API does not send an
 // expiry, so a change there needs a change here (ADR-116).
