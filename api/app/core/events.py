@@ -11,7 +11,13 @@ from typing import Protocol
 
 from aiokafka import AIOKafkaProducer
 from aiokafka.admin import AIOKafkaAdminClient, NewTopic
-from aiokafka.errors import KafkaError, TopicAlreadyExistsError
+from aiokafka.errors import (
+    KafkaConnectionError,
+    KafkaError,
+    KafkaTimeoutError,
+    TopicAlreadyExistsError,
+    for_code,
+)
 from pydantic import BaseModel
 
 from app.config import Settings
@@ -23,16 +29,30 @@ KAFKA_TIMEOUT_SECONDS = 5.0
 
 UNAVAILABLE_MESSAGE = "cannot reach Kafka: check that the broker is running and that KAFKA_BOOTSTRAP_SERVERS points at it"
 
-# What "Kafka is down" looks like. A refused connection and asyncio's timeout are OSError. Any other error is a bug or a
-# bad configuration and reaches the caller as itself (rule D5).
-_UNAVAILABLE = (KafkaError, OSError)
+# What "Kafka is down" looks like. A refused connection and asyncio's timeout are OSError. Every other Kafka error is
+# an answer: the broker was reached and refused (`EventBusRejectedError`). Anything that is not a Kafka error is a bug and
+# reaches the caller as itself (rule D5).
+_UNAVAILABLE = (KafkaConnectionError, KafkaTimeoutError, OSError)
 
 
-class EventBusUnavailableError(RuntimeError):
-    """Kafka could not be reached or did not acknowledge in time. The original error is the `__cause__`.
+class EventBusError(RuntimeError):
+    """Base of the errors of the event bus. The original error, when there is one, is the `__cause__`.
 
-    The text names the setting and never its value, and carries nothing of the event.
+    No text of it names a setting's value or carries any of the event.
     """
+
+
+class EventBusUnavailableError(EventBusError):
+    """Kafka could not be reached or did not acknowledge in time."""
+
+
+class EventBusRejectedError(EventBusError):
+    """Kafka answered and refused: a bad topic name, a missing permission, a message that is too large."""
+
+
+def _rejected(error: KafkaError) -> EventBusRejectedError:
+    # The class name is what tells a reader why: it is the library's name for the broker's error code.
+    return EventBusRejectedError(f"Kafka refused the request: {type(error).__name__}")
 
 
 class EventPublisher(Protocol):
@@ -95,16 +115,27 @@ class KafkaEventPublisher:
         try:
             async with asyncio.timeout(self._timeout):
                 await client.start()
-                await client.create_topics(
+                response = await client.create_topics(
                     [NewTopic(name=topic, num_partitions=1, replication_factor=1)]
                 )
-        except TopicAlreadyExistsError:
-            # Its partition count is not ours to change: a second run must work.
-            logger.info("topic %s already exists", topic)
         except _UNAVAILABLE as error:
             raise EventBusUnavailableError(UNAVAILABLE_MESSAGE) from error
+        except KafkaError as error:
+            raise _rejected(error) from error
         finally:
             await client.close()
+        # The library does not raise for a topic the broker refused: the answer carries an error code per topic.
+        for _name, error_code, *_details in response.topic_errors:
+            if error_code == 0:
+                continue
+            refused = for_code(error_code)
+            if refused is TopicAlreadyExistsError:
+                # Its partition count is not ours to change: a second run must work.
+                logger.info("topic %s already exists", topic)
+                continue
+            raise EventBusRejectedError(
+                f"Kafka could not create topic {topic}: {refused.__name__}"
+            )
 
     async def publish(self, topic: str, key: str, event: BaseModel) -> None:
         # The key keeps every event of one file on one partition, in order.
@@ -115,6 +146,8 @@ class KafkaEventPublisher:
                 await producer.send_and_wait(topic, value=value, key=key.encode())
         except _UNAVAILABLE as error:
             raise EventBusUnavailableError(UNAVAILABLE_MESSAGE) from error
+        except KafkaError as error:
+            raise _rejected(error) from error
 
     async def close(self) -> None:
         async with self._lock:

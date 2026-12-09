@@ -10,7 +10,7 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.core.events import EventBusUnavailableError, EventPublisher
+from app.core.events import EventBusError, EventPublisher
 from app.schemas.document_events import DocumentAdded
 
 logger = logging.getLogger(__name__)
@@ -59,7 +59,8 @@ class CorpusPublisherService:
     async def publish(self, corpus_dir: Path) -> int:
         """Make sure the topic exists, then send one event per file, waiting for each acknowledgement. Returns the count."""
         # The corpus is checked first: a missing folder must not touch the broker or create the topic.
-        files = self.list_corpus(corpus_dir)
+        # Off the event loop too: walking the folder is blocking I/O (python-core rule 6).
+        files = await asyncio.to_thread(self.list_corpus, corpus_dir)
         await self._publisher.ensure_topic(self._topic)
         for sent, file in enumerate(files):
             try:
@@ -75,7 +76,7 @@ class CorpusPublisherService:
             )
             try:
                 await self._publisher.publish(self._topic, file.source_path, event)
-            except EventBusUnavailableError as error:
+            except EventBusError as error:
                 raise CorpusPublishError(
                     str(error), sent=sent, total=len(files)
                 ) from error

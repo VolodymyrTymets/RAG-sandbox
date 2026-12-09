@@ -150,3 +150,7 @@ Branch: `feat/RAG-3.2-document-added-producer`.
 - The `KAFKA_BOOTSTRAP_SERVERS` of the maintainer's `api/.env` is not the port compose publishes (9092): the run needed it
   set on the command line. `api/.env.example` documents the two new settings, but the git guard blocks staging that file
   (rule A6), so that edit is left unstaged for the maintainer.
+- Found in the self-review and fixed: `create_topics` does not raise for a refused topic (it returns a code per topic), so
+  the first version ignored refusals; and every Kafka error was reported as "cannot reach Kafka". Now only connection and
+  timeout errors are `EventBusUnavailableError`; any other Kafka error is `EventBusRejectedError`; the response is read.
+  The stubs for a consumer, `TopicPartition` and `describe_topics` were removed (they were for the e2e test not written).

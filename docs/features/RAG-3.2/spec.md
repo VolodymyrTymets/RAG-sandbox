@@ -45,6 +45,7 @@ what the admin upload (7.1) will publish later, so the event contract is the sea
 |------|--------------------|-----------|
 | Broker down | `EventBusUnavailableError`, exit 1, message names the bootstrap server setting, not its value | plan R2 |
 | Broker dies after k of N events | exit 1; message says k of N acknowledged | plan R3 |
+| Broker refuses (invalid topic name, no permission, message too large) | `EventBusRejectedError`, exit 1, one line naming the Kafka error class; never reported as "cannot reach" (checked: `KAFKA_DOCUMENT_ADDED_TOPIC="bad topic name"` gives `InvalidTopicError`) | review of RAG-3.2 |
 | Topic exists with another partition count | left as is, no error (the number is not ours to fix) | plan R2 |
 | A file is unreadable | exit 1 naming the path; events already sent stay sent | plan R3 |
 | Path with spaces or non-ASCII | published as is in UTF-8 | AC2 |

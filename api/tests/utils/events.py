@@ -8,7 +8,11 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel
 
-from app.core.events import UNAVAILABLE_MESSAGE, EventBusUnavailableError
+from app.core.events import (
+    UNAVAILABLE_MESSAGE,
+    EventBusRejectedError,
+    EventBusUnavailableError,
+)
 
 
 @dataclass(frozen=True)
@@ -20,8 +24,14 @@ class PublishedEvent:
 
 class FakeEventPublisher:
     def __init__(
-        self, *, fail_after: int | None = None, unreachable: bool = False
+        self,
+        *,
+        fail_after: int | None = None,
+        unreachable: bool = False,
+        rejection: str | None = None,
     ) -> None:
+        # With `rejection`, a failing send is the broker refusing (that text) and not the broker being down.
+        self._rejection = rejection
         self._events: list[PublishedEvent] = []
         self._topics: list[str] = []
         self._closed = False
@@ -39,6 +49,8 @@ class FakeEventPublisher:
         if self._unreachable or (
             self._fail_after is not None and len(self._events) >= self._fail_after
         ):
+            if self._rejection is not None:
+                raise EventBusRejectedError(self._rejection)
             raise EventBusUnavailableError(UNAVAILABLE_MESSAGE)
         self._events.append(PublishedEvent(topic, key, event))
 

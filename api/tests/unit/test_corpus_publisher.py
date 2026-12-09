@@ -200,6 +200,26 @@ async def test_a_broker_that_fails_after_two_of_five_reports_two_of_five(
     assert [e.key for e in fake.events] == ["0.md", "1.md"]
 
 
+async def test_a_broker_that_refuses_an_event_reports_the_reason_and_how_many_were_sent(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    for number in range(3):
+        write(tmp_path, f"{number}.md")
+    fake = FakeEventPublisher(
+        fail_after=1, rejection="Kafka refused the request: MessageSizeTooLargeError"
+    )
+
+    # Act
+    with pytest.raises(CorpusPublishError) as raised:
+        await service(fake).publish(tmp_path)
+
+    # Assert
+    assert str(raised.value) == (
+        "Kafka refused the request: MessageSizeTooLargeError; 1 of 3 events acknowledged"
+    )
+
+
 async def test_an_unreadable_file_reports_its_path_and_how_many_were_sent(
     tmp_path: Path,
 ) -> None:

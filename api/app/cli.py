@@ -12,11 +12,7 @@ from fastapi import FastAPI
 from pydantic_settings import SettingsConfigDict
 
 from app.config import Settings
-from app.core.events import (
-    EventBusUnavailableError,
-    EventPublisher,
-    KafkaEventPublisher,
-)
+from app.core.events import EventBusError, EventPublisher, KafkaEventPublisher
 from app.core.openapi import is_current, render
 from app.main import create_app
 from app.services.corpus_publisher import (
@@ -59,7 +55,7 @@ async def run_corpus_events(settings: Settings, bus: EventPublisher) -> int:
     service = CorpusPublisherService(bus, settings.kafka_document_added_topic)
     try:
         sent = await service.publish(settings.corpus_dir)
-    except (CorpusMissingError, CorpusPublishError, EventBusUnavailableError) as error:
+    except (CorpusMissingError, CorpusPublishError, EventBusError) as error:
         sys.stderr.write(f"{error}\n")
         return 1
     finally:
@@ -75,7 +71,7 @@ def publish_corpus(
     bus_factory: Callable[[Settings], EventPublisher] = KafkaEventPublisher,
 ) -> int:
     # aiokafka logs each failed connection with the host and a traceback of its own; the error we print already says what
-    # to check, and the original stays as its `__cause__`, so the library's lines would only bury it.
+    # to check, and a broker refusal names the library's error class in its text, so the library's lines would only bury it.
     logging.getLogger("aiokafka").setLevel(logging.CRITICAL)
     return asyncio.run(run_corpus_events(settings, bus_factory(settings)))
 

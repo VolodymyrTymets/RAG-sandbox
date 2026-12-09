@@ -1,6 +1,7 @@
 """The Kafka event publisher (RAG-3.2). The one mocked boundary is aiokafka's client; nothing connects."""
 
 import asyncio
+from dataclasses import dataclass
 from typing import Any
 from unittest.mock import create_autospec
 
@@ -17,10 +18,16 @@ from utils.events import FakeEventPublisher
 
 from app.config import Settings
 from app.core.events import (
+    EventBusRejectedError,
     EventBusUnavailableError,
     EventPublisher,
     KafkaEventPublisher,
 )
+
+# The codes the broker puts in the answer of a topic creation. They come from the library, not from this file.
+CREATED = 0
+ALREADY_EXISTS = TopicAlreadyExistsError.errno
+INVALID_TOPIC = 17
 
 SERVERS = "secret-host.example:19092"
 TOPIC = "document.added"
@@ -39,8 +46,17 @@ def new_producer() -> Any:
     return create_autospec(AIOKafkaProducer, instance=True)
 
 
-def new_admin() -> Any:
-    return create_autospec(AIOKafkaAdminClient, instance=True)
+@dataclass
+class Created:
+    """The shape of aiokafka's answer to `create_topics`: it does not raise for a refused topic, it reports a code."""
+
+    topic_errors: list[tuple[str, int]]
+
+
+def new_admin(error_code: int = CREATED) -> Any:
+    admin = create_autospec(AIOKafkaAdminClient, instance=True)
+    admin.create_topics.return_value = Created([(TOPIC, error_code)])
+    return admin
 
 
 async def never_answers(*_args: object, **_kwargs: object) -> None:
@@ -209,22 +225,40 @@ async def test_ensure_topic_creates_one_partition_with_one_replica_and_closes_th
 
 
 async def test_an_existing_topic_is_not_an_error() -> None:
-    # Arrange
-    admin = new_admin()
-    admin.create_topics.side_effect = TopicAlreadyExistsError("exists")
+    # Arrange: the broker answers with the code for "already exists"; nothing is raised by the library.
+    admin = new_admin(ALREADY_EXISTS)
     publisher = publisher_with(admin=admin)
 
     # Act
     await publisher.ensure_topic(TOPIC)
 
     # Assert
+    admin.create_topics.assert_awaited_once()
     admin.close.assert_awaited_once()
 
 
-async def test_any_other_kafka_error_while_creating_the_topic_is_unavailable() -> None:
+async def test_a_topic_the_broker_refuses_is_a_rejection_naming_the_topic_and_the_reason() -> (
+    None
+):
+    # Arrange
+    admin = new_admin(INVALID_TOPIC)
+    publisher = publisher_with(admin=admin)
+
+    # Act
+    with pytest.raises(EventBusRejectedError) as raised:
+        await publisher.ensure_topic(TOPIC)
+
+    # Assert
+    assert str(raised.value) == (
+        "Kafka could not create topic document.added: InvalidTopicError"
+    )
+    admin.close.assert_awaited_once()
+
+
+async def test_a_connection_error_while_creating_the_topic_is_unavailable() -> None:
     # Arrange
     admin = new_admin()
-    admin.create_topics.side_effect = KafkaError("not authorized")
+    admin.create_topics.side_effect = KafkaConnectionError("down")
     publisher = publisher_with(admin=admin)
 
     # Act
@@ -234,6 +268,24 @@ async def test_any_other_kafka_error_while_creating_the_topic_is_unavailable() -
     # Assert
     assert "KAFKA_BOOTSTRAP_SERVERS" in str(raised.value)
     assert SERVERS not in str(raised.value)
+    admin.close.assert_awaited_once()
+
+
+async def test_a_kafka_error_that_is_not_about_the_connection_is_a_rejection_not_an_outage() -> (
+    None
+):
+    # Arrange
+    admin = new_admin()
+    admin.create_topics.side_effect = KafkaError("not authorized")
+    publisher = publisher_with(admin=admin)
+
+    # Act
+    with pytest.raises(EventBusRejectedError) as raised:
+        await publisher.ensure_topic(TOPIC)
+
+    # Assert
+    assert str(raised.value) == "Kafka refused the request: KafkaError"
+    assert "check that the broker is running" not in str(raised.value)
     admin.close.assert_awaited_once()
 
 
@@ -267,10 +319,30 @@ async def test_ensure_topic_on_a_dead_broker_fails_within_the_timeout() -> None:
     admin.close.assert_awaited_once()
 
 
-async def test_the_fake_and_the_kafka_publisher_both_satisfy_the_protocol() -> None:
-    publishers: list[EventPublisher] = [FakeEventPublisher(), publisher_with()]
+async def test_a_broker_that_refuses_an_event_is_a_rejection_that_names_the_reason() -> (
+    None
+):
+    # Arrange
+    producer = new_producer()
+    producer.send_and_wait.side_effect = KafkaError("too large")
+    publisher = publisher_with(producer)
 
-    assert len(publishers) == 2
+    # Act
+    with pytest.raises(EventBusRejectedError) as raised:
+        await publisher.publish(TOPIC, "a.md", Sample(name="a"))
+
+    # Assert
+    assert str(raised.value) == "Kafka refused the request: KafkaError"
+    assert isinstance(raised.value.__cause__, KafkaError)
+
+
+async def test_the_kafka_publisher_can_stand_where_the_protocol_is_expected() -> None:
+    # The assignment is the check: mypy compares the class with `EventPublisher`. The run shows it is still usable.
+    bus: EventPublisher = publisher_with()
+
+    await bus.ensure_topic(TOPIC)
+
+    await bus.close()
 
 
 async def test_the_fake_records_events_in_order_and_fails_after_k() -> None:

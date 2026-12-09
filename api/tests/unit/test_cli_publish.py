@@ -36,7 +36,7 @@ async def test_it_prints_the_count_and_the_topic_and_exits_zero(
         "",
     )
     assert [e.key for e in fake.events] == ["0.md", "1.md"]
-    assert fake.closed
+    assert fake.closed is True
 
 
 async def test_a_missing_corpus_is_one_line_naming_the_fetch_script_and_touches_no_broker(
@@ -55,7 +55,7 @@ async def test_a_missing_corpus_is_one_line_naming_the_fetch_script_and_touches_
     assert captured.err.count("\n") == 1
     assert "./fetch-corpus.sh" in captured.err
     assert fake.topics == []
-    assert fake.closed
+    assert fake.closed is True
 
 
 async def test_an_unreachable_broker_is_one_line_naming_the_setting(
@@ -73,7 +73,7 @@ async def test_an_unreachable_broker_is_one_line_naming_the_setting(
     assert captured.out == ""
     assert captured.err.count("\n") == 1
     assert "KAFKA_BOOTSTRAP_SERVERS" in captured.err
-    assert fake.closed
+    assert fake.closed is True
 
 
 async def test_a_broker_that_dies_part_way_says_how_many_were_acknowledged(
@@ -90,6 +90,27 @@ async def test_a_broker_that_dies_part_way_says_how_many_were_acknowledged(
     assert status == 1
     assert captured.out == ""
     assert "2 of 5 events acknowledged" in captured.err
+
+
+async def test_a_broker_that_refuses_the_topic_is_one_line_with_the_reason_not_an_outage_hint(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Arrange
+    fake = FakeEventPublisher(
+        fail_after=0,
+        rejection="Kafka refused the request: TopicAuthorizationFailedError",
+    )
+
+    # Act
+    status = await run_corpus_events(settings_for(corpus_of(tmp_path, 2)), fake)
+
+    # Assert
+    captured = capsys.readouterr()
+    assert status == 1
+    assert captured.err == (
+        "Kafka refused the request: TopicAuthorizationFailedError; "
+        "0 of 2 events acknowledged\n"
+    )
 
 
 def test_main_reads_the_corpus_folder_and_the_topic_from_the_settings(
