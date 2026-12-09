@@ -3,6 +3,7 @@
 import re
 from datetime import timedelta
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
 
@@ -18,6 +19,10 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 # The web client's dev server. ./set-ports.sh moves it, hence the CORS_ORIGINS override.
 DEFAULT_CORS_ORIGINS: tuple[str, ...] = ("http://localhost:3000",)
 
+
+# Where ./fetch-corpus.sh puts the NestJS docs (ADR-114). Built from this file, as cli.py does for OPENAPI_PATH, because
+# every command runs with `uv --directory api`: a path relative to the working directory would point at the wrong place.
+DEFAULT_CORPUS_DIR = Path(__file__).resolve().parent.parent / "assets" / "corpus"
 
 # ADR-0004: SQLAlchemy async with the asyncpg driver; any other scheme fails at boot.
 DATABASE_URL_SCHEME = "postgresql+asyncpg://"
@@ -151,6 +156,10 @@ class Settings(BaseSettings):
     vector_dimension: int = Field(default=1024, gt=0)
     # Comma-separated host:port list. Containers use kafka:19092, a run on the host the published port.
     kafka_bootstrap_servers: str = Field(default="localhost:9092", min_length=1)
+    # RAG-3.2 (ADR-115). The topic that carries one event per file to ingest.
+    kafka_document_added_topic: str = Field(default="document.added", min_length=1)
+    # RAG-3.2. The folder with the Markdown files to ingest.
+    corpus_dir: Path = DEFAULT_CORPUS_DIR
 
     @field_validator("ollama_llm", "ollama_emb")
     @classmethod

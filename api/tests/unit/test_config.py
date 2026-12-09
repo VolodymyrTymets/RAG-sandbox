@@ -1,4 +1,5 @@
 from datetime import timedelta
+from pathlib import Path
 from typing import Literal
 
 import pytest
@@ -436,6 +437,45 @@ def test_the_rag_settings_are_read_from_the_environment(
         8,
         "kafka:19092",
     )
+
+
+def test_the_ingestion_settings_default_to_the_document_added_topic_and_the_api_assets_folder() -> (
+    None
+):
+    # Arrange / Act
+    settings = Settings()
+
+    # Assert
+    api_folder = Path(__file__).resolve().parent.parent.parent
+    assert settings.kafka_document_added_topic == "document.added"
+    assert settings.corpus_dir == api_folder / "assets" / "corpus"
+    assert settings.corpus_dir.is_absolute()
+
+
+def test_the_ingestion_settings_can_be_set_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Arrange
+    monkeypatch.setenv("KAFKA_DOCUMENT_ADDED_TOPIC", "other.topic")
+    monkeypatch.setenv("CORPUS_DIR", str(tmp_path))
+
+    # Act
+    settings = Settings()
+
+    # Assert
+    assert (settings.kafka_document_added_topic, settings.corpus_dir) == (
+        "other.topic",
+        tmp_path,
+    )
+
+
+def test_a_blank_document_added_topic_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("KAFKA_DOCUMENT_ADDED_TOPIC", "")
+
+    with pytest.raises(ValidationError, match="kafka_document_added_topic"):
+        Settings()
 
 
 @pytest.mark.parametrize(
