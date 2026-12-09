@@ -14,7 +14,7 @@
 | `docker-compose.yml`, `set-ports.sh`, `move-env.sh`, `fetch-corpus.sh` | the development stack and its helper scripts (ADR-106, ADR-108, ADR-109, ADR-114) | no | developer |
 
 ## Where data truth lives
-Postgres is authoritative for accounts, roles, profiles, uploaded files (file bytes are stored in the database) and, since RAG-2.2, the corpus: `documents` and their `chunks` with embeddings (`vector(1024)`, HNSW index on cosine distance, ADR-112) and, since RAG-2.3, the chat: `chat_sessions` of an account, their `chat_messages` (ordered by an identity column `seq`) and `chat_message_sources`, the chunks each answer was built from, with a rank (ADR-113). The text itself comes from the `api/assets/corpus/` folder (not in Postgres or git; `documents.source_path` is relative to it). Nothing writes to the corpus or the chat tables yet. Redis holds the arq job queue and nothing authoritative; today the only job is `ping`. Kafka runs in the stack for ingestion events; only the health check connects to it so far.
+Postgres is authoritative for accounts, roles, profiles, uploaded files (file bytes are stored in the database) and, since RAG-2.2, the corpus: `documents` and their `chunks` with embeddings (`vector(1024)`, HNSW index on cosine distance, ADR-112) and, since RAG-2.3, the chat: `chat_sessions` of an account, their `chat_messages` (ordered by an identity column `seq`) and `chat_message_sources`, the chunks each answer was built from, with a rank (ADR-113). The text itself comes from the `api/assets/corpus/` folder (not in Postgres or git; `documents.source_path` is relative to it). Nothing writes to the corpus or the chat tables yet. Redis holds the arq job queue and nothing authoritative; today the only job is `ping`. Kafka runs in the stack for ingestion events: since RAG-3.2 the topic `document.added` carries one event per corpus file (ADR-115), sent by `python -m app.cli --publish-corpus`; nothing reads it yet.
 
 ## Boundaries and contracts
 | Boundary | Format | Source of truth | Generated output (never hand-edited) | Regeneration command |
@@ -23,7 +23,7 @@ Postgres is authoritative for accounts, roles, profiles, uploaded files (file by
 | API to worker | arq jobs over Redis | `api/app/core/queue.py` | none | none |
 | API to database | SQLAlchemy async (asyncpg); vectors through `pgvector` (ADR-112) | `api/app/models/` and `api/migrations/` | none | none |
 | API to Ollama | HTTP, `host.docker.internal:11434` | `OLLAMA_*` settings and `api/app/core/llm.py` (ADR-108, ADR-110) | none | none |
-| API to Kafka | Kafka protocol, `KAFKA_BOOTSTRAP_SERVERS` | `api/app/core/health.py`; no topics yet | none | none |
+| API to Kafka | Kafka protocol, `KAFKA_BOOTSTRAP_SERVERS`; topic `document.added`, key `source_path`, JSON `{source_path, content_hash}` (ADR-115) | `api/app/core/events.py` and `api/app/schemas/document_events.py`; the health probe is in `api/app/core/health.py` | none | none |
 
 ## Environments
 | Env | URL | Database | Who may touch it |
@@ -43,7 +43,7 @@ The API container waits for Postgres, runs migrations and seeds, then serves. Th
 `GET /api/v1/health` asks Postgres, Redis, Kafka and Ollama at once: 200, or 503 naming each that is down. `GET /api/v1/health/live` only says the process is up (ADR-110).
 
 ## Planned, not built yet
-From the scope breakdown: Kafka ingestion (`document.added`), LangChain retrieval, SSE chat, Ragas and Langfuse evaluation, Neo4j for GraphRAG only. None of these is in the code today; the `vector` extension, the `documents`, `chunks` and chat tables, a Kafka broker and the LangChain Ollama clients (`api/app/core/llm.py`, not used by a route yet) are in place.
+From the scope breakdown: the Kafka consumer of `document.added` (3.3, 3.4; the producer is built, RAG-3.2), LangChain retrieval, SSE chat, Ragas and Langfuse evaluation, Neo4j for GraphRAG only. None of these is in the code today; the `vector` extension, the `documents`, `chunks` and chat tables, a Kafka broker and the LangChain Ollama clients (`api/app/core/llm.py`, not used by a route yet) are in place.
 
 ## External integrations
 None outside this machine at runtime. At setup only, `fetch-corpus.sh` fetches the pinned NestJS docs from github.com with `git` (ADR-114). Ollama runs on the host (ADR-108). LangSmith is installed with LangChain and must stay off: the app refuses to start otherwise.

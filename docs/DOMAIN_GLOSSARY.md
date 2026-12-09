@@ -12,6 +12,7 @@
 | Client (user) | `AccountRoleType.CLIENT` | a user who asks questions | `client/`, the Next.js app |
 | File | `File` | an uploaded image stored in Postgres | a corpus document |
 | Corpus | folder `api/assets/corpus/` | the pinned NestJS docs Markdown that gets ingested: 193 `.md` files fetched by `fetch-corpus.sh` | the `documents` and `chunks` tables, which hold what was ingested from it |
+| Document-added event | `DocumentAdded`, topic `document.added` | the Kafka message that says one corpus file is ready to ingest: its `source_path` and the sha256 `content_hash` of its bytes | a `Document` row, which the consumer writes later |
 | Document | `Document` (table `documents`) | one Markdown file of the corpus, identified by its path in the corpus folder and a content hash | `File` |
 | Chunk | `Chunk` (table `chunks`) | a piece of a document with its embedding; the heading path is in its `metadata`, an optional `parent_id` points at the bigger chunk it was cut from | the database chunk of a file upload |
 | Chat session | `ChatSession` (table `chat_sessions`) | one conversation of an account | the database session |
