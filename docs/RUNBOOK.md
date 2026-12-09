@@ -26,7 +26,7 @@ pnpm --dir client install --frozen-lockfile
 In both development env files, `OLLAMA_LLM` and `OLLAMA_EMB` are `http://host.docker.internal:11434` for containers (`api/.env.development`) and `http://localhost:11434` for a run on the host (`api/.env`). `KAFKA_BOOTSTRAP_SERVERS` is `kafka:19092` for containers and `localhost:9092` for a run on the host. `/api/v1/health` checks Ollama and the models named by `OLLAMA_LLM_MODEL` and `OLLAMA_EMB_MODEL`. A change to an env file needs `docker compose up -d` to reach the containers.
 
 ## Signing in
-The seeds create `admin+d1@example.com` and `client+d1@example.com` to `client+d3@example.com`. All four use `DEV_SEED_PASSWORD` from `api/app/seeds/items/init_admin.py`. They exist in development environments only.
+The seeds create `admin+d1@example.com` and `client+d1@example.com` to `client+d3@example.com`. All four use `DEV_SEED_PASSWORD` from `api/app/seeds/items/init_admin.py`. They exist in development environments only. In the browser, open `http://localhost:3000`: it redirects to `/sign-in`; after signing in, "Sign out" on `/` ends the session. The access cookie lasts 15 minutes and there is no refresh yet, so you sign in again after that (ADR-116).
 
 ## Ports and a second checkout
 `./set-ports.sh <BASE>` sets client BASE, API BASE+1, Postgres BASE+2, Redis BASE+3, Kafka BASE+4 (for example `3000` here, `4000` in a second checkout). It writes `.env`, `api/.env` and, if the development env file exists, its `CORS_ORIGINS` line. Restart the stack afterwards.
@@ -36,10 +36,10 @@ The seeds create `admin+d1@example.com` and `client+d1@example.com` to `client+d
 Compose names a stack after its directory. If two checkouts have the same directory name, set `COMPOSE_PROJECT_NAME`.
 
 ## The client outside Docker
-`pnpm --dir client dev --port <BASE>`. Stop the `client` container first, or use another port.
+`pnpm --dir client dev --port <BASE>`. Stop the `client` container first, or use another port. Outside compose the client needs `API_URL` for the API, for example `API_URL=http://localhost:3001 pnpm --dir client dev`; compose sets `http://api:3001` for the container (ADR-116).
 
 ## Commands
-See the command map in `CLAUDE.md`. The full backend suite is `uv --directory api run pytest` (needs Docker, about 2 minutes). The client has no tests yet.
+See the command map in `CLAUDE.md`. The full backend suite is `uv --directory api run pytest` (needs Docker, about 2 minutes). The client logic tests (`lib/**/*.test.ts`, `node:test`) run with `pnpm --dir client test`; pages and Server Actions have no automated test (ADR-116).
 
 ## Undocumented steps
 - To announce the corpus to Kafka (RAG-3.2, ADR-115): `./fetch-corpus.sh` once, `docker compose up -d kafka`, then `uv --directory api run python -m app.cli --publish-corpus`. It runs on the host and reads `api/.env`, so `KAFKA_BOOTSTRAP_SERVERS` there must be the port compose publishes for Kafka (`localhost:9092` by default). It prints `published N events to document.added`. Each run sends a full set again; to try it without touching the real topic set `KAFKA_DOCUMENT_ADDED_TOPIC=<other name>`.
