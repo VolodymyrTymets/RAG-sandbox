@@ -18,6 +18,7 @@ def source(tmp_path: Path) -> Path:
     directory = tmp_path / "source"
     directory.mkdir()
     (directory / "api").mkdir()
+    (directory / "client").mkdir()
     shutil.copy(SCRIPT, directory / "move-env.sh")
     return directory
 
@@ -27,6 +28,7 @@ def target(tmp_path: Path) -> Path:
     directory = tmp_path / "target"
     directory.mkdir()
     (directory / "api").mkdir()
+    (directory / "client").mkdir()
     return directory
 
 
@@ -46,7 +48,14 @@ def run(source: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-ENV_FILES = (".env", "api/.env", "api/.env.development", "api/.env.test")
+ENV_FILES = (
+    ".env",
+    "api/.env",
+    "api/.env.development",
+    "api/.env.test",
+    "client/.env",
+    "client/.env.development",
+)
 
 
 def files_under(directory: Path) -> list[Path]:
@@ -75,6 +84,19 @@ def test_a_missing_file_is_skipped_and_named(source: Path, target: Path) -> None
     assert result.returncode == 0
     assert "skipped api/.env.development (not found)" in result.stdout
     assert not (target / "api" / ".env.development").exists()
+
+
+def test_client_files_into_a_target_without_a_client_directory_are_refused_and_nothing_is_copied(
+    source: Path, target: Path
+) -> None:
+    (source / ".env").write_text("A=1\n")
+    (source / "client" / ".env").write_text("API_URL=http://localhost:3001\n")
+    (target / "client").rmdir()
+
+    result = run(source, str(target))
+
+    assert (result.returncode, "no client/ directory" in result.stderr) == (1, True)
+    assert files_under(target) == []
 
 
 def test_no_env_file_at_all_exits_1_and_copies_nothing(

@@ -8,7 +8,7 @@
 | `api/app/` | FastAPI app: `routers/`, `schemas/`, `services/`, `models/`, `core/`, `seeds/`, `workers/` | yes (API and arq worker) | developer |
 | `api/migrations/` | Alembic revisions | with the API | developer |
 | `api/tests/` | `unit/`, `integration/`, `e2e/` | no | developer |
-| `client/` | Next.js app (App Router, Tailwind). Still the `create-next-app` scaffold | yes | developer |
+| `client/` | Next.js app (App Router, Tailwind): the sign-in page, a home page and the session cookies (RAG-4.1, ADR-116); no chat yet | yes | developer |
 | `api/assets/corpus/` | The NestJS docs Markdown (193 files, commit `520d3b0`), fetched by `fetch-corpus.sh`, git-ignored, never edited by hand (ADR-114) | no | developer |
 | `docs/` | These documents and ADRs | no | developer |
 | `docker-compose.yml`, `set-ports.sh`, `move-env.sh`, `fetch-corpus.sh` | the development stack and its helper scripts (ADR-106, ADR-108, ADR-109, ADR-114) | no | developer |
@@ -19,7 +19,7 @@ Postgres is authoritative for accounts, roles, profiles, uploaded files (file by
 ## Boundaries and contracts
 | Boundary | Format | Source of truth | Generated output (never hand-edited) | Regeneration command |
 |----------|--------|-----------------|--------------------------------------|----------------------|
-| client to API | REST, JSON, `/api/v1` | routers and Pydantic schemas | `api/openapi.json` | `uv --directory api run python -m app.cli --export-openapi` |
+| client to API | REST, JSON, `/api/v1`; called from the Next.js server through `API_URL`, never from the browser (ADR-116) | routers and Pydantic schemas | `api/openapi.json` | `uv --directory api run python -m app.cli --export-openapi` |
 | API to worker | arq jobs over Redis | `api/app/core/queue.py` | none | none |
 | API to database | SQLAlchemy async (asyncpg); vectors through `pgvector` (ADR-112) | `api/app/models/` and `api/migrations/` | none | none |
 | API to Ollama | HTTP, `host.docker.internal:11434` | `OLLAMA_*` settings and `api/app/core/llm.py` (ADR-108, ADR-110) | none | none |
@@ -34,7 +34,7 @@ Postgres is authoritative for accounts, roles, profiles, uploaded files (file by
 
 ## Key flows
 ### 1. Sign-in
-`POST /api/v1/auth/sign-in` (email and password, ADR-107) returns an access and a refresh token. There is no sign-up: users are seeded in development environments. `/auth/refresh` takes the refresh token in the `x-refresh-token` header. The database stores a sha256 of the refresh token.
+`POST /api/v1/auth/sign-in` (email and password, ADR-107) returns an access and a refresh token. There is no sign-up: users are seeded in development environments. `/auth/refresh` takes the refresh token in the `x-refresh-token` header. The database stores a sha256 of the refresh token. In the web client the sign-in page posts to a Server Action, which calls the API from the Next.js server and keeps both tokens in httpOnly cookies; the access cookie lasts 15 minutes and there is no refresh yet (ADR-116).
 
 ### 2. Boot
 The API container waits for Postgres, runs migrations and seeds, then serves. The worker never migrates. A failed seed stops the boot.
@@ -49,6 +49,6 @@ From the scope breakdown: the Kafka consumer of `document.added` (3.3, 3.4; the 
 None outside this machine at runtime. At setup only, `fetch-corpus.sh` fetches the pinned NestJS docs from github.com with `git` (ADR-114). Ollama runs on the host (ADR-108). LangSmith is installed with LangChain and must stay off: the app refuses to start otherwise.
 
 ## Known constraints and landmines
-- `CORS_ORIGINS` names one client origin. After changing ports with `set-ports.sh`, restart the stack so the API reads the new one.
+- `CORS_ORIGINS` names one client origin. The client calls the API from its server, so CORS matters only for a direct call from a browser. After changing ports with `set-ports.sh`, restart the stack so the API reads the new one.
 - The database image is named in two places that must stay equal: `docker-compose.yml` and `api/tests/utils/db.py`.
 - To ask "is the API up", use `/api/v1/health/live`; `/api/v1/health` fails when any dependency does.

@@ -18,6 +18,7 @@
 | Chat session | `ChatSession` (table `chat_sessions`) | one conversation of an account | the database session |
 | Message | `ChatMessage` (table `chat_messages`) | one turn of a chat session: a question or its answer, ordered by `seq` | a Kafka message |
 | Source | `ChatMessageSource` (table `chat_message_sources`) | one chunk an answer was built from, with its rank; an answer with none is a "not found in the docs" answer | the file of a document |
+| Session cookies | `rag_access`, `rag_refresh` | the two httpOnly cookies the web client sets after sign-in, holding the access and the refresh token | the database session, or `ChatSession` |
 | Golden dataset (planned) | none yet | reviewed questions with expected answers and source chunks | |
 | Baseline (planned) | none yet | run 0, the simple RAG with frozen settings | |
 

@@ -20,6 +20,7 @@ to `.claude/rules/`, `docs/`, or a skill and leave a pointer.
 | install (ts) | `pnpm --dir client install --frozen-lockfile` |
 | lint (ts) | `pnpm --dir client lint` |
 | typecheck (ts) | `pnpm --dir client exec tsc --noEmit` |
+| test (ts) | `pnpm --dir client test` |
 | build (ts) | `pnpm --dir client build` |
 | dev server (ts) | `pnpm --dir client dev` |
 
