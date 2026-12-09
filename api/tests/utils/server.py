@@ -32,7 +32,7 @@ async def serving(app: FastAPI) -> AsyncIterator[str]:
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
-    server = _SignallingServer(uvicorn.Config(app, log_level="warning"))
+    server = _SignallingServer(uvicorn.Config(app, log_config=None))
     task = asyncio.create_task(server.serve(sockets=[sock]))
     try:
         await asyncio.wait_for(server.ready.wait(), STARTUP_TIMEOUT_SECONDS)
