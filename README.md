@@ -31,7 +31,7 @@ cp api/.env.development.example api/.env.development   # then set the two JWT se
 docker compose up -d --build
 curl localhost:3001/api/v1/health                      # checks Postgres, Redis, Kafka and Ollama
 ```
-The docs to search are fetched, not committed: `./fetch-corpus.sh` puts the 193 Markdown files of the NestJS docs (commit `520d3b0`, see [ADR-114](docs/decisions/ADR-114-nestjs-docs-corpus-source.md)) into `corpus/`.
+The docs to search are fetched, not committed: `./fetch-corpus.sh` puts the 193 Markdown files of the NestJS docs (commit `520d3b0`, see [ADR-114](docs/decisions/ADR-114-nestjs-docs-corpus-source.md)) into `api/assetss/corpus/`.
 
 The client is on http://localhost:3000. Sample logins, other ports and a second checkout are covered in the [runbook](docs/RUNBOOK.md).
 

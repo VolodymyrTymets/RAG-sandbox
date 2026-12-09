@@ -12,46 +12,46 @@ Branch: `feat/RAG-3.1-nestjs-docs-source`.
 
 ## Contract changes
 - boundary: none. No route or schema changes, so `api/openapi.json` is not regenerated.
-- data: a new untracked folder `corpus/` (about 190 Markdown files, a few MB). No database change.
-  Rollback: delete `corpus/` and the script.
-- generated output: none. `corpus/` is fetched, ignored by git and never hand-edited.
+- data: a new untracked folder `api/assetss/corpus/` (about 190 Markdown files, a few MB). No database change.
+  Rollback: delete `api/assetss/corpus/` and the script.
+- generated output: none. `api/assetss/corpus/` is fetched, ignored by git and never hand-edited.
 
 ## Requirements (ordered, each independently verifiable)
 
 ### R1 — The fetch script (M)
-- files: `fetch-corpus.sh` (new, executable), `.gitignore` (change: add the anchored `/corpus/` and `/.corpus.tmp.*`, so only the root folder is ignored).
+- files: `fetch-corpus.sh` (new, executable), `.gitignore` (change: add the anchored `/api/assetss/` and `/.corpus.tmp.*`, so only that folder is ignored).
 - layer: repo root helper script.
 - behaviour: constants `REPO`, `COMMIT` (full 40-character SHA) and `EXPECTED_COUNT` at the top. First
   `command -v git`, else exit non-zero with "git is required". Layout of the staging dir `.corpus.tmp.$$` at the
-  repo root (same filesystem as `corpus/`, so the swap is a rename; removed by `trap`):
+  repo root (same filesystem as `api/assetss/corpus/`, so the swap is a rename; removed by `trap`):
   - `.corpus.tmp.$$/repo`: the git work tree. `git init`, `git fetch --depth 1 origin <COMMIT>`, sparse checkout.
   - `.corpus.tmp.$$/corpus`: built by copying `repo/content/` (its contents, so no `content/` level and no `.git`).
     The filter `find .corpus.tmp.$$/corpus -type f ! -name '*.md' -exec rm {} +` runs only here (POSIX, safe for
     spaces and non-ASCII names, no `-print0`), so the root README and CONTRIBUTING of the upstream repo never enter.
   - Then copy `repo/LICENSE` into `.corpus.tmp.$$/corpus` (after the filter). `LICENSE` is not `.md`, so it is not in
     `EXPECTED_COUNT`; the count runs only on `.corpus.tmp.$$/corpus` with `find ... -name '*.md' | wc -l`.
-  Only if the count equals `EXPECTED_COUNT`, swap by renames: move the old `corpus/` aside, rename
-  `.corpus.tmp.$$/corpus` to `corpus/` (never the staging root), then remove the old copy. The script therefore
-  **deletes the previous `corpus/`**. The signature carries no C4 exception, so the implementer asks for explicit
-  confirmation in the same message before the first run that replaces an existing `corpus/` (R1 step 2, and every
-  later re-run); the first run, when `corpus/` does not exist, deletes nothing.
-  Any failure exits non-zero before `corpus/` is touched.
+  Only if the count equals `EXPECTED_COUNT`, swap by renames: move the old `api/assetss/corpus/` aside, rename
+  `.corpus.tmp.$$/corpus` to `api/assetss/corpus/` (never the staging root), then remove the old copy. The script therefore
+  **deletes the previous `api/assetss/corpus/`**. The signature carries no C4 exception, so the implementer asks for explicit
+  confirmation in the same message before the first run that replaces an existing `api/assetss/corpus/` (R1 step 2, and every
+  later re-run); the first run, when `api/assetss/corpus/` does not exist, deletes nothing.
+  Any failure exits non-zero before `api/assetss/corpus/` is touched.
 - test: the repo has no shell-test precedent and `api/tests` is for the API, so no new test framework (C2). The check
   is the runs below; an automated test is a follow-up if wanted.
 - executed how (outputs go in the PR body, B5). Failing runs use a copy of the script in the scratchpad, with a
-  copy of the real `corpus/` placed beside it first (`cp -R corpus <scratch>/corpus`), because the script works
+  copy of the real `api/assetss/corpus/` placed beside it first (`cp -R api/assetss/corpus <scratch>/api/assetss/corpus`), because the script works
   relative to its own folder:
-  1. Real run: `./fetch-corpus.sh`; show commit, count and `find corpus -name '*.md' | wc -l`.
-  2. Idempotence and stale files: record `find corpus -type f -exec shasum {} + | sort` (list A); add
-     `corpus/stale.md`; run again; show `stale.md` is gone and the new sorted list equals A.
+  1. Real run: `./fetch-corpus.sh`; show commit, count and `find api/assetss/corpus -name '*.md' | wc -l`.
+  2. Idempotence and stale files: record `find api/assetss/corpus -type f -exec shasum {} + | sort` (list A); add
+     `api/assetss/corpus/stale.md`; run again; show `stale.md` is gone and the new sorted list equals A.
   3. Wrong count: scratch copy with a wrong `EXPECTED_COUNT`; show a non-zero exit, both numbers, and the
-     checksum list of the scratch `corpus/` identical before and after.
+     checksum list of the scratch `api/assetss/corpus/` identical before and after.
   4. No network: scratch copy with `REPO` pointing at an unreachable URL; same before and after check.
   5. No `git`: a scratch `bin/` with symlinks to every tool the script uses except `git`, run with
      `PATH=<scratch>/bin:/bin`; show the "git is required" message, not only a non-zero exit (removing `/usr/bin`
      would break `dirname` first and prove nothing).
-  6. `git status --short` and `git check-ignore -v corpus` show `corpus/` ignored; `ls -a corpus` shows no `.git`
-     and no `content/` level, and `corpus/first-steps.md` exists; `find corpus -name '* *'` shows whether any path
+  6. `git status --short` and `git check-ignore -v api/assetss/corpus` show `api/assetss/corpus/` ignored; `ls -a api/assetss/corpus` shows no `.git`
+     and no `content/` level, and `api/assetss/corpus/first-steps.md` exists; `find api/assetss/corpus -name '* *'` shows whether any path
      has a space, and the copied names match the upstream `content/` tree listing.
 - risk: `git fetch <sha>` of an arbitrary commit can be refused by a server. GitHub allows it for reachable commits;
   the fallback is a `git clone` of `master` plus a deeper fetch and `git checkout <COMMIT>`, still git to
@@ -69,7 +69,7 @@ Branch: `feat/RAG-3.1-nestjs-docs-source`.
 
 ### R3 — Pointers in the existing docs (S)
 - files: `README.md` (Quick start: one line, `./fetch-corpus.sh`; source, short SHA and count in one sentence),
-  `docs/ARCHITECTURE.md` (repo layout row for `corpus/` and `fetch-corpus.sh`, with source, short SHA and count;
+  `docs/ARCHITECTURE.md` (repo layout row for `api/assetss/corpus/` and `fetch-corpus.sh`, with source, short SHA and count;
   "Where data truth lives": the corpus folder is the source of `documents`),
   `docs/DOMAIN_GLOSSARY.md` (a "Corpus" row), `docs/features/RAG-3.1/spec.md` (tick the ACs with observed results).
 - layer: docs.
@@ -82,7 +82,7 @@ Branch: `feat/RAG-3.1-nestjs-docs-source`.
   run once each on the branch and their real output goes in the PR body (B1, B2): `uv --directory api run ruff check .`,
   `uv --directory api run pytest -m "not db and not redis"`, `pnpm --dir client lint`.
 - The change itself is executed: R1 runs, counts and the idempotence diff go in the PR body (B5).
-- Not verified, stated in the PR: that the downstream consumer (3.3) can read `corpus/` from a container; the
+- Not verified, stated in the PR: that the downstream consumer (3.3) can read `api/assetss/corpus/` from a container; the
   scope doc status (the maintainer sets 3.1 to Done there).
 - Staging: `git add` only the named files, never `-A` or `.` (untracked `dump.rdb` and `.serena/` stay out, A6).
 
@@ -100,10 +100,10 @@ Branch: `feat/RAG-3.1-nestjs-docs-source`.
 | The 193 count includes pages that are not docs (e.g. a stub or a changelog) | noise in retrieval later | list the paths in R1 and name any odd ones in ADR-114; excluding them is a decision for the maintainer, not silent |
 
 ## Assumptions
-- Gate history: three BLOCK rounds, all fixed in this file (layout of `corpus/`, failing-run evidence, edge cases,
+- Gate history: three BLOCK rounds, all fixed in this file (layout of `api/assetss/corpus/`, failing-run evidence, edge cases,
   the C4 delete, an unanchored ignore). After the third, per F2, the maintainer chose "ask before the re-run" for the
   delete. The gate is not run a fourth time.
-- Fetched, pinned and gitignored, not committed (spec open question 1); `corpus/` at the root (question 2).
+- Fetched, pinned and gitignored, not committed (spec open question 1); `api/assetss/corpus/` (question 2; the maintainer moved it there from `corpus/` after approval).
 - Pinned to the `master` HEAD on the day of implementation; today `520d3b03a51e1eb6b98784aa39dff95a5711a157`, 193 `.md` files under `content/`.
 - A shell script is acceptable as a repo helper, as `set-ports.sh` is; Python in `api/scripts/` is not, because it
   would make the API image carry a download tool.
