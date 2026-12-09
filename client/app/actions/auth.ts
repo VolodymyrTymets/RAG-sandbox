@@ -12,7 +12,7 @@ import {
   type FieldErrors,
   type TokenPair,
 } from "@/lib/auth-response";
-import { setSession } from "@/lib/session";
+import { clearSession, getAccessToken, setSession } from "@/lib/session";
 
 export type SignInState = {
   readonly message?: string;
@@ -67,4 +67,30 @@ export async function signIn(_previous: SignInState, formData: FormData): Promis
   await setSession(tokens);
   // redirect() throws, so it stays outside the try block.
   redirect("/");
+}
+
+// Always ends the session here, even when the API cannot be told: the cookies are the only thing the browser holds.
+export async function signOut(): Promise<void> {
+  const token = await getAccessToken();
+  let told = true;
+  if (token !== null) {
+    try {
+      const response = await apiFetch("/auth/sign-out", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+      });
+      // 401 means the access token had already expired: nothing left to revoke from here.
+      told = response.status === 204 || response.status === 401;
+      if (!told) {
+        console.error("Sign-out was refused by the API", response.status);
+      }
+    } catch (error: unknown) {
+      if (!(error instanceof ApiUnreachableError)) {
+        throw error;
+      }
+      told = false;
+    }
+  }
+  await clearSession();
+  redirect(told ? "/sign-in" : "/sign-in?notice=signout-failed");
 }
