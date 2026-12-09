@@ -30,7 +30,7 @@ Branch: `feat/RAG-3.2-document-added-producer`.
 - files: `api/app/config.py` (change: two settings), `api/app/schemas/document_events.py` (new: `DocumentAdded`),
   `api/stubs/aiokafka/__init__.pyi`, `admin.pyi`, `errors.pyi` (change: `AIOKafkaProducer`, `AIOKafkaConsumer`,
   `NewTopic`, `create_topics`, `describe_topics`, `TopicAlreadyExistsError`, copied from the installed source, so R5's
-  tests pass strict mypy without a `# type: ignore`, S3), `api/.env.development.example` and `api/.env.example` (the host file the command reads, both commented),
+  tests pass strict mypy with no type-checker suppression, S3), `api/.env.development.example` and `api/.env.example` (the host file the command reads, both commented),
   `api/tests/conftest.py` (change: the two names join the variables `isolated_settings_env` clears).
 - layer: config, schema, type stubs.
 - test: `api/tests/unit/test_config.py` (defaults; blank topic refused; the `CORPUS_DIR` default resolves from the package, the way `cli.py` builds
