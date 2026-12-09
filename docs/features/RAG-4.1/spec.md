@@ -21,20 +21,20 @@ session flow plain: Server Actions, cookies, no auth library. Non-negotiable P1 
   Tailwind design beyond a plain, readable form; i18n (the repo has none, rule D7); new packages; CI files.
 
 ## Acceptance criteria
-- [ ] AC1 Given the seeded admin (`admin+d1@example.com`) and the seeded client (`client+d1@example.com`) with the
+- [x] AC1 Given the seeded admin (`admin+d1@example.com`) and the seeded client (`client+d1@example.com`) with the
       development password, when each submits the sign-in form, then each lands on `/` and sees its own name or email.
-- [ ] AC2 Given a wrong password or an unknown email, when the form is submitted, then the page stays on `/sign-in` and
+- [x] AC2 Given a wrong password or an unknown email, when the form is submitted, then the page stays on `/sign-in` and
       shows one message ("Wrong email or password."), the same for both cases, and no cookie is set.
-- [ ] AC3 Given a bad body (empty email, malformed email, empty password), when it is submitted, then the form shows the
+- [x] AC3 Given a bad body (empty email, malformed email, empty password), when it is submitted, then the form shows the
       field that is wrong and the API is not called for an empty field.
-- [ ] AC4 Given a signed-in user, when they press "Sign out", then the API refresh token is cleared (`/auth/sign-out`
+- [x] AC4 Given a signed-in user, when they press "Sign out", then the API refresh token is cleared (`/auth/sign-out`
       returned 204), both cookies are gone, and `/` redirects to `/sign-in`.
-- [ ] AC5 Given no cookie, when `/` is requested, then the response redirects to `/sign-in`; given a cookie, `/sign-in`
+- [x] AC5 Given no cookie, when `/` is requested, then the response redirects to `/sign-in`; given a cookie, `/sign-in`
       redirects to `/`.
-- [ ] AC6 Neither token reaches browser JavaScript: both cookies are `HttpOnly` and `SameSite=Lax` (`Secure` when
+- [ ] AC6 (HttpOnly shown: `document.cookie` is empty while signed in; SameSite and Secure not read in DevTools) Neither token reaches browser JavaScript: both cookies are `HttpOnly` and `SameSite=Lax` (`Secure` when
       `NODE_ENV` is `production`), and no page, response body or log holds a token or a password (rule D8).
-- [ ] AC7 When the API is down, the form shows "The server is not reachable." and the error is logged without the body (rule D5).
-- [ ] AC8 `pnpm --dir client lint`, `pnpm --dir client exec tsc --noEmit` and `pnpm --dir client build` pass; the logic tests
+- [x] AC7 When the API is down, the form shows "The server is not reachable." and the error is logged without the body (rule D5).
+- [x] AC8 `pnpm --dir client lint`, `pnpm --dir client exec tsc --noEmit` and `pnpm --dir client build` pass; the logic tests
       pass (if the `test` script is approved, see open question 2); the flow was executed in a real browser against the
       running stack, with screenshots (rule B5).
 
