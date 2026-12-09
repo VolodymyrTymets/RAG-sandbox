@@ -23,7 +23,10 @@ fi
 # Staging lives in the repo folder, so the final swap is a rename on one filesystem. It is ignored by git and removed
 # on exit, including the old copy of corpus/ that moves into it.
 STAGE=".corpus.tmp.$$"
-trap 'rm -rf "$STAGE"' EXIT INT TERM
+# A signal must stop the script, not only clean up: otherwise it would carry on after the staging dir is gone.
+trap 'rm -rf "$STAGE"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 mkdir "$STAGE" "$STAGE/repo"
 
 echo "Fetching $REPO at $COMMIT ..."
@@ -38,7 +41,7 @@ git -C "$STAGE/repo" checkout -q FETCH_HEAD
 mkdir "$STAGE/corpus"
 cp -R "$STAGE/repo/content/." "$STAGE/corpus/"
 find "$STAGE/corpus" -type f ! -name '*.md' -exec rm {} +
-find "$STAGE/corpus" -type d -empty -exec rmdir {} + 2>/dev/null || true
+find "$STAGE/corpus" -depth -type d -empty -exec rmdir {} \;
 COUNT=$(find "$STAGE/corpus" -type f -name '*.md' | wc -l | tr -d ' ')
 if [ "$COUNT" != "$EXPECTED_COUNT" ]; then
   echo "Expected $EXPECTED_COUNT Markdown files at $COMMIT but found $COUNT; corpus/ was left untouched." >&2

@@ -46,7 +46,7 @@ The API container waits for Postgres, runs migrations and seeds, then serves. Th
 From the scope breakdown: Kafka ingestion (`document.added`), LangChain retrieval, SSE chat, Ragas and Langfuse evaluation, Neo4j for GraphRAG only. None of these is in the code today; the `vector` extension, the `documents`, `chunks` and chat tables, a Kafka broker and the LangChain Ollama clients (`api/app/core/llm.py`, not used by a route yet) are in place.
 
 ## External integrations
-None outside this machine. Ollama runs on the host (ADR-108). LangSmith is installed with LangChain and must stay off: the app refuses to start otherwise.
+None outside this machine at runtime. At setup only, `fetch-corpus.sh` fetches the pinned NestJS docs from github.com with `git` (ADR-114). Ollama runs on the host (ADR-108). LangSmith is installed with LangChain and must stay off: the app refuses to start otherwise.
 
 ## Known constraints and landmines
 - `CORS_ORIGINS` names one client origin. After changing ports with `set-ports.sh`, restart the stack so the API reads the new one.
