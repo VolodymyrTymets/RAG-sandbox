@@ -1,7 +1,7 @@
 #!/bin/sh
-# Fetches the NestJS docs Markdown (the corpus, ADR-114) into api/assetss/corpus at one pinned commit, so every eval run reads
+# Fetches the NestJS docs Markdown (the corpus, ADR-114) into api/assets/corpus at one pinned commit, so every eval run reads
 # the same text (P2). Only git talks to github.com; nothing is sent anywhere (P1).
-# api/assetss/corpus/ holds the contents of the upstream content/ folder (so source_path is e.g. fundamentals/custom-providers.md),
+# api/assets/corpus/ holds the contents of the upstream content/ folder (so source_path is e.g. fundamentals/custom-providers.md),
 # only the .md files, plus the upstream LICENSE. The script owns that folder: each run REPLACES it, nothing is kept by hand.
 # The old copy is replaced only after the download and the count check pass.
 # Usage: ./fetch-corpus.sh
@@ -12,8 +12,8 @@ cd "$(dirname "$0")"
 
 REPO="${CORPUS_REPO:-https://github.com/nestjs/docs.nestjs.com}"
 COMMIT=520d3b03a51e1eb6b98784aa39dff95a5711a157
-# Where the corpus lives, relative to the repo root (ADR-114). api/assetss/ is git-ignored.
-CORPUS_DIR=api/assetss/corpus
+# Where the corpus lives, relative to the repo root (ADR-114). api/assets/ is git-ignored.
+CORPUS_DIR=api/assets/corpus
 # Measured on its own with `git ls-tree -r --name-only <COMMIT> content | grep -c '\.md$'`, not copied from this script.
 EXPECTED_COUNT=193
 

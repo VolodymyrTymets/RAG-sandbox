@@ -9,12 +9,12 @@
 | `api/migrations/` | Alembic revisions | with the API | developer |
 | `api/tests/` | `unit/`, `integration/`, `e2e/` | no | developer |
 | `client/` | Next.js app (App Router, Tailwind). Still the `create-next-app` scaffold | yes | developer |
-| `api/assetss/corpus/` | The NestJS docs Markdown (193 files, commit `520d3b0`), fetched by `fetch-corpus.sh`, git-ignored, never edited by hand (ADR-114) | no | developer |
+| `api/assets/corpus/` | The NestJS docs Markdown (193 files, commit `520d3b0`), fetched by `fetch-corpus.sh`, git-ignored, never edited by hand (ADR-114) | no | developer |
 | `docs/` | These documents and ADRs | no | developer |
 | `docker-compose.yml`, `set-ports.sh`, `move-env.sh`, `fetch-corpus.sh` | the development stack and its helper scripts (ADR-106, ADR-108, ADR-109, ADR-114) | no | developer |
 
 ## Where data truth lives
-Postgres is authoritative for accounts, roles, profiles, uploaded files (file bytes are stored in the database) and, since RAG-2.2, the corpus: `documents` and their `chunks` with embeddings (`vector(1024)`, HNSW index on cosine distance, ADR-112) and, since RAG-2.3, the chat: `chat_sessions` of an account, their `chat_messages` (ordered by an identity column `seq`) and `chat_message_sources`, the chunks each answer was built from, with a rank (ADR-113). The text itself comes from the `api/assetss/corpus/` folder (not in Postgres or git; `documents.source_path` is relative to it). Nothing writes to the corpus or the chat tables yet. Redis holds the arq job queue and nothing authoritative; today the only job is `ping`. Kafka runs in the stack for ingestion events; only the health check connects to it so far.
+Postgres is authoritative for accounts, roles, profiles, uploaded files (file bytes are stored in the database) and, since RAG-2.2, the corpus: `documents` and their `chunks` with embeddings (`vector(1024)`, HNSW index on cosine distance, ADR-112) and, since RAG-2.3, the chat: `chat_sessions` of an account, their `chat_messages` (ordered by an identity column `seq`) and `chat_message_sources`, the chunks each answer was built from, with a rank (ADR-113). The text itself comes from the `api/assets/corpus/` folder (not in Postgres or git; `documents.source_path` is relative to it). Nothing writes to the corpus or the chat tables yet. Redis holds the arq job queue and nothing authoritative; today the only job is `ping`. Kafka runs in the stack for ingestion events; only the health check connects to it so far.
 
 ## Boundaries and contracts
 | Boundary | Format | Source of truth | Generated output (never hand-edited) | Regeneration command |
