@@ -91,6 +91,7 @@ async def test_a_model_that_is_down_is_a_503_and_the_question_is_not_logged(
         await collect(service(model).stream_answer(QUESTION, [CHUNK]))
 
     assert QUESTION not in caplog.text
+    assert CHUNK.content not in caplog.text
     assert "ConnectError" in caplog.text
 
 
@@ -99,3 +100,13 @@ async def test_an_unexpected_model_error_is_not_turned_into_a_503() -> None:
 
     with pytest.raises(KeyError):
         await collect(service(model).stream_answer(QUESTION, [CHUNK]))
+
+
+async def test_a_model_that_says_nothing_ends_as_not_found_not_as_a_blank_answer() -> (
+    None
+):
+    pieces = await collect(
+        service(FakeModel(["", ""])).stream_answer(QUESTION, [CHUNK])
+    )
+
+    assert pieces == [NOT_FOUND_TEXT]

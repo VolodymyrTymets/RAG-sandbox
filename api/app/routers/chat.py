@@ -6,6 +6,7 @@ failure it can report, the model being down, as an `error` event.
 """
 
 from collections.abc import AsyncIterable
+from contextlib import aclosing
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -57,8 +58,13 @@ async def stream_chat(
 ) -> AsyncIterable[ServerSentEvent]:
     """Answer a question from the docs. Events: `token` (many), then `done`; or `token`s and one `error`."""
     try:
-        async for text in service.stream_answer(turn.question, turn.chunks):
-            yield ServerSentEvent(event="token", data=TokenEvent(text=text))
+        # aclosing: when the client leaves, this generator is cancelled and the answer (and with it the model's own
+        # stream) must be closed now, so Ollama stops generating.
+        async with aclosing(
+            service.stream_answer(turn.question, turn.chunks)
+        ) as answer:
+            async for text in answer:
+                yield ServerSentEvent(event="token", data=TokenEvent(text=text))
     except ServiceUnavailableError:
         yield ServerSentEvent(
             event="error", data=ErrorEvent(code=ErrorCode.SERVICE_UNAVAILABLE)

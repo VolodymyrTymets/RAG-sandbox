@@ -79,7 +79,7 @@ async def add_chunk(
 
 
 def service(factory: Factory, vector: list[float]) -> RetrievalService:
-    return RetrievalService(factory, FakeEmbeddings(vector))
+    return RetrievalService(factory, FakeEmbeddings(vector), DIMENSION)
 
 
 async def test_the_nearest_chunks_come_first_and_k_caps_the_result(
@@ -155,7 +155,9 @@ async def test_ollama_being_down_is_a_503_that_never_logs_the_question(
     embeddings = FakeEmbeddings(one_hot(0), error=httpx.ConnectError("refused"))
 
     with caplog.at_level(logging.DEBUG), pytest.raises(ServiceUnavailableError):
-        await RetrievalService(unseeded_session_factory, embeddings).search(QUESTION, 5)
+        await RetrievalService(unseeded_session_factory, embeddings, DIMENSION).search(
+            QUESTION, 5
+        )
 
     assert QUESTION not in caplog.text
     assert "ConnectError" in caplog.text
@@ -167,4 +169,16 @@ async def test_an_unexpected_error_is_not_turned_into_a_503(
     embeddings = FakeEmbeddings(one_hot(0), error=KeyError("bug"))
 
     with pytest.raises(KeyError):
-        await RetrievalService(unseeded_session_factory, embeddings).search(QUESTION, 5)
+        await RetrievalService(unseeded_session_factory, embeddings, DIMENSION).search(
+            QUESTION, 5
+        )
+
+
+async def test_an_embedding_of_the_wrong_length_is_a_bug_not_a_503(
+    unseeded_session_factory: Factory,
+) -> None:
+    # The embedding model and VECTOR_DIMENSION disagree: a configuration bug that must not read as "Ollama is down".
+    short = [0.1] * (DIMENSION - 1)
+
+    with pytest.raises(RuntimeError, match="VECTOR_DIMENSION"):
+        await service(unseeded_session_factory, short).search(QUESTION, 5)

@@ -50,11 +50,16 @@ class ChatService:
             yield NOT_FOUND_TEXT
             return
         stream = self._model.astream(build_messages(question, chunks))
+        answered = False
         try:
             async for piece in stream:
                 # Ollama sends empty chunks (the last one carries only metadata); an empty token event helps nobody.
                 if isinstance(piece.content, str) and piece.content:
+                    answered = True
                     yield piece.content
+            if not answered:
+                # A model that says nothing must not end as an empty answer with `done` (P3: never a blank guess).
+                yield NOT_FOUND_TEXT
         except DEPENDENCY_ERRORS as error:
             logger.warning("chat model is down: %s", type(error).__name__)
             raise ServiceUnavailableError from error

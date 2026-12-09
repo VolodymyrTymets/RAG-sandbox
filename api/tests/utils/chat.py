@@ -39,6 +39,8 @@ class FakeModel:
         self.gate = gate
         self.calls: list[list[BaseMessage]] = []
         self.closed = False
+        # Set when the stream is closed, so a test waits on it with a limit instead of polling.
+        self.closed_event = asyncio.Event()
 
     async def astream(self, input: list[BaseMessage]) -> AsyncIterator[AIMessageChunk]:
         self.calls.append(input)
@@ -51,3 +53,4 @@ class FakeModel:
                 raise self.error
         finally:
             self.closed = True
+            self.closed_event.set()

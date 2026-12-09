@@ -17,15 +17,16 @@ simple baseline that run 0 of the evaluation (5.6) measures, so its settings are
   `error` `{"code"}`. Clients ignore unknown events: 4.3 will add `sources`. The `text` values joined are the answer.
 - **Retrieval is a dependency, not part of the generator.** An exception in a dependency is a plain 503 before the stream starts. An exception inside the
   SSE generator, after the 200, only breaks the connection (measured in the R0 spike), so the generator catches the one failure it can report, the model
-  being down, and sends an `error` event. No new error code: `SERVICE_UNAVAILABLE` (ADR-110) is reused. Only `DEPENDENCY_ERRORS` mean "down"; any other
-  exception is a bug and stays one (ADR-110).
+  being down, and sends an `error` event. No new error code: `SERVICE_UNAVAILABLE` (ADR-110) is reused. Down means: the embedding call failing with a `DEPENDENCY_ERRORS` error (ADR-110), the chat model likewise, or Postgres refusing or losing a connection
+  (`OperationalError`, `InterfaceError`, `OSError`, `TimeoutError`; not every `SQLAlchemyError`). Anything else, such as an embedding whose length differs from `VECTOR_DIMENSION`
+  or a missing table, is a configuration bug and stays a 500.
 - **`RetrievalService` owns a short session per search** (it takes the `async_sessionmaker`, not an `AsyncSession`), and the route does not depend on
   `get_session`. A request session lives until the stream ends, so it would hold a pooled connection for the whole generation. This departs from "a service is
   a class over an `AsyncSession`" (`api-conventions.md` 2), as `HealthService` does (ADR-110); the service only reads, so nothing needs a commit.
 - **Retrieval:** embed the question with bge-m3, take the `RETRIEVAL_TOP_K` (default 5, the recall@5 of 5.3) nearest live chunks of live documents by cosine
   distance (`<=>`, the HNSW operator class of ADR-112), ties broken by id. 3.6 will expose the same service as an endpoint.
 - **Prompt:** one system message (answer only from the numbered context, otherwise reply "not found in the docs") and the question as the human message
-  (`app/services/chat_prompt.py`). With no chunk at all the answer is the fixed "not found in the docs" and the model is not called (P3, empty case).
+  (`app/services/chat_prompt.py`). With no chunk at all the answer is the fixed "not found in the docs" and the model is not called (P3, empty case); a model that says nothing also ends as that text, never as a blank answer.
   A weak match is 4.5.
 - **qwen3 reasoning is off** (`ChatOllama(reasoning=False)`): with it on, the model streams its thinking first and the first visible token comes late.
 - **Frozen baseline settings (P2):** the prompt wording, `RETRIEVAL_TOP_K=5`, reasoning off, qwen3:8b and bge-m3 as in ADR-105. Change one of them only as its own eval run.

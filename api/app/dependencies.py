@@ -73,7 +73,9 @@ def get_chat_service(
     factory = request.app.state.session_factory
     if factory is None:
         raise RuntimeError("DATABASE_URL is not set, so the chat has no database")
-    retrieval = RetrievalService(factory, request.app.state.embeddings)
+    retrieval = RetrievalService(
+        factory, request.app.state.embeddings, settings.vector_dimension
+    )
     return ChatService(
         retrieval, request.app.state.chat_model, settings.retrieval_top_k
     )

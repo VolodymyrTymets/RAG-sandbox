@@ -99,6 +99,22 @@ async def test_the_first_event_arrives_before_the_model_has_finished() -> None:
     assert rest[-2:] == ["event: done", "data: {}"]
 
 
+async def test_a_client_that_leaves_mid_answer_closes_the_model_stream() -> None:
+    gate = asyncio.Event()  # never set: the model stays held after its first piece
+    model = FakeModel(["first", "second"], gate=gate)
+    app = make_app(FakeRetriever([CHUNK]), model)
+
+    async with serving(app) as base_url, httpx.AsyncClient(base_url=base_url) as client:
+        async with client.stream(
+            "POST", PATH, json=QUESTION, headers=auth_header()
+        ) as response:
+            await asyncio.wait_for(anext(response.aiter_lines()), 5)
+        # The client has gone; the server must close the model's stream so Ollama stops generating (AC10).
+        await asyncio.wait_for(model.closed_event.wait(), 5)
+
+    assert model.closed is True
+
+
 async def test_no_chunk_gives_the_not_found_text_and_done_without_calling_the_model() -> (
     None
 ):
