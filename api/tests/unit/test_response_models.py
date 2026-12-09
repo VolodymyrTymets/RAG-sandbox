@@ -14,6 +14,10 @@ from app.main import create_app
 # read by the service, never an ORM object. Add a (method, path) here only with that reason: a later PUT on the same path
 # is not exempt.
 BYTE_ROUTES = {("GET", "/api/v1/files/{id}/content")}
+# Routes that stream server-sent events (RAG-4.2, ADR-117). FastAPI gives a generator route with `EventSourceResponse` no
+# response model by design; its events are the pydantic models of `app/schemas/chat.py`, never an ORM object. Exemption
+# approved by the maintainer on 2026-12-09 and named in the PR; add a path here only for a stream route.
+STREAM_ROUTES = {("POST", "/api/v1/chat/stream")}
 
 
 class RouteInfo(NamedTuple):
@@ -68,12 +72,20 @@ def orm_routes(app: FastAPI) -> list[str]:
     for route in api_routes(app):
         model = route.response_model
         if model is None:
-            if route.status_code == 204 or _is_byte_route(route):
+            if (
+                route.status_code == 204
+                or _is_byte_route(route)
+                or _is_stream_route(route)
+            ):
                 continue
             problems.append(f"{route.path}: no response model")
         elif _contains_orm(model):
             problems.append(f"{route.path}: ORM class in the response model")
     return problems
+
+
+def _is_stream_route(route: RouteInfo) -> bool:
+    return any((method, route.path) in STREAM_ROUTES for method in route.methods)
 
 
 def _is_byte_route(route: RouteInfo) -> bool:

@@ -2,57 +2,17 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator
 
 import httpx
 import pytest
-from langchain_core.messages import AIMessageChunk, BaseMessage
+from utils.chat import CHUNK, FakeModel, FakeRetriever
 
 from app.core.errors import ServiceUnavailableError
 from app.services.chat import ChatService
 from app.services.chat_prompt import NOT_FOUND_TEXT
-from app.services.retrieval import RetrievedChunk
 
 QUESTION = "a question that must stay out of the logs"
-CHUNK = RetrievedChunk("c1", "guards.md", ("Guards",), "Guards decide access.")
-
-
-class FakeRetriever:
-    def __init__(self, chunks: list[RetrievedChunk]) -> None:
-        self.chunks = chunks
-        self.calls: list[tuple[str, int]] = []
-
-    async def search(self, question: str, k: int) -> list[RetrievedChunk]:
-        self.calls.append((question, k))
-        return self.chunks
-
-
-class FakeModel:
-    """Streams `pieces`, then raises `error` if given; `gate` holds the stream after the first piece."""
-
-    def __init__(
-        self,
-        pieces: list[str],
-        error: Exception | None = None,
-        gate: asyncio.Event | None = None,
-    ) -> None:
-        self.pieces = pieces
-        self.error = error
-        self.gate = gate
-        self.calls: list[list[BaseMessage]] = []
-        self.closed = False
-
-    async def astream(self, input: list[BaseMessage]) -> AsyncIterator[AIMessageChunk]:
-        self.calls.append(input)
-        try:
-            for index, piece in enumerate(self.pieces):
-                yield AIMessageChunk(content=piece)
-                if index == 0 and self.gate is not None:
-                    await self.gate.wait()
-            if self.error is not None:
-                raise self.error
-        finally:
-            self.closed = True
 
 
 def service(model: FakeModel, retriever: FakeRetriever | None = None) -> ChatService:

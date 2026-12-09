@@ -15,19 +15,27 @@ from app.config import Settings, get_settings
 from app.core.body_limit import BodyLimitMiddleware
 from app.core.db import create_engine, create_session_factory
 from app.core.errors import ErrorResponse, register_error_handlers
-from app.core.llm import forbid_cloud_tracing
+from app.core.llm import create_chat_model, create_embeddings, forbid_cloud_tracing
 from app.core.logging import configure_logging
 from app.core.queue import ArqQueueClient
 from app.core.request_id import RequestIdMiddleware
 from app.core.security_headers import SecurityHeadersMiddleware
-from app.routers import account, account_profile, account_role, auth, files, health
+from app.routers import (
+    account,
+    account_profile,
+    account_role,
+    auth,
+    chat,
+    files,
+    health,
+)
 from app.seeds.registry import seed_items
 from app.seeds.runner import run_seeds
 
 API_PREFIX = "/api/v1"
 
 # The one list of feature routers: the include loop in create_app and the layout test read it.
-ROUTERS = (account, account_profile, account_role, auth, files, health)
+ROUTERS = (account, account_profile, account_role, auth, chat, files, health)
 
 # One tag per feature router, in the order of the docs. Declared here so /docs lists
 # every module even while its router has no route yet.
@@ -36,6 +44,7 @@ TAGS = [
     {"name": "account_profile", "description": "Profile of an account."},
     {"name": "account_role", "description": "Roles of an account."},
     {"name": "auth", "description": "Sign-in, tokens and passwords."},
+    {"name": "chat", "description": "Ask a question, get the answer streamed."},
     {"name": "files", "description": "File upload and download."},
     {"name": "health", "description": "State of the service and its dependencies."},
 ]
@@ -96,6 +105,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     engine = create_engine(settings)
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine) if engine else None
+    # RAG-4.2: building a client opens no connection, so the app boots with Ollama down (ADR-110).
+    app.state.chat_model = create_chat_model(settings)
+    app.state.embeddings = create_embeddings(settings)
     # Task 6.1: the Redis pool opens on the first enqueue, so the app boots with no Redis.
     app.state.queue = ArqQueueClient(settings)
     # Added before CORS on purpose: the last middleware added is the outermost, and a 413
