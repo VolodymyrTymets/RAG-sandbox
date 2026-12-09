@@ -94,12 +94,16 @@ class DocumentConsumerService:
 
     def _load(self, source_path: str, content_hash: str) -> list[ChunkDraft]:
         root = self._corpus_dir.resolve()
-        # `DocumentAdded` refuses `..` and absolute paths; a symlink can still lead out, so the resolved path is checked.
-        path = (root / source_path).resolve()
-        if not path.is_relative_to(root):
-            raise _SkipError("it is outside the corpus folder")
         try:
+            # `DocumentAdded` refuses `..` and absolute paths; a symlink can still lead out, so the resolved path is checked.
+            path = (root / source_path).resolve()
+            if not path.is_relative_to(root):
+                raise _SkipError("it is outside the corpus folder")
             data = path.read_bytes()
+        except ValueError as error:
+            # The schema only asks for a string, and the operating system refuses some (a NUL byte). Uncaught, this ends
+            # the process before the commit and a restart reads the same event again for ever.
+            raise _SkipError("its path is not valid") from error
         except OSError as error:
             raise _SkipError(f"it cannot be read ({type(error).__name__})") from error
         if hashlib.sha256(data).hexdigest() != content_hash:

@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import json
 import logging
 from pathlib import Path
 
@@ -21,7 +22,7 @@ def sha256(data: bytes) -> str:
 
 
 def added(source_path: str, content_hash: str, offset: int = 0) -> ConsumedEvent:
-    value = f'{{"source_path":"{source_path}","content_hash":"{content_hash}"}}'
+    value = json.dumps({"source_path": source_path, "content_hash": content_hash})
     return ConsumedEvent(TOPIC, 0, offset, source_path.encode(), value.encode())
 
 
@@ -200,6 +201,27 @@ async def test_a_file_that_is_not_utf_8_is_skipped(
     assert summary.skipped == 1
     assert [record.getMessage() for record in caplog.records] == [
         "skipped bad.md: it is not UTF-8 text"
+    ]
+
+
+async def test_a_path_the_operating_system_cannot_take_is_skipped_and_does_not_stop_the_run(
+    corpus: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Arrange: a NUL byte passes `DocumentAdded` (it is only a string) and makes the file system call raise ValueError.
+    # Uncaught, it would end the process before the commit, and a restart would read the same event again for ever.
+    poison = added("a\u0000b.md", "0" * 64, offset=0)
+    good = added("good.md", write(corpus, "good.md"), offset=1)
+    consumer = FakeEventConsumer([poison, good])
+
+    # Act
+    with caplog.at_level(logging.WARNING, logger="app.services.document_consumer"):
+        summary = await run_through(service_for(consumer, corpus), consumer)
+
+    # Assert
+    assert (summary.files, summary.skipped) == (1, 1)
+    assert consumer.commits == [poison, good]
+    assert [record.getMessage() for record in caplog.records] == [
+        "skipped a\x00b.md: its path is not valid"
     ]
 
 

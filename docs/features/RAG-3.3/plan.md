@@ -173,3 +173,6 @@ The scope breakdown gives no value for size and overlap, hence open question 3 o
   so those two edits are left unstaged for the maintainer, as in RAG-3.2.
 - `FakeEventConsumer` owns a `stop` event set after its last event is committed, so tests end a run without polling.
 - Not done, as in RAG-3.2: the e2e test with the `kafka` marker. `docker-compose.yml` was edited under the signature on this plan.
+- Found in the self-review and fixed: an event whose `source_path` holds a NUL byte passed `DocumentAdded` and raised an uncaught `ValueError` in the file
+  system call, so the process ended before the commit and `restart: on-failure` read the same event again for ever. It is now skipped and committed
+  (`its path is not valid`), with the failing test first. The other malformed shapes tried (over-long name, bytes that are not UTF-8, a directory) were already handled.
