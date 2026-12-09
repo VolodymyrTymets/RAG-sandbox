@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from utils.events import FakeEventConsumer
 
+from app import cli
 from app.cli import consume_until_stopped, main, run_document_consumer
 from app.config import Settings
 from app.core.events import ConsumedEvent
@@ -176,6 +177,10 @@ def test_main_builds_the_consumer_from_the_settings(
     monkeypatch.setenv("KAFKA_INGEST_GROUP_ID", "other-group")
     fake = FakeEventConsumer(events, fail_after=0)
     seen: list[str] = []
+    # `configure_logging` replaces the root logger's handlers: recorded here, so the test run keeps its own.
+    levels: list[str] = []
+    monkeypatch.setattr(cli, "configure_logging", levels.append)
+    monkeypatch.setenv("LOG_LEVEL", "WARNING")
 
     def factory(settings: Settings) -> FakeEventConsumer:
         seen.append(settings.kafka_ingest_group_id)
@@ -185,7 +190,7 @@ def test_main_builds_the_consumer_from_the_settings(
     status = main(["--consume-documents"], consumer_factory=factory)
 
     # Assert
-    assert (status, seen) == (1, ["other-group"])
+    assert (status, seen, levels) == (1, ["other-group"], ["WARNING"])
     assert "KAFKA_BOOTSTRAP_SERVERS" in capsys.readouterr().err
     assert fake.closed is True
 

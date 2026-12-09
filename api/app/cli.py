@@ -20,6 +20,7 @@ from app.core.events import (
     KafkaEventConsumer,
     KafkaEventPublisher,
 )
+from app.core.logging import configure_logging
 from app.core.openapi import is_current, render
 from app.main import create_app
 from app.services.chunking import MarkdownChunker
@@ -144,6 +145,9 @@ def consume_documents(
     settings: Settings,
     consumer_factory: Callable[[Settings], EventConsumer] = kafka_consumer,
 ) -> int:
+    # Until 3.4 stores the chunks, the log is the output of this command (one line per file), so it needs the same JSON,
+    # redacted format the API and the worker use.
+    configure_logging(settings.log_level)
     # Same reason as in `publish_corpus`: aiokafka logs every failed fetch with a traceback of its own, which would bury
     # the one line this command prints.
     logging.getLogger("aiokafka").setLevel(logging.CRITICAL)
