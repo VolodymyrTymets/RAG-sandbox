@@ -8,3 +8,7 @@
 
 # Host ports for docker compose, written by ./set-ports.sh
 .env
+
+# The corpus is fetched by ./fetch-corpus.sh (ADR-114), never committed; the script also stages in .corpus.tmp.*
+/corpus/
+/.corpus.tmp.*
