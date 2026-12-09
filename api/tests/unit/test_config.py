@@ -499,3 +499,17 @@ def test_a_bad_rag_setting_is_refused_and_names_the_field(
     # Act / Assert
     with pytest.raises(ValidationError, match=name.lower()):
         Settings()
+
+
+def test_retrieval_top_k_defaults_to_the_frozen_baseline() -> None:
+    assert Settings().retrieval_top_k == 5
+
+
+@pytest.mark.parametrize("value", ["0", "21", "many"])
+def test_retrieval_top_k_outside_one_to_twenty_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("RETRIEVAL_TOP_K", value)
+
+    with pytest.raises(ValidationError, match="retrieval_top_k"):
+        Settings()

@@ -37,7 +37,10 @@ def forbid_cloud_tracing(environ: Mapping[str, str]) -> None:
 
 
 def create_chat_model(settings: Settings) -> ChatOllama:
-    return ChatOllama(model=settings.ollama_llm_model, base_url=settings.ollama_llm)
+    # reasoning=False: qwen3 would stream its thinking first, which delays the first visible token (ADR-117).
+    return ChatOllama(
+        model=settings.ollama_llm_model, base_url=settings.ollama_llm, reasoning=False
+    )
 
 
 def create_embeddings(settings: Settings) -> OllamaEmbeddings:

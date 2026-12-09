@@ -160,6 +160,8 @@ class Settings(BaseSettings):
     kafka_document_added_topic: str = Field(default="document.added", min_length=1)
     # RAG-3.2. The folder with the Markdown files to ingest.
     corpus_dir: Path = DEFAULT_CORPUS_DIR
+    # RAG-4.2 (ADR-117). How many chunks the chat reads per question: a frozen baseline setting (P2), recall@5 in 5.3.
+    retrieval_top_k: int = Field(default=5, ge=1, le=20)
 
     @field_validator("ollama_llm", "ollama_emb")
     @classmethod
