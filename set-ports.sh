@@ -1,7 +1,8 @@
 #!/bin/sh
 # Derives a non-colliding set of HOST-side ports from one base port, so two checkouts can run at once.
-# Writes ./.env (read by docker compose for the ${EXPOSE_*} ports), api/.env (a local, non-docker API run) and, when it
-# exists, CORS_ORIGINS in api/.env.development. Container-internal ports (3000, 3001, 5432, 6379, 9092) never change.
+# Writes ./.env (read by docker compose for the ${EXPOSE_*} ports), api/.env (a local, non-docker API run), client/.env (API_URL
+# for a local, non-docker client run) and, when it exists, CORS_ORIGINS in api/.env.development. Container-internal ports
+# (3000, 3001, 5432, 6379, 9092) never change, so client/.env.development (API_URL=http://api:3001) is never touched.
 # Usage: ./set-ports.sh <BASE_PORT>     (3000 gives client 3000, API 3001, Postgres 3002, Redis 3003, Kafka 3004)
 set -eu
 
@@ -89,6 +90,13 @@ set_kv "$PWD/api/.env" REDIS_PORT "$REDIS_PORT"
 set_kv "$PWD/api/.env" CORS_ORIGINS "$CLIENT_ORIGIN"
 set_kv "$PWD/api/.env" KAFKA_BOOTSTRAP_SERVERS "localhost:$KAFKA_PORT"
 set_url_port "$PWD/api/.env" DATABASE_URL "$POSTGRES_PORT"
+
+# A client run on the host calls the API on its published host port, which just changed (ADR-116). Skipped when there is no
+# client/ directory, so the script still works in a checkout without one.
+if [ -d "$PWD/client" ]; then
+  echo "Writing $PWD/client/.env (local, non-docker client run)..."
+  set_kv "$PWD/client/.env" API_URL "http://localhost:$API_PORT"
+fi
 
 # The containers' file holds secrets, so it is never created here: only its CORS line follows the client port.
 if [ -f "$PWD/api/.env.development" ]; then

@@ -17,6 +17,7 @@ SCRIPT = Path(__file__).resolve().parents[3] / "set-ports.sh"
 def project(tmp_path: Path) -> Path:
     shutil.copy(SCRIPT, tmp_path / "set-ports.sh")
     (tmp_path / "api").mkdir()
+    (tmp_path / "client").mkdir()
     return tmp_path
 
 
@@ -69,6 +70,48 @@ def test_the_local_api_run_gets_its_ports_and_the_client_origin(
         "CORS_ORIGINS": "http://localhost:4000",
         "KAFKA_BOOTSTRAP_SERVERS": "localhost:4004",
     }
+
+
+def test_the_local_client_run_gets_the_api_address_on_the_new_api_port(
+    project: Path,
+) -> None:
+    run(project, "4000")
+
+    assert env_values(project, "client/.env") == {"API_URL": "http://localhost:4001"}
+
+
+def test_an_existing_client_file_changes_only_its_api_url(project: Path) -> None:
+    (project / "client" / ".env").write_text(
+        "OTHER=keep\nAPI_URL=http://localhost:3001\n"
+    )
+
+    run(project, "4000")
+
+    assert env_values(project, "client/.env") == {
+        "OTHER": "keep",
+        "API_URL": "http://localhost:4001",
+    }
+
+
+def test_the_container_client_file_is_never_written(project: Path) -> None:
+    (project / "client" / ".env.development").write_text("API_URL=http://api:3001\n")
+
+    run(project, "4000")
+
+    assert env_values(project, "client/.env.development") == {
+        "API_URL": "http://api:3001"
+    }
+
+
+def test_no_client_directory_means_no_client_file_and_a_clean_exit(
+    project: Path,
+) -> None:
+    (project / "client").rmdir()
+
+    result = run(project, "4000")
+
+    assert result.returncode == 0, result.stderr
+    assert not (project / "client").exists()
 
 
 def test_an_existing_development_file_changes_only_its_cors_origins(

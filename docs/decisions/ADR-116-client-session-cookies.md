@@ -13,7 +13,7 @@ maintainer chose the cookie design on 2026-12-09. The client also had no test ru
 ## Decision
 - A Server Action (`client/app/actions/auth.ts`) calls the API from the Next.js server and stores the two tokens in cookies `rag_access` and
   `rag_refresh`: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` only in production. Browser JavaScript never sees a token and the browser never calls the API,
-  so CORS does not apply to this client. The server reaches the API through `API_URL` (`http://api:3001` in compose).
+  so CORS does not apply to this client. The server reaches the API through `API_URL`, set in `client/.env.development` for the container (`http://api:3001`, copied from `client/.env.development.example`) and `client/.env` for a host run, as the API does with its two files.
 - The cookie lifetimes (15 minutes, 7 days) are constants in `client/lib/session.ts` that mirror the API defaults `JWT_*_EXPIRES_IN`; the API sends no expiry.
 - `client/proxy.ts` only checks that the access cookie is present. The real check is the home page asking `GET /account`. A rejected cookie goes to
   `/session/expired`, a Route Handler that deletes both cookies, because a render cannot delete cookies.

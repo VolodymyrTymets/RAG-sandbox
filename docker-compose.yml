@@ -124,9 +124,10 @@ services:
       context: ./client
     ports:
       - "${EXPOSE_HOST:-127.0.0.1}:${EXPOSE_CLIENT_PORT:-3000}:3000"
-    environment:
-      # The Next.js server calls the API over the compose network; the browser never does (ADR-116).
-      API_URL: http://api:3001
+    # API_URL for the Next.js server, which calls the API over the compose network; the browser never does (ADR-116).
+    # Copy client/.env.development.example to client/.env.development first, as for the API.
+    env_file:
+      - client/.env.development
     volumes:
       - ./client:/app
       - /app/node_modules

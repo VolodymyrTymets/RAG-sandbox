@@ -7,6 +7,7 @@ Prerequisites: Docker, and [Ollama](https://ollama.com) running on the host (it 
 
 ```bash
 cp api/.env.development.example api/.env.development
+cp client/.env.development.example client/.env.development   # API_URL for the client container (ADR-116)
 # set JWT_SECRET and JWT_REFRESH_TOKEN_SECRET to two different 32+ character values, e.g. `openssl rand -hex 32`
 docker compose up -d --build           # db, redis, kafka, api, worker, client
 docker compose ps                      # db, redis and kafka show (healthy)
@@ -29,14 +30,14 @@ In both development env files, `OLLAMA_LLM` and `OLLAMA_EMB` are `http://host.do
 The seeds create `admin+d1@example.com` and `client+d1@example.com` to `client+d3@example.com`. All four use `DEV_SEED_PASSWORD` from `api/app/seeds/items/init_admin.py`. They exist in development environments only. In the browser, open `http://localhost:3000`: it redirects to `/sign-in`; after signing in, "Sign out" on `/` ends the session. The access cookie lasts 15 minutes and there is no refresh yet, so you sign in again after that (ADR-116).
 
 ## Ports and a second checkout
-`./set-ports.sh <BASE>` sets client BASE, API BASE+1, Postgres BASE+2, Redis BASE+3, Kafka BASE+4 (for example `3000` here, `4000` in a second checkout). It writes `.env`, `api/.env` and, if the development env file exists, its `CORS_ORIGINS` line. Restart the stack afterwards.
+`./set-ports.sh <BASE>` sets client BASE, API BASE+1, Postgres BASE+2, Redis BASE+3, Kafka BASE+4 (for example `3000` here, `4000` in a second checkout). It writes `.env`, `api/.env`, `client/.env` (`API_URL` for a client run on the host, on the new API port) and, if the development env file exists, its `CORS_ORIGINS` line. `client/.env.development` keeps `http://api:3001`: the container port never changes. Restart the stack afterwards.
 
-`./move-env.sh [--force] <other checkout>` copies the gitignored env files (root and `api/`). Run it before `set-ports.sh` in the new checkout.
+`./move-env.sh [--force] <other checkout>` copies the gitignored env files (root, `api/` and `client/`). Run it before `set-ports.sh` in the new checkout.
 
 Compose names a stack after its directory. If two checkouts have the same directory name, set `COMPOSE_PROJECT_NAME`.
 
 ## The client outside Docker
-`pnpm --dir client dev --port <BASE>`. Stop the `client` container first, or use another port. Outside compose the client needs `API_URL` for the API, for example `API_URL=http://localhost:3001 pnpm --dir client dev`; compose sets `http://api:3001` for the container (ADR-116).
+`pnpm --dir client dev --port <BASE>`. Stop the `client` container first, or use another port. Outside compose the client needs `API_URL` for the API: copy `client/.env.example` to `client/.env` (`http://localhost:3001`; `set-ports.sh` rewrites the port). Next.js reads `.env.development` before `.env`, so on the host do not keep `client/.env.development` with the container address (`http://api:3001`), or put the override in `client/.env.local` (ADR-116).
 
 ## Commands
 See the command map in `CLAUDE.md`. The full backend suite is `uv --directory api run pytest` (needs Docker, about 2 minutes). The client logic tests (`lib/**/*.test.ts`, `node:test`) run with `pnpm --dir client test`; pages and Server Actions have no automated test (ADR-116).
