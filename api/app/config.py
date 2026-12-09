@@ -160,6 +160,18 @@ class Settings(BaseSettings):
     kafka_document_added_topic: str = Field(default="document.added", min_length=1)
     # RAG-3.2. The folder with the Markdown files to ingest.
     corpus_dir: Path = DEFAULT_CORPUS_DIR
+    # RAG-3.3 (ADR-118). The consumer group of the ingestion consumer: its committed offsets live under this name.
+    kafka_ingest_group_id: str = Field(default="document-ingestion", min_length=1)
+    # RAG-3.3. Chunk length and overlap in characters. Every later technique is compared with the baseline made with
+    # these values (P2), so they are settings and not a library default. Overlap 0 is allowed: "no overlap" is a run too.
+    chunk_size: int = Field(default=1000, gt=0)
+    chunk_overlap: int = Field(default=200, ge=0)
+
+    @model_validator(mode="after")
+    def _require_overlap_below_size(self) -> Self:
+        if self.chunk_overlap >= self.chunk_size:
+            raise ValueError("chunk_overlap must be smaller than chunk_size")
+        return self
 
     @field_validator("ollama_llm", "ollama_emb")
     @classmethod

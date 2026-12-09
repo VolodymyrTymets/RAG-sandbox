@@ -286,6 +286,9 @@ def isolated_settings_env(
         "KAFKA_BOOTSTRAP_SERVERS",
         "KAFKA_DOCUMENT_ADDED_TOPIC",
         "CORPUS_DIR",
+        "KAFKA_INGEST_GROUP_ID",
+        "CHUNK_SIZE",
+        "CHUNK_OVERLAP",
     ):
         monkeypatch.delenv(name, raising=False)
     get_settings.cache_clear()

@@ -478,6 +478,76 @@ def test_a_blank_document_added_topic_is_refused(
         Settings()
 
 
+def test_the_chunking_settings_default_to_one_thousand_characters_with_two_hundred_of_overlap() -> (
+    None
+):
+    # Arrange / Act
+    settings = Settings()
+
+    # Assert
+    assert (
+        settings.chunk_size,
+        settings.chunk_overlap,
+        settings.kafka_ingest_group_id,
+    ) == (1000, 200, "document-ingestion")
+
+
+def test_the_chunking_settings_can_be_set_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    monkeypatch.setenv("CHUNK_SIZE", "500")
+    monkeypatch.setenv("CHUNK_OVERLAP", "0")
+    monkeypatch.setenv("KAFKA_INGEST_GROUP_ID", "other-group")
+
+    # Act
+    settings = Settings()
+
+    # Assert
+    assert (
+        settings.chunk_size,
+        settings.chunk_overlap,
+        settings.kafka_ingest_group_id,
+    ) == (500, 0, "other-group")
+
+
+@pytest.mark.parametrize(
+    ("size", "overlap"),
+    [("200", "200"), ("200", "300")],
+    ids=["overlap equal to size", "overlap above size"],
+)
+def test_an_overlap_that_is_not_below_the_size_is_refused_and_names_both_settings(
+    monkeypatch: pytest.MonkeyPatch, size: str, overlap: str
+) -> None:
+    # Arrange
+    monkeypatch.setenv("CHUNK_SIZE", size)
+    monkeypatch.setenv("CHUNK_OVERLAP", overlap)
+
+    # Act / Assert
+    with pytest.raises(ValidationError, match="chunk_overlap.*chunk_size"):
+        Settings()
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("CHUNK_SIZE", "0"),
+        ("CHUNK_SIZE", "-5"),
+        ("CHUNK_OVERLAP", "-1"),
+        ("KAFKA_INGEST_GROUP_ID", ""),
+    ],
+)
+def test_a_bad_ingestion_setting_is_refused_and_names_the_field(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    # Arrange
+    monkeypatch.setenv(name, value)
+
+    # Act / Assert
+    with pytest.raises(ValidationError, match=name.lower()):
+        Settings()
+
+
 @pytest.mark.parametrize(
     ("name", "value"),
     [
