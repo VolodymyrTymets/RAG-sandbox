@@ -22,20 +22,20 @@ its settings (top-k, prompt, model options) are fixed in one place and recorded 
   rate limits; Langfuse traces (5.5); any change to `client/`.
 
 ## Acceptance criteria
-- [ ] AC1 Given a valid access token and a question, when `POST /api/v1/chat/stream` is called, then the response is
+- [x] AC1 Given a valid access token and a question, when `POST /api/v1/chat/stream` is called, then the response is
       `200 text/event-stream` and the first `token` event reaches the client before the model has finished (tokens arrive as generated).
-- [ ] AC2 The events are `token` `{"text"}` (one or more), then exactly one `done` `{}`. Joined, the `text` values are the answer.
-- [ ] AC3 The prompt holds the question and the retrieved chunks' text, and tells the model to answer only from them
+- [x] AC2 The events are `token` `{"text"}` (one or more), then exactly one `done` `{}`. Joined, the `text` values are the answer.
+- [x] AC3 The prompt holds the question and the retrieved chunks' text, and tells the model to answer only from them
       and otherwise say "not found in the docs".
-- [ ] AC4 Retrieval returns the `RETRIEVAL_TOP_K` nearest live chunks by cosine distance; soft-deleted chunks are never returned.
-- [ ] AC5 When retrieval finds no chunk, the stream is one `token` with the fixed text "not found in the docs",
+- [x] AC4 Retrieval returns the `RETRIEVAL_TOP_K` nearest live chunks by cosine distance; soft-deleted chunks are never returned.
+- [x] AC5 When retrieval finds no chunk, the stream is one `token` with the fixed text "not found in the docs",
       then `done`; the model is not called (P3 for the empty case).
-- [ ] AC6 No token: 401. An empty or over-long question: 422 in the standard error shape. Neither opens a stream.
-- [ ] AC7 Ollama (embeddings) down before the stream starts: 503 `SERVICE_UNAVAILABLE`. The model failing after
+- [x] AC6 No token: 401. An empty or over-long question: 422 in the standard error shape. Neither opens a stream.
+- [x] AC7 Ollama (embeddings) down before the stream starts: 503 `SERVICE_UNAVAILABLE`. The model failing after
       the stream started: an `error` event `{"code": "SERVICE_UNAVAILABLE"}` and the stream ends; no `done`.
-- [ ] AC8 The question, chunk text and answer appear in no log line (D8).
-- [ ] AC9 The model is built with reasoning off, so no thinking text reaches the client.
-- [ ] AC10 A client that disconnects stops the generation (the model stream is closed).
+- [x] AC8 The question, chunk text and answer appear in no log line (D8).
+- [x] AC9 The model is built with reasoning off, so no thinking text reaches the client.
+- [x] AC10 A client that disconnects stops the generation (the model stream is closed).
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

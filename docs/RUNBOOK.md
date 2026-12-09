@@ -29,6 +29,16 @@ In both development env files, `OLLAMA_LLM` and `OLLAMA_EMB` are `http://host.do
 ## Signing in
 The seeds create `admin+d1@example.com` and `client+d1@example.com` to `client+d3@example.com`. All four use `DEV_SEED_PASSWORD` from `api/app/seeds/items/init_admin.py`. They exist in development environments only. In the browser, open `http://localhost:3000`: it redirects to `/sign-in`; after signing in, "Sign out" on `/` ends the session. The access cookie lasts 15 minutes and there is no refresh yet, so you sign in again after that (ADR-116).
 
+## Asking a question from the command line
+With the stack up, Ollama running with `qwen3:8b` and `bge-m3`, and chunks in the database (they are empty until 3.3 to 3.4 land, so every answer is "not found in the docs"):
+```bash
+TOKEN=$(curl -s localhost:3001/api/v1/auth/sign-in -H 'content-type: application/json' \
+  -d '{"email":"client+d1@example.com","password":"<DEV_SEED_PASSWORD>"}' | sed -E 's/.*"accessToken":"([^"]*)".*/\1/')
+curl -N localhost:3001/api/v1/chat/stream -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"question":"How do I create a guard in Nest?"}'
+```
+`-N` turns off curl's buffering so the `token` events appear as they arrive. A 503 before any event means Postgres or the embedding model is unreachable; an `error` event inside the stream means the chat model failed (ADR-117). The first request after a pause is slow while Ollama loads the models.
+
 ## Ports and a second checkout
 `./set-ports.sh <BASE>` sets client BASE, API BASE+1, Postgres BASE+2, Redis BASE+3, Kafka BASE+4 (for example `3000` here, `4000` in a second checkout). It writes `.env`, `api/.env`, `client/.env` (`API_URL` for a client run on the host, on the new API port) and, if the development env file exists, its `CORS_ORIGINS` line. `client/.env.development` keeps `http://api:3001`: the container port never changes. Restart the stack afterwards.
 
