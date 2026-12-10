@@ -62,20 +62,28 @@ def get_health_service(
     return HealthService(build_probes(request.app.state.engine, settings))
 
 
-def get_chat_service(
+def get_retrieval_service(
     request: Request, settings: Annotated[Settings, Depends(app_settings)]
-) -> ChatService:
-    """The `ChatService` over the app's models (RAG-4.2, ADR-117).
+) -> RetrievalService:
+    """The `RetrievalService` over the app's embeddings (RAG-4.2, ADR-117).
 
     It takes the session factory, not a request session: the chat streams for as long as the model generates, and a
     request session stays open until the stream ends. So this provider does not depend on `get_session` either.
     """
     factory = request.app.state.session_factory
     if factory is None:
-        raise RuntimeError("DATABASE_URL is not set, so the chat has no database")
-    retrieval = RetrievalService(
+        raise RuntimeError("DATABASE_URL is not set, so there is nothing to search")
+    return RetrievalService(
         factory, request.app.state.embeddings, settings.vector_dimension
     )
+
+
+def get_chat_service(
+    request: Request,
+    settings: Annotated[Settings, Depends(app_settings)],
+    retrieval: Annotated[RetrievalService, Depends(get_retrieval_service)],
+) -> ChatService:
+    """The `ChatService` over the app's chat model and the retrieval service (RAG-4.2, ADR-117)."""
     return ChatService(
         retrieval, request.app.state.chat_model, settings.retrieval_top_k
     )

@@ -28,6 +28,7 @@ from app.routers import (
     chat,
     files,
     health,
+    search,
 )
 from app.seeds.registry import seed_items
 from app.seeds.runner import run_seeds
@@ -35,7 +36,7 @@ from app.seeds.runner import run_seeds
 API_PREFIX = "/api/v1"
 
 # The one list of feature routers: the include loop in create_app and the layout test read it.
-ROUTERS = (account, account_profile, account_role, auth, chat, files, health)
+ROUTERS = (account, account_profile, account_role, auth, chat, files, health, search)
 
 # One tag per feature router, in the order of the docs. Declared here so /docs lists
 # every module even while its router has no route yet.
@@ -47,6 +48,10 @@ TAGS = [
     {"name": "chat", "description": "Ask a question, get the answer streamed."},
     {"name": "files", "description": "File upload and download."},
     {"name": "health", "description": "State of the service and its dependencies."},
+    {
+        "name": "search",
+        "description": "Find the chunks of the docs nearest to a question.",
+    },
 ]
 
 # Declared on the app so every route, including one added straight to `app`, documents the
