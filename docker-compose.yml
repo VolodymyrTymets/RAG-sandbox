@@ -118,11 +118,11 @@ services:
     networks:
       - my_network
 
-  # The ingestion consumer (RAG-3.3, ADR-118): reads `document.added` and cuts each corpus file into chunks. It stores
-  # nothing until 3.4 adds the embeddings, so today its only output is its log. It is the worker image with another
-  # command, and it never migrates. The corpus is not in the image (ADR-114), so the folder is mounted read-only: run
-  # ./fetch-corpus.sh first, or the service stops at once and says so. `on-failure` brings it back when Kafka was down;
-  # a stop (SIGTERM) ends it with status 0 and does not.
+  # The ingestion consumer (RAG-3.3, RAG-3.4; ADR-118, ADR-120): reads `document.added`, cuts each corpus file into chunks,
+  # embeds them with Ollama on the host and stores them in Postgres. It is the worker image with another command, and it
+  # never migrates. The corpus is not in the image (ADR-114), so the folder is mounted read-only: run
+  # ./fetch-corpus.sh first, or the service stops at once and says so. `on-failure` brings it back when Kafka, Ollama or
+  # Postgres was down; a stop (SIGTERM) ends it with status 0 and does not.
   ingest:
     build:
       context: ./api

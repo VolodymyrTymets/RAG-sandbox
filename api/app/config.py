@@ -223,6 +223,8 @@ class Settings(BaseSettings):
     # these values (P2), so they are settings and not a library default. Overlap 0 is allowed: "no overlap" is a run too.
     chunk_size: int = Field(default=1000, gt=0)
     chunk_overlap: int = Field(default=200, ge=0)
+    # RAG-3.4. How many chunks go to Ollama in one embedding call. It changes speed and memory, not the vectors.
+    embedding_batch_size: int = Field(default=32, ge=1)
 
     @model_validator(mode="after")
     def _require_overlap_below_size(self) -> Self:

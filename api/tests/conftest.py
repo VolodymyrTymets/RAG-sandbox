@@ -297,6 +297,7 @@ def isolated_settings_env(
         "KAFKA_IDLE_CHECK_SECONDS",
         "CHUNK_SIZE",
         "CHUNK_OVERLAP",
+        "EMBEDDING_BATCH_SIZE",
     ):
         monkeypatch.delenv(name, raising=False)
     get_settings.cache_clear()

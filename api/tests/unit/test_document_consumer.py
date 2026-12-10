@@ -1,4 +1,4 @@
-"""The ingestion consumer (RAG-3.3). The boundary is the event bus (`FakeEventConsumer`); the corpus is a real folder."""
+"""The ingestion consumer (RAG-3.3, RAG-3.4). The boundaries are fakes (event bus, store, embeddings); the corpus is real."""
 
 import asyncio
 import hashlib
@@ -7,6 +7,8 @@ import logging
 from pathlib import Path
 
 import pytest
+from ollama import ResponseError
+from utils.documents import FakeDocumentStore, FakeEmbeddings
 from utils.events import FakeEventConsumer
 
 from app.core.events import ConsumedEvent, EventBusUnavailableError
@@ -14,9 +16,16 @@ from app.services.embedding.chunking import MarkdownChunker
 from app.services.embedding.document_consumer import (
     ConsumeSummary,
     DocumentConsumerService,
+    EmbeddingUnavailableError,
+)
+from app.services.embedding.document_store import (
+    DocumentRejectedError,
+    StoreUnavailableError,
 )
 
 TOPIC = "document.added"
+DIMENSION = 3
+VECTOR = [1.0, 0.0, 0.0]
 BODY = "# Title\n\nSECRET-BODY text.\n\n## Part\n\nmore text\n"
 
 
@@ -45,11 +54,22 @@ def corpus(tmp_path: Path) -> Path:
     return folder
 
 
-def service_for(consumer: FakeEventConsumer, corpus: Path) -> DocumentConsumerService:
+def service_for(
+    consumer: FakeEventConsumer,
+    corpus: Path,
+    store: FakeDocumentStore | None = None,
+    embeddings: FakeEmbeddings | None = None,
+    *,
+    batch_size: int = 32,
+) -> DocumentConsumerService:
     return DocumentConsumerService(
         consumer,
         MarkdownChunker(size=1000, overlap=200),
         corpus,
+        store if store is not None else FakeDocumentStore(),
+        embeddings if embeddings is not None else FakeEmbeddings(VECTOR),
+        dimension=DIMENSION,
+        batch_size=batch_size,
         poll_seconds=1.0,
     )
 
@@ -79,8 +99,8 @@ async def test_each_event_of_a_file_is_chunked_logged_and_committed(
     assert (summary.files, summary.chunks, summary.skipped) == (2, 3, 0)
     assert consumer.commits == [one, two]
     assert [record.getMessage() for record in caplog.records] == [
-        "chunked a.md: chunks=2",
-        "chunked sub/b.md: chunks=1",
+        "stored a.md: chunks=2",
+        "stored sub/b.md: chunks=1",
     ]
 
 
@@ -326,3 +346,234 @@ async def test_a_broker_that_goes_away_ends_the_run_with_the_error_and_keeps_wha
 
     # Assert
     assert consumer.commits == [first]
+
+
+async def test_the_file_is_saved_with_one_embedding_of_each_chunk_text(
+    corpus: Path,
+) -> None:
+    # Arrange
+    digest = write(corpus, "a.md")
+    consumer = FakeEventConsumer([added("a.md", digest)])
+    store, embeddings = FakeDocumentStore(), FakeEmbeddings(VECTOR)
+
+    # Act
+    await run_through(service_for(consumer, corpus, store, embeddings), consumer)
+
+    # Assert
+    (saved,) = store.saved
+    assert (saved.source_path, saved.content_hash) == ("a.md", digest)
+    assert [d.chunk_index for d in saved.drafts] == [0, 1]
+    assert embeddings.batches == [[d.content for d in saved.drafts]]
+    assert saved.embeddings == [VECTOR, VECTOR]
+
+
+async def test_the_chunks_are_embedded_in_batches_of_the_configured_size(
+    corpus: Path,
+) -> None:
+    # Arrange: three sections, so three chunks.
+    text = "# A\n\none\n\n# B\n\ntwo\n\n# C\n\nthree\n"
+    consumer = FakeEventConsumer([added("a.md", write(corpus, "a.md", text))])
+    store, embeddings = FakeDocumentStore(), FakeEmbeddings(VECTOR)
+
+    # Act
+    await run_through(
+        service_for(consumer, corpus, store, embeddings, batch_size=2), consumer
+    )
+
+    # Assert
+    assert [len(batch) for batch in embeddings.batches] == [2, 1]
+    assert len(store.saved[0].embeddings) == 3
+
+
+async def test_a_file_with_no_chunk_is_saved_without_calling_the_model(
+    corpus: Path,
+) -> None:
+    # Arrange
+    consumer = FakeEventConsumer([added("a.md", write(corpus, "a.md", ""))])
+    store, embeddings = FakeDocumentStore(), FakeEmbeddings(VECTOR)
+
+    # Act
+    await run_through(service_for(consumer, corpus, store, embeddings), consumer)
+
+    # Assert
+    assert ([d.drafts for d in store.saved], embeddings.batches) == ([[]], [])
+
+
+@pytest.mark.parametrize(
+    ("stored_hash", "level", "message"),
+    [
+        (sha256(BODY.encode()), logging.INFO, "already stored a.md"),
+        (
+            "0" * 64,
+            logging.WARNING,
+            "already stored a.md with another content hash: its chunks are the old ones (RAG-3.5)",
+        ),
+    ],
+    ids=["same hash", "changed file"],
+)
+async def test_a_stored_file_is_neither_embedded_nor_saved_and_its_event_is_committed(
+    corpus: Path,
+    caplog: pytest.LogCaptureFixture,
+    stored_hash: str,
+    level: int,
+    message: str,
+) -> None:
+    # Arrange
+    event = added("a.md", write(corpus, "a.md"))
+    consumer = FakeEventConsumer([event])
+    store, embeddings = (
+        FakeDocumentStore({"a.md": stored_hash}),
+        FakeEmbeddings(VECTOR),
+    )
+
+    # Act
+    with caplog.at_level(
+        logging.INFO, logger="app.services.embedding.document_consumer"
+    ):
+        summary = await run_through(
+            service_for(consumer, corpus, store, embeddings), consumer
+        )
+
+    # Assert
+    assert summary == ConsumeSummary(files=0, chunks=0, skipped=0, already_stored=1)
+    assert (store.saved, embeddings.batches, consumer.commits) == ([], [], [event])
+    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [(level, message)]
+
+
+@pytest.mark.parametrize(
+    ("store", "embeddings", "raised"),
+    [
+        (
+            FakeDocumentStore(read_error=StoreUnavailableError(OSError())),
+            FakeEmbeddings(VECTOR),
+            StoreUnavailableError,
+        ),
+        (
+            FakeDocumentStore(save_error=StoreUnavailableError(OSError())),
+            FakeEmbeddings(VECTOR),
+            StoreUnavailableError,
+        ),
+        (
+            FakeDocumentStore(),
+            FakeEmbeddings(VECTOR, ConnectionError("http://secret-host:11434")),
+            EmbeddingUnavailableError,
+        ),
+        (
+            FakeDocumentStore(),
+            FakeEmbeddings(VECTOR, ResponseError("model not found")),
+            EmbeddingUnavailableError,
+        ),
+        (FakeDocumentStore(), FakeEmbeddings([1.0]), RuntimeError),
+    ],
+    ids=[
+        "database down on the lookup",
+        "database down on the save",
+        "ollama unreachable",
+        "model not pulled",
+        "wrong vector length",
+    ],
+)
+async def test_an_event_that_cannot_be_stored_ends_the_run_uncommitted(
+    corpus: Path,
+    store: FakeDocumentStore,
+    embeddings: FakeEmbeddings,
+    raised: type[Exception],
+) -> None:
+    # Arrange
+    consumer = FakeEventConsumer([added("a.md", write(corpus, "a.md"))])
+
+    # Act
+    with pytest.raises(raised) as error:
+        await run_through(service_for(consumer, corpus, store, embeddings), consumer)
+
+    # Assert
+    assert (consumer.commits, store.saved) == ([], [])
+    assert "secret-host" not in str(error.value)
+
+
+async def test_a_file_holding_a_nul_byte_is_skipped_and_not_embedded(
+    corpus: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Arrange: Postgres text cannot hold it, so storing it would fail on every restart.
+    event = added("a.md", write(corpus, "a.md", "# T\n\nbad\x00byte\n"))
+    consumer = FakeEventConsumer([event])
+    embeddings = FakeEmbeddings(VECTOR)
+
+    # Act
+    with caplog.at_level(
+        logging.WARNING, logger="app.services.embedding.document_consumer"
+    ):
+        summary = await run_through(
+            service_for(consumer, corpus, embeddings=embeddings), consumer
+        )
+
+    # Assert
+    assert (summary.skipped, embeddings.batches, consumer.commits) == (1, [], [event])
+    assert [record.getMessage() for record in caplog.records] == [
+        "skipped a.md: it holds a NUL byte"
+    ]
+
+
+async def test_a_file_the_model_keeps_refusing_is_skipped_committed_and_the_next_one_is_stored(
+    corpus: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Arrange
+    bad = added("bad.md", write(corpus, "bad.md", "# T\n\nPOISON\n"), offset=0)
+    good = added("good.md", write(corpus, "good.md"), offset=1)
+    consumer = FakeEventConsumer([bad, good])
+    store = FakeDocumentStore()
+    embeddings = FakeEmbeddings(VECTOR, refuses="POISON")
+
+    # Act
+    with caplog.at_level(
+        logging.WARNING, logger="app.services.embedding.document_consumer"
+    ):
+        summary = await run_through(
+            service_for(consumer, corpus, store, embeddings), consumer
+        )
+
+    # Assert
+    assert (summary.files, summary.skipped) == (1, 1)
+    assert [d.source_path for d in store.saved] == ["good.md"]
+    assert consumer.commits == [bad, good]
+    assert [record.getMessage() for record in caplog.records] == [
+        "the embedding model answered HTTP 500, trying once more",
+        "skipped bad.md: the embedding model refuses its text (HTTP 500)",
+    ]
+
+
+async def test_one_error_from_a_busy_model_does_not_skip_the_file(corpus: Path) -> None:
+    # Arrange
+    consumer = FakeEventConsumer([added("a.md", write(corpus, "a.md"))])
+    store = FakeDocumentStore()
+
+    # Act
+    summary = await run_through(
+        service_for(consumer, corpus, store, FakeEmbeddings(VECTOR, busy_calls=1)),
+        consumer,
+    )
+
+    # Assert
+    assert (summary.files, summary.skipped) == (1, 0)
+    assert [d.source_path for d in store.saved] == ["a.md"]
+
+
+async def test_a_file_the_database_rejects_is_skipped_and_committed(
+    corpus: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Arrange
+    event = added("a.md", write(corpus, "a.md"))
+    consumer = FakeEventConsumer([event])
+    store = FakeDocumentStore(save_error=DocumentRejectedError("22000"))
+
+    # Act
+    with caplog.at_level(
+        logging.WARNING, logger="app.services.embedding.document_consumer"
+    ):
+        summary = await run_through(service_for(consumer, corpus, store), consumer)
+
+    # Assert
+    assert (summary.files, summary.skipped, consumer.commits) == (0, 1, [event])
+    assert [record.getMessage() for record in caplog.records] == [
+        "skipped a.md: the database rejects its data (SQLSTATE 22000)"
+    ]

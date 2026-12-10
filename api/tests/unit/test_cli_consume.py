@@ -1,4 +1,4 @@
-"""`python -m app.cli --consume-documents` (RAG-3.3): the exit status, what it prints, the signals, and the other commands."""
+"""`python -m app.cli --consume-documents` (RAG-3.3, RAG-3.4): the exit status, what it prints, the signals, and the other commands."""
 
 import asyncio
 import hashlib
@@ -7,14 +7,17 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from utils.documents import FakeDocumentStore, FakeEmbeddings
 from utils.events import FakeEventConsumer
 
 from app.cli import consume_documents, main
 from app.cli.consume_documents import consume_until_stopped, run_document_consumer
 from app.config import Settings
 from app.core.events import ConsumedEvent
+from app.services.embedding.document_store import StoreUnavailableError
 
 TOPIC = "document.added"
+VECTOR = [1.0] + [0.0] * (Settings().vector_dimension - 1)
 
 
 def corpus_with(root: Path, *names: str) -> tuple[Path, list[ConsumedEvent]]:
@@ -28,27 +31,41 @@ def corpus_with(root: Path, *names: str) -> tuple[Path, list[ConsumedEvent]]:
     return root, events
 
 
+async def run(
+    settings: Settings,
+    fake: FakeEventConsumer,
+    store: FakeDocumentStore | None = None,
+    embeddings: FakeEmbeddings | None = None,
+) -> int:
+    async with asyncio.timeout(5):
+        return await run_document_consumer(
+            settings,
+            fake,
+            store if store is not None else FakeDocumentStore(),
+            embeddings if embeddings is not None else FakeEmbeddings(VECTOR),
+            fake.stop,
+        )
+
+
 async def test_it_prints_what_it_consumed_and_exits_zero(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # Arrange
     corpus, events = corpus_with(tmp_path, "a.md", "b.md")
     fake = FakeEventConsumer(events)
+    store = FakeDocumentStore()
 
     # Act
-    async with asyncio.timeout(5):
-        status = await run_document_consumer(
-            Settings(corpus_dir=corpus), fake, fake.stop
-        )
+    status = await run(Settings(corpus_dir=corpus), fake, store)
 
     # Assert
     captured = capsys.readouterr()
     assert (status, captured.out, captured.err) == (
         0,
-        "consumed 2 events, 2 chunks, 0 skipped\n",
+        "consumed 2 events, 2 chunks, 0 already stored, 0 skipped\n",
         "",
     )
-    assert fake.closed is True
+    assert (fake.closed, store.closed) == (True, True)
 
 
 async def test_the_chunk_settings_reach_the_chunker(
@@ -63,8 +80,7 @@ async def test_the_chunk_settings_reach_the_chunker(
     settings = Settings(corpus_dir=tmp_path, chunk_size=100, chunk_overlap=10)
 
     # Act
-    async with asyncio.timeout(5):
-        await run_document_consumer(settings, fake, fake.stop)
+    await run(settings, fake)
 
     # Assert
     assert capsys.readouterr().out.startswith("consumed 1 events, 6 chunks")
@@ -77,9 +93,7 @@ async def test_a_missing_corpus_is_one_line_naming_the_fetch_script_and_reads_no
     fake = FakeEventConsumer()
 
     # Act
-    status = await run_document_consumer(
-        Settings(corpus_dir=tmp_path / "nope"), fake, fake.stop
-    )
+    status = await run(Settings(corpus_dir=tmp_path / "nope"), fake)
 
     # Assert
     captured = capsys.readouterr()
@@ -97,7 +111,7 @@ async def test_an_empty_corpus_folder_is_the_same_error(
     fake = FakeEventConsumer()
 
     # Act
-    status = await run_document_consumer(Settings(corpus_dir=tmp_path), fake, fake.stop)
+    status = await run(Settings(corpus_dir=tmp_path), fake)
 
     # Assert
     assert status == 1
@@ -112,10 +126,7 @@ async def test_a_broker_that_goes_away_is_one_line_naming_the_setting(
     fake = FakeEventConsumer(events, fail_after=1)
 
     # Act
-    async with asyncio.timeout(5):
-        status = await run_document_consumer(
-            Settings(corpus_dir=corpus), fake, fake.stop
-        )
+    status = await run(Settings(corpus_dir=corpus), fake)
 
     # Assert
     captured = capsys.readouterr()
@@ -148,7 +159,14 @@ async def test_a_stop_signal_ends_an_idle_consumer_with_status_zero(
     monkeypatch.setattr(loop, "add_signal_handler", record)
     monkeypatch.setattr(loop, "remove_signal_handler", lambda _sig: True)
     fake = FakeEventConsumer()
-    task = asyncio.create_task(consume_until_stopped(Settings(corpus_dir=corpus), fake))
+    task = asyncio.create_task(
+        consume_until_stopped(
+            Settings(corpus_dir=corpus),
+            fake,
+            FakeDocumentStore(),
+            FakeEmbeddings(VECTOR),
+        )
+    )
     async with asyncio.timeout(5):
         await registered.wait()
 
@@ -161,7 +179,7 @@ async def test_a_stop_signal_ends_an_idle_consumer_with_status_zero(
     assert set(handlers) == {signal.SIGTERM, signal.SIGINT}
     assert (status, capsys.readouterr().out) == (
         0,
-        "consumed 0 events, 0 chunks, 0 skipped\n",
+        "consumed 0 events, 0 chunks, 0 already stored, 0 skipped\n",
     )
     assert fake.closed is True
 
@@ -186,13 +204,97 @@ def test_main_builds_the_consumer_from_the_settings(
         seen.append(settings.kafka_ingest_group_id)
         return fake
 
+    store = FakeDocumentStore()
+
     # Act
-    status = main(["--consume-documents"], consumer_factory=factory)
+    status = main(
+        ["--consume-documents"],
+        consumer_factory=factory,
+        store_factory=lambda _settings: store,
+        embeddings_factory=lambda _settings: FakeEmbeddings(VECTOR),
+    )
 
     # Assert
     assert (status, seen, levels) == (1, ["other-group"], ["WARNING"])
     assert "KAFKA_BOOTSTRAP_SERVERS" in capsys.readouterr().err
     assert fake.closed is True
+
+
+@pytest.mark.parametrize(
+    ("store", "embeddings", "setting"),
+    [
+        (
+            FakeDocumentStore(read_error=StoreUnavailableError(OSError())),
+            FakeEmbeddings(VECTOR),
+            "DATABASE_URL",
+        ),
+        (
+            FakeDocumentStore(),
+            FakeEmbeddings(VECTOR, ConnectionError("http://secret-host:11434")),
+            "OLLAMA_EMB",
+        ),
+    ],
+    ids=["database", "ollama"],
+)
+async def test_a_dependency_that_is_down_is_one_line_naming_the_setting_and_no_value(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    store: FakeDocumentStore,
+    embeddings: FakeEmbeddings,
+    setting: str,
+) -> None:
+    # Arrange
+    corpus, events = corpus_with(tmp_path, "a.md")
+    fake = FakeEventConsumer(events)
+    settings = Settings(
+        corpus_dir=corpus,
+        database_url="postgresql+asyncpg://user:SECRET@secret-host/db",
+        ollama_emb="http://secret-host:11434",
+    )
+
+    # Act
+    status = await run(settings, fake, store, embeddings)
+
+    # Assert
+    captured = capsys.readouterr()
+    assert (status, captured.out, captured.err.count("\n")) == (1, "", 1)
+    assert setting in captured.err
+    assert "secret-host" not in captured.err
+    assert "SECRET" not in captured.err
+    assert (fake.commits, fake.closed, store.closed) == ([], True, True)
+
+
+@pytest.mark.parametrize(
+    ("variables", "named"),
+    [
+        ({"LANGSMITH_TRACING": "true"}, "LANGSMITH_TRACING"),
+        ({"DATABASE_URL": ""}, "DATABASE_URL"),
+    ],
+    ids=["cloud tracing on", "no database"],
+)
+def test_main_refuses_to_start_before_it_reads_an_event(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    variables: dict[str, str],
+    named: str,
+) -> None:
+    # Arrange: the factory records whether a consumer was ever built.
+    for name, value in variables.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(consume_documents, "configure_logging", lambda _level: None)
+    built: list[FakeEventConsumer] = []
+
+    def factory(_settings: Settings) -> FakeEventConsumer:
+        built.append(FakeEventConsumer())
+        return built[-1]
+
+    # Act
+    status = main(["--consume-documents"], consumer_factory=factory)
+
+    # Assert
+    captured = capsys.readouterr()
+    assert (status, built, captured.err.count("\n")) == (1, [], 1)
+    assert named in captured.err
 
 
 @pytest.mark.parametrize(

@@ -670,3 +670,18 @@ def test_retrieval_top_k_outside_one_to_twenty_is_rejected(
 
     with pytest.raises(ValidationError, match="retrieval_top_k"):
         Settings()
+
+
+def test_the_embedding_batch_size_defaults_to_thirty_two() -> None:
+    assert Settings().embedding_batch_size == 32
+
+
+def test_an_embedding_batch_size_of_zero_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    monkeypatch.setenv("EMBEDDING_BATCH_SIZE", "0")
+
+    # Act / Assert
+    with pytest.raises(ValidationError, match="embedding_batch_size"):
+        Settings()

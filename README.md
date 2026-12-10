@@ -3,7 +3,7 @@
 A test project for learning and practising RAG (Retrieval-Augmented Generation): a local RAG over the [NestJS docs](https://docs.nestjs.com). It measures a simple baseline first, then improves search one technique at a time.
 
 ## Status
-The repo holds the starter code: a FastAPI backend with password sign-in, roles and file storage, and a Next.js client that is still a scaffold. Ingestion, search, chat and evaluation are **not built yet**.
+A FastAPI backend with password sign-in, roles and file storage, a Next.js client with a sign-in page, ingestion of the docs into pgvector, and a streaming chat API over them. A search endpoint, the chat page and evaluation are **not built yet**.
 
 ## Planned stack
 | Layer | Choice |
