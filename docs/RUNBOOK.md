@@ -37,7 +37,15 @@ TOKEN=$(curl -s localhost:3001/api/v1/auth/sign-in -H 'content-type: application
 curl -N localhost:3001/api/v1/chat/stream -H "authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"question":"How do I create a guard in Nest?"}'
 ```
-`-N` turns off curl's buffering so the `token` events appear as they arrive. After the last one, a `sources` event lists the files and heading paths given to the model (empty when the answer is "not found in the docs", ADR-122), then `done`. A 503 before any event means Postgres or the embedding model is unreachable; an `error` event inside the stream means the chat model failed (ADR-117). The first request after a pause is slow while Ollama loads the models.
+`-N` turns off curl's buffering so the `token` events appear as they arrive. After the last one, a `sources` event lists the files and heading paths given to the model (empty when the answer is "not found in the docs", ADR-122), then `done` with `{"session_id"}`: send it as `session_id` with the next question to continue the chat (ADR-124). A 503 before any event means Postgres or the embedding model is unreachable; an `error` event inside the stream means the chat model or storing the turn failed (ADR-117, ADR-124). The first request after a pause is slow while Ollama loads the models.
+
+## Reading stored chats from the command line
+With `TOKEN` from the sign-in call above. A chat is visible to the account that asked only:
+```bash
+curl -s localhost:3001/api/v1/chat/sessions -H "authorization: Bearer $TOKEN"
+curl -s localhost:3001/api/v1/chat/sessions/<session_id>/messages -H "authorization: Bearer $TOKEN"
+```
+Both take `limit` (20 by default, 100 at most) and `offset`; `total` counts all rows.
 
 ## Searching from the command line
 Same needs as above, except the chat model. With `TOKEN` from the sign-in call above:

@@ -1,7 +1,7 @@
 # ADR-117 — Stream the chat answer as server-sent events from `POST /chat/stream`
 
 - **Date:** 2026-12-09
-- **Status:** accepted
+- **Status:** accepted; amended by ADR-124 (the turn is stored, and `done` carries `session_id`)
 - **Deciders:** maintainer
 - **Ticket:** RAG-4.2
 

@@ -3,7 +3,7 @@
 Pure on purpose, like `chat_prompt`: no I/O, so the rule is tested without a model.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
@@ -26,6 +26,12 @@ def _is_not_found(answer: str) -> bool:
     return answer.strip(_WRAPPING).casefold() == NOT_FOUND_TEXT
 
 
+def distinct_sources(entries: Iterable[SourceEntry]) -> list[SourceEntry]:
+    """Each file and heading path once, at its first place: two pieces of one long section are one source."""
+    # A dict keeps the order the keys were first added in.
+    return list(dict.fromkeys(entries))
+
+
 def list_sources(answer: str, chunks: Sequence[RetrievedChunk]) -> list[SourceEntry]:
     """Every distinct file and heading path of the chunks the model was given, in their order (nearest first).
 
@@ -33,9 +39,6 @@ def list_sources(answer: str, chunks: Sequence[RetrievedChunk]) -> list[SourceEn
     """
     if _is_not_found(answer):
         return []
-    # A dict keeps the first place of a repeated entry: two pieces of one long section are one source.
-    return list(
-        dict.fromkeys(
-            SourceEntry(chunk.source_path, chunk.headings) for chunk in chunks
-        )
+    return distinct_sources(
+        SourceEntry(chunk.source_path, chunk.headings) for chunk in chunks
     )

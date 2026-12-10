@@ -37,7 +37,7 @@ class RetrievedChunk:
     distance: float
 
 
-def _headings(metadata: dict[str, object]) -> tuple[str, ...]:
+def headings_of(metadata: dict[str, object]) -> tuple[str, ...]:
     # The heading path is written by the chunker (3.3); a chunk without one simply shows its file.
     value = metadata.get("headings")
     if not isinstance(value, list):
@@ -98,7 +98,7 @@ class RetrievalService:
             RetrievedChunk(
                 chunk_id=row.id,
                 source_path=row.source_path,
-                headings=_headings(row.chunk_metadata),
+                headings=headings_of(row.chunk_metadata),
                 content=row.content,
                 distance=row.distance,
             )
