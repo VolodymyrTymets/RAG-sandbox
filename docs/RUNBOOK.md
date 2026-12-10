@@ -45,7 +45,7 @@ Same needs as above, except the chat model. With `TOKEN` from the sign-in call a
 curl -s localhost:3001/api/v1/search -H "authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"question":"How do I create a guard in Nest?","top_k":3}'
 ```
-`results` holds the nearest chunks, nearest first, each with `source_path`, `headings`, `content` and `distance` (cosine, 0 is closest). `top_k` is optional (1 to 20). There is no relevance threshold, so an off-topic question returns chunks too, with larger distances.
+`results` holds the nearest chunks, nearest first, each with `source_path`, `headings`, `content` and `distance` (cosine, 0 is closest). `top_k` is optional (1 to 20). Search has no distance limit, so an off-topic question returns chunks too, with larger distances. The chat does: when the nearest chunk is farther than `RETRIEVAL_MAX_DISTANCE` (0.55) it answers "not found in the docs" without the model and logs `nothing relevant: the nearest chunk is at …` (ADR-123). If a question the docs cover is refused, check its distance here first.
 
 ## Ports and a second checkout
 `./set-ports.sh <BASE>` sets client BASE, API BASE+1, Postgres BASE+2, Redis BASE+3, Kafka BASE+4 (for example `3000` here, `4000` in a second checkout). It writes `.env`, `api/.env`, `client/.env` (`API_URL` for a client run on the host, on the new API port) and, if the development env file exists, its `CORS_ORIGINS` line. `client/.env.development` keeps `http://api:3001`: the container port never changes. Restart the stack afterwards.

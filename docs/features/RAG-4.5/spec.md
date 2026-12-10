@@ -16,16 +16,16 @@ Non-negotiable P3, and ranked goals 1 and 2: see what a distance can and cannot 
   the stream's events and their schemas; stored history (4.4); `client/`; the golden dataset and eval runner (5.x).
 
 ## Acceptance criteria
-- [ ] AC1 Given the nearest chunk is farther than `RETRIEVAL_MAX_DISTANCE`, when a question is asked on
+- [x] AC1 Given the nearest chunk is farther than `RETRIEVAL_MAX_DISTANCE`, when a question is asked on
       `POST /api/v1/chat/stream`, then the stream is one `token` "not found in the docs", `sources` with an empty list,
       `done`, and the chat model is not called.
-- [ ] AC2 Given the nearest chunk is at or within the limit, then the model gets the same `RETRIEVAL_TOP_K` chunks as
+- [x] AC2 Given the nearest chunk is at or within the limit, then the model gets the same `RETRIEVAL_TOP_K` chunks as
       before, including those farther than the limit.
-- [ ] AC3 `RETRIEVAL_MAX_DISTANCE` defaults to 0.55; a value outside 0 to 2 stops the boot; 2 turns the limit off.
-- [ ] AC4 `POST /api/v1/search` returns the same results as before.
-- [ ] AC5 On the real corpus, "What is the capital of Australia?" and "Write me a poem about the sea." answer
+- [x] AC3 `RETRIEVAL_MAX_DISTANCE` defaults to 0.55; a value outside 0 to 2 stops the boot; 2 turns the limit off.
+- [x] AC4 `POST /api/v1/search` returns the same results as before.
+- [x] AC5 On the real corpus, "What is the capital of Australia?" and "Write me a poem about the sea." answer
       "not found in the docs", and "What is CQRS?" and "How do I create a guard?" are still answered.
-- [ ] AC6 No question or chunk text appears in a log line (D8).
+- [x] AC6 No question or chunk text appears in a log line (D8).
 
 ## Measured before the change (2026-12-10, 6489 chunks, bge-m3, qwen3:8b, one run each)
 Distance of the nearest chunk; lower is closer.
@@ -49,7 +49,7 @@ clearly unrelated questions; the prompt stays the guard for the close ones.
 |------|--------------------|-----------|
 | Empty corpus | "not found in the docs", as today | ADR-117 |
 | Nearest distance exactly the limit | answered by the model | assumption |
-| "hello" and other short talk under the limit | unchanged: the model may reply to it | assumption (Q2) |
+| "hello" and other short talk under the limit | unchanged: the model may reply to it, or refuse | assumption (Q2) |
 | A covered question phrased so that its nearest chunk is beyond the limit | refused; accepted, measured in 5.x | assumption |
 | Embedding model or Postgres down | 503 before the stream, as today | ADR-117 |
 
