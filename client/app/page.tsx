@@ -4,12 +4,16 @@ import { Suspense } from "react";
 import { signOut } from "@/app/actions/auth";
 import { apiFetch, ApiUnreachableError } from "@/lib/api";
 import { parseAccount, UNEXPECTED_MESSAGE, UNREACHABLE_MESSAGE } from "@/lib/auth-response";
-import { getAccessToken } from "@/lib/session";
+import { getAccessToken, hasRefreshToken } from "@/lib/session";
 
 // The real session check: the API accepts the access token or it does not (the proxy only saw a cookie).
 async function Account() {
   const token = await getAccessToken();
   if (token === null) {
+    // A refresh token with no access token means the proxy could not reach the API to renew it: keep the session.
+    if (await hasRefreshToken()) {
+      return <p role="alert" className="text-red-600">{UNREACHABLE_MESSAGE}</p>;
+    }
     redirect("/session/expired");
   }
   let response: Response;
