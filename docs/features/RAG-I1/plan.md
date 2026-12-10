@@ -82,10 +82,10 @@ Branch: `chore/RAG-I1-feature-folders`. Commits: `chore: RAG-I1 ...`.
 - evidence: those requests and responses and the `ingest` log lines; pass counts for R1 to R3 against the R0 baseline.
 
 ## Docs to update in this PR
-- [ ] docs/features/RAG-I1/spec.md (acceptance criteria checked off)
-- [ ] docs/ARCHITECTURE.md — layout and moved paths
-- [ ] docs/decisions/ADR-119 — feature folders
-- [ ] docs/DOMAIN_GLOSSARY.md — no new terms
+- [x] docs/features/RAG-I1/spec.md (acceptance criteria checked off)
+- [x] docs/ARCHITECTURE.md — layout and moved paths
+- [x] docs/decisions/ADR-119 — feature folders
+- [x] docs/DOMAIN_GLOSSARY.md — no new terms
 
 ## Risks
 | Risk | Impact | Cheapest way to find out early |
