@@ -179,3 +179,5 @@ The scope breakdown gives no value for size and overlap, hence open question 3 o
 - PR review: `app/core/events.py` became the package `app/core/events/` and `app/cli.py` the package `app/cli/` (one module per command,
   `--export-openapi` included). A move only: no definition changed but `OPENAPI_PATH` (one folder deeper) and `main`. Callers of
   `app.core.events` are unchanged; tests of the commands import from the new modules.
+- PR review: the Kafka values that were module constants or literals (timeout, `acks`, idempotence, partitions, replication,
+  offset reset, poll and idle-check waits) are `kafka_*` settings in `app/config.py`, each with a description. Same defaults.

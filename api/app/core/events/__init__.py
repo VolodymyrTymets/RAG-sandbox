@@ -7,9 +7,8 @@ It follows `app/core/queue.py`: callers take the protocol, tests inject `FakeEve
 so nothing opens a connection at import or at boot.
 """
 
-from app.core.events.consumer import IDLE_CHECK_AFTER_SECONDS, KafkaEventConsumer
+from app.core.events.consumer import KafkaEventConsumer
 from app.core.events.protocols import (
-    KAFKA_TIMEOUT_SECONDS,
     UNAVAILABLE_MESSAGE,
     ConsumedEvent,
     EventBusError,
@@ -21,8 +20,6 @@ from app.core.events.protocols import (
 from app.core.events.publisher import KafkaEventPublisher
 
 __all__ = [
-    "IDLE_CHECK_AFTER_SECONDS",
-    "KAFKA_TIMEOUT_SECONDS",
     "UNAVAILABLE_MESSAGE",
     "ConsumedEvent",
     "EventBusError",

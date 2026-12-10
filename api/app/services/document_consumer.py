@@ -19,8 +19,6 @@ from app.services.chunking import ChunkDraft, MarkdownChunker
 
 logger = logging.getLogger(__name__)
 
-# How long one wait for an event lasts. It is also how long an idle consumer takes to notice a stop request.
-POLL_SECONDS = 1.0
 # An unparseable event is logged by its key, which should be a path; this bounds what a malformed one can put in the log.
 MAX_LOGGED_KEY_CHARS = 200
 
@@ -42,8 +40,14 @@ class _SkipError(Exception):
 
 class DocumentConsumerService:
     def __init__(
-        self, consumer: EventConsumer, chunker: MarkdownChunker, corpus_dir: Path
+        self,
+        consumer: EventConsumer,
+        chunker: MarkdownChunker,
+        corpus_dir: Path,
+        *,
+        poll_seconds: float,
     ) -> None:
+        self._poll_seconds = poll_seconds
         self._consumer = consumer
         self._chunker = chunker
         self._corpus_dir = corpus_dir
@@ -52,7 +56,7 @@ class DocumentConsumerService:
         """Handle events until `stop` is set; the event in hand is finished first. A broker error ends the run."""
         files = chunks = skipped = 0
         while not stop.is_set():
-            event = await self._consumer.poll(POLL_SECONDS)
+            event = await self._consumer.poll(self._poll_seconds)
             if event is None:
                 continue
             made = await self._handle(event)

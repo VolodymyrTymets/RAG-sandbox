@@ -44,7 +44,10 @@ def corpus(tmp_path: Path) -> Path:
 
 def service_for(consumer: FakeEventConsumer, corpus: Path) -> DocumentConsumerService:
     return DocumentConsumerService(
-        consumer, MarkdownChunker(size=1000, overlap=200), corpus
+        consumer,
+        MarkdownChunker(size=1000, overlap=200),
+        corpus,
+        poll_seconds=1.0,
     )
 
 

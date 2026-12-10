@@ -11,7 +11,6 @@ from pydantic import BaseModel
 
 from app.config import Settings
 from app.core.events.protocols import (
-    KAFKA_TIMEOUT_SECONDS,
     KAFKA_UNAVAILABLE,
     UNAVAILABLE_MESSAGE,
     EventBusRejectedError,
@@ -23,18 +22,24 @@ logger = logging.getLogger(__name__)
 
 
 class KafkaEventPublisher:
-    """Publishes JSON events to Kafka. At-least-once: `acks=all` and an idempotent producer, acknowledged one by one."""
+    """Publishes JSON events to Kafka, acknowledged one by one. At-least-once with the default `kafka_acks` of `all`."""
 
     def __init__(
         self,
         settings: Settings,
         *,
-        timeout: float = KAFKA_TIMEOUT_SECONDS,
         producer_factory: Callable[..., AIOKafkaProducer] = AIOKafkaProducer,
         admin_factory: Callable[..., AIOKafkaAdminClient] = AIOKafkaAdminClient,
     ) -> None:
         self._bootstrap_servers = settings.kafka_bootstrap_servers
-        self._timeout = timeout
+        self._timeout = settings.kafka_request_timeout_seconds
+        # aiokafka takes 0 and 1 as numbers.
+        self._acks: int | str = (
+            "all" if settings.kafka_acks == "all" else int(settings.kafka_acks)
+        )
+        self._enable_idempotence = settings.kafka_enable_idempotence
+        self._partitions = settings.kafka_topic_partitions
+        self._replication_factor = settings.kafka_topic_replication_factor
         self._producer_factory = producer_factory
         self._admin_factory = admin_factory
         # Owned by the event loop that runs the command: one producer, started by the first `publish`.
@@ -50,8 +55,8 @@ class KafkaEventPublisher:
             if self._producer is None:
                 producer = self._producer_factory(
                     bootstrap_servers=self._bootstrap_servers,
-                    acks="all",
-                    enable_idempotence=True,
+                    acks=self._acks,
+                    enable_idempotence=self._enable_idempotence,
                     request_timeout_ms=self._timeout_ms,
                 )
                 try:
@@ -64,7 +69,7 @@ class KafkaEventPublisher:
             return self._producer
 
     async def ensure_topic(self, topic: str) -> None:
-        """Create `topic` with one partition and one replica (one node, ADR-109); an existing topic is left as it is."""
+        """Create `topic` with the configured partitions and replicas; an existing topic is left as it is."""
         client = self._admin_factory(
             bootstrap_servers=self._bootstrap_servers,
             request_timeout_ms=self._timeout_ms,
@@ -73,7 +78,13 @@ class KafkaEventPublisher:
             async with asyncio.timeout(self._timeout):
                 await client.start()
                 response = await client.create_topics(
-                    [NewTopic(name=topic, num_partitions=1, replication_factor=1)]
+                    [
+                        NewTopic(
+                            name=topic,
+                            num_partitions=self._partitions,
+                            replication_factor=self._replication_factor,
+                        )
+                    ]
                 )
         except KAFKA_UNAVAILABLE as error:
             raise EventBusUnavailableError(UNAVAILABLE_MESSAGE) from error

@@ -7,9 +7,6 @@ from typing import Protocol
 from aiokafka.errors import KafkaConnectionError, KafkaError, KafkaTimeoutError
 from pydantic import BaseModel
 
-# How long one Kafka call has to answer. A dead broker fails the command in about this time instead of hanging.
-KAFKA_TIMEOUT_SECONDS = 5.0
-
 UNAVAILABLE_MESSAGE = "cannot reach Kafka: check that the broker is running and that KAFKA_BOOTSTRAP_SERVERS points at it"
 
 # What "Kafka is down" looks like. A refused connection and asyncio's timeout are OSError. Every other Kafka error is

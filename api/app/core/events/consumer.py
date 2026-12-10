@@ -10,7 +10,6 @@ from aiokafka.errors import KafkaError
 
 from app.config import Settings
 from app.core.events.protocols import (
-    KAFKA_TIMEOUT_SECONDS,
     KAFKA_UNAVAILABLE,
     UNAVAILABLE_MESSAGE,
     ConsumedEvent,
@@ -19,12 +18,6 @@ from app.core.events.protocols import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-# How long a consumer may read nothing before it asks the broker whether it is still there. aiokafka's fetcher retries
-# a lost broker forever and logs each failure, so `getmany` just keeps returning nothing (measured in RAG-3.3): without
-# this check an idle consumer of a dead broker would never end.
-IDLE_CHECK_AFTER_SECONDS = 10.0
 
 
 class KafkaEventConsumer:
@@ -36,16 +29,15 @@ class KafkaEventConsumer:
         *,
         topic: str,
         group_id: str,
-        timeout: float = KAFKA_TIMEOUT_SECONDS,
-        idle_check_after: float = IDLE_CHECK_AFTER_SECONDS,
         clock: Callable[[], float] = time.monotonic,
         consumer_factory: Callable[..., AIOKafkaConsumer] = AIOKafkaConsumer,
     ) -> None:
         self._bootstrap_servers = settings.kafka_bootstrap_servers
         self._topic = topic
         self._group_id = group_id
-        self._timeout = timeout
-        self._idle_check_after = idle_check_after
+        self._timeout = settings.kafka_request_timeout_seconds
+        self._auto_offset_reset = settings.kafka_auto_offset_reset
+        self._idle_check_after = settings.kafka_idle_check_seconds
         self._clock = clock
         self._consumer_factory = consumer_factory
         # Owned by the event loop that runs the command: one consumer, started by the first `poll`.
@@ -67,8 +59,8 @@ class KafkaEventConsumer:
                     group_id=self._group_id,
                     # The caller commits, after it has handled the event.
                     enable_auto_commit=False,
-                    # A new group reads what the topic retains, so the events of earlier runs are not missed.
-                    auto_offset_reset="earliest",
+                    # "earliest" (the default): a new group does not miss the events of earlier runs.
+                    auto_offset_reset=self._auto_offset_reset,
                     request_timeout_ms=self._timeout_ms,
                 )
                 try:
@@ -113,6 +105,8 @@ class KafkaEventConsumer:
         return None
 
     async def _check_broker_if_idle(self, consumer: AIOKafkaConsumer) -> None:
+        # aiokafka's fetcher retries a lost broker forever and logs each failure, so `getmany` just keeps returning
+        # nothing (measured in RAG-3.3): without this check an idle consumer of a dead broker would never end.
         now = self._clock()
         if self._idle_since is None:
             self._idle_since = now

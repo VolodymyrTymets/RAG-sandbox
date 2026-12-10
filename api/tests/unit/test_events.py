@@ -41,8 +41,8 @@ class Sample(BaseModel):
     name: str
 
 
-def settings() -> Settings:
-    return Settings(kafka_bootstrap_servers=SERVERS)
+def settings(**values: Any) -> Settings:
+    return Settings(kafka_bootstrap_servers=SERVERS, **values)
 
 
 def new_producer() -> Any:
@@ -73,8 +73,7 @@ def publisher_with(
     producer = producer if producer is not None else new_producer()
     admin = admin if admin is not None else new_admin()
     return KafkaEventPublisher(
-        settings(),
-        timeout=timeout,
+        settings(kafka_request_timeout_seconds=timeout),
         producer_factory=lambda **_kwargs: producer,
         admin_factory=lambda **_kwargs: admin,
     )
@@ -414,10 +413,9 @@ def consumer_with(
 ) -> KafkaEventConsumer:
     consumer = consumer if consumer is not None else new_consumer()
     return KafkaEventConsumer(
-        settings(),
+        settings(kafka_request_timeout_seconds=timeout),
         topic=TOPIC,
         group_id=GROUP,
-        timeout=timeout,
         clock=clock or Clock(),
         consumer_factory=lambda *_topics, **_kwargs: consumer,
     )
@@ -751,3 +749,68 @@ async def test_the_kafka_consumer_and_the_fake_can_stand_where_the_protocol_is_e
 
     # Act / Assert
     assert [await each.poll(0.01) for each in consumers] == [None, None]
+
+
+async def test_the_producer_and_the_new_topic_take_their_values_from_the_settings() -> (
+    None
+):
+    # Arrange
+    created: list[dict[str, object]] = []
+    admin = new_admin()
+
+    def factory(**kwargs: object) -> Any:
+        created.append(kwargs)
+        return new_producer()
+
+    publisher = KafkaEventPublisher(
+        settings(
+            kafka_acks="1",
+            kafka_enable_idempotence=False,
+            kafka_request_timeout_seconds=2.0,
+            kafka_topic_partitions=3,
+            kafka_topic_replication_factor=2,
+        ),
+        producer_factory=factory,
+        admin_factory=lambda **_kwargs: admin,
+    )
+
+    # Act
+    await publisher.ensure_topic(TOPIC)
+    await publisher.publish(TOPIC, "a.md", Sample(name="a"))
+
+    # Assert: aiokafka takes `acks` 0 and 1 as numbers.
+    assert (
+        created[0]["acks"],
+        created[0]["enable_idempotence"],
+        created[0]["request_timeout_ms"],
+    ) == (1, False, 2000)
+    [new_topic] = admin.create_topics.await_args.args[0]
+    assert (new_topic.num_partitions, new_topic.replication_factor) == (3, 2)
+
+
+async def test_the_consumer_takes_its_offset_reset_and_timeout_from_the_settings() -> (
+    None
+):
+    # Arrange
+    created: list[dict[str, object]] = []
+
+    def factory(*_topics: object, **kwargs: object) -> Any:
+        created.append(kwargs)
+        return new_consumer()
+
+    events = KafkaEventConsumer(
+        settings(kafka_auto_offset_reset="latest", kafka_request_timeout_seconds=2.0),
+        topic=TOPIC,
+        group_id=GROUP,
+        clock=Clock(),
+        consumer_factory=factory,
+    )
+
+    # Act
+    await events.poll(0.01)
+
+    # Assert
+    assert (created[0]["auto_offset_reset"], created[0]["request_timeout_ms"]) == (
+        "latest",
+        2000,
+    )

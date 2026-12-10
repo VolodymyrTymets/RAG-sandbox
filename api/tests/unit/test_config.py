@@ -569,3 +569,90 @@ def test_a_bad_rag_setting_is_refused_and_names_the_field(
     # Act / Assert
     with pytest.raises(ValidationError, match=name.lower()):
         Settings()
+
+
+def kafka_values(settings: Settings) -> tuple[object, ...]:
+    return (
+        settings.kafka_request_timeout_seconds,
+        settings.kafka_acks,
+        settings.kafka_enable_idempotence,
+        settings.kafka_topic_partitions,
+        settings.kafka_topic_replication_factor,
+        settings.kafka_auto_offset_reset,
+        settings.kafka_poll_seconds,
+        settings.kafka_idle_check_seconds,
+    )
+
+
+def test_the_kafka_client_settings_default_to_a_safe_single_broker_setup() -> None:
+    # Arrange / Act
+    settings = Settings()
+
+    # Assert
+    assert kafka_values(settings) == (5.0, "all", True, 1, 1, "earliest", 1.0, 10.0)
+
+
+def test_the_kafka_client_settings_can_be_set_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange
+    monkeypatch.setenv("KAFKA_REQUEST_TIMEOUT_SECONDS", "2.5")
+    monkeypatch.setenv("KAFKA_ACKS", "1")
+    monkeypatch.setenv("KAFKA_ENABLE_IDEMPOTENCE", "false")
+    monkeypatch.setenv("KAFKA_TOPIC_PARTITIONS", "3")
+    monkeypatch.setenv("KAFKA_TOPIC_REPLICATION_FACTOR", "2")
+    monkeypatch.setenv("KAFKA_AUTO_OFFSET_RESET", "latest")
+    monkeypatch.setenv("KAFKA_POLL_SECONDS", "0.5")
+    monkeypatch.setenv("KAFKA_IDLE_CHECK_SECONDS", "30")
+
+    # Act
+    settings = Settings()
+
+    # Assert
+    assert kafka_values(settings) == (2.5, "1", False, 3, 2, "latest", 0.5, 30.0)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("KAFKA_REQUEST_TIMEOUT_SECONDS", "0"),
+        ("KAFKA_ACKS", "2"),
+        ("KAFKA_TOPIC_PARTITIONS", "0"),
+        ("KAFKA_TOPIC_REPLICATION_FACTOR", "0"),
+        ("KAFKA_AUTO_OFFSET_RESET", "none"),
+        ("KAFKA_POLL_SECONDS", "0"),
+        ("KAFKA_IDLE_CHECK_SECONDS", "0"),
+    ],
+)
+def test_a_bad_kafka_setting_is_refused_and_names_the_field(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    # Arrange
+    monkeypatch.setenv(name, value)
+
+    # Act / Assert
+    with pytest.raises(ValidationError, match=name.lower()):
+        Settings()
+
+
+def test_idempotence_with_fewer_acks_than_all_is_refused_at_boot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange: aiokafka refuses the pair only when the first event is sent.
+    monkeypatch.setenv("KAFKA_ACKS", "1")
+
+    # Act / Assert
+    with pytest.raises(ValidationError, match="kafka_enable_idempotence.*kafka_acks"):
+        Settings()
+
+
+def test_every_kafka_setting_says_what_it_is_for() -> None:
+    # Arrange / Act
+    undescribed = [
+        name
+        for name, field in Settings.model_fields.items()
+        if name.startswith("kafka_") and not field.description
+    ]
+
+    # Assert
+    assert undescribed == []

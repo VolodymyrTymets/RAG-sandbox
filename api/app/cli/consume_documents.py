@@ -42,6 +42,7 @@ async def run_document_consumer(
             events,
             MarkdownChunker(size=settings.chunk_size, overlap=settings.chunk_overlap),
             settings.corpus_dir,
+            poll_seconds=settings.kafka_poll_seconds,
         )
         summary = await service.run(stop)
     except (CorpusMissingError, EventBusError) as error:
