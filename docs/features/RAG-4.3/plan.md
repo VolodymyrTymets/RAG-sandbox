@@ -67,13 +67,13 @@ already names the `sources` event). Branch: `feat/RAG-4.3-chat-sources` from `ma
   under "Not verified" and the task is not called done (B1). AC5 stays proved by R2's test.
 
 ## Docs to update in this PR
-- [ ] docs/features/RAG-4.3/spec.md (acceptance criteria checked off)
-- [ ] docs/ARCHITECTURE.md: key flow "Chat" (the `sources` event); "Planned" keeps only storage (4.4)
-- [ ] docs/DOMAIN_GLOSSARY.md: new line "Source entry" (`SourceEntry`: one file and heading path listed in the
+- [x] docs/features/RAG-4.3/spec.md (acceptance criteria checked off)
+- [x] docs/ARCHITECTURE.md: key flow "Chat" (the `sources` event); "Planned" keeps only storage (4.4)
+- [x] docs/DOMAIN_GLOSSARY.md: new line "Source entry" (`SourceEntry`: one file and heading path listed in the
       `sources` event, one per distinct pair), apart from "Source" (one `ChatMessageSource` row per chunk, unchanged);
       "Chat stream" gains `sources`
-- [ ] docs/RUNBOOK.md: the `sources` event in the `curl` note
-- [ ] docs/decisions/ADR-122: the event shape, sent after the tokens, empty for not found, every chunk given (not
+- [x] docs/RUNBOOK.md: the `sources` event in the `curl` note
+- [x] docs/decisions/ADR-122: the event shape, sent after the tokens, empty for not found, every chunk given (not
       cited ones), one entry per file and heading path; 4.4 stores the chunk ids and writes none when the list is empty;
       rejected: sources before the tokens, model citations, one entry per chunk with id and distance
 

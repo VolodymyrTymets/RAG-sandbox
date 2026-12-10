@@ -14,14 +14,14 @@ Ranked goals 1 and 2: seeing what retrieval gave the model is how a bad answer i
   prompt, P2); links or anchors to docs.nestjs.com; chunk ids, text or distances in the stream; `POST /search`.
 
 ## Acceptance criteria
-- [ ] AC1 Given a question answered from chunks, then after the last `token` and before `done` the stream has exactly
+- [x] AC1 Given a question answered from chunks, then after the last `token` and before `done` the stream has exactly
       one `sources` event: `{"sources": [{"source_path", "headings"}]}`.
-- [ ] AC2 The list holds the file and heading path of every chunk that was put in the prompt, nearest first.
-- [ ] AC3 Two chunks with the same file and heading path appear once, at the place of the nearer one.
-- [ ] AC4 When the answer is "not found in the docs" (no chunk, an empty model answer, or the model replying with
+- [x] AC2 The list holds the file and heading path of every chunk that was put in the prompt, nearest first.
+- [x] AC3 Two chunks with the same file and heading path appear once, at the place of the nearer one.
+- [x] AC4 When the answer is "not found in the docs" (no chunk, an empty model answer, or the model replying with
       that text), `sources` is an empty list.
-- [ ] AC5 A stream that ends with `error` has no `sources` event.
-- [ ] AC6 Nothing else changes: the other events, the status codes, the prompt, `RETRIEVAL_TOP_K` and the model
+- [x] AC5 A stream that ends with `error` has no `sources` event.
+- [x] AC6 Nothing else changes: the other events, the status codes, the prompt, `RETRIEVAL_TOP_K` and the model
       options stay as ADR-117 set them (P2). No source path or answer appears in a log line (D8).
 
 ## Edge cases
