@@ -2,7 +2,11 @@
 
 import pytest
 
-from app.services.chat.chat_sources import SourceEntry, list_sources
+from app.services.chat.chat_sources import (
+    SourceEntry,
+    distinct_sources,
+    list_sources,
+)
 from app.services.chat.retrieval import RetrievedChunk
 
 ANSWER = "A guard decides whether a request goes on."
@@ -73,3 +77,10 @@ def test_an_answer_that_goes_on_after_the_refusal_keeps_its_sources() -> None:
     assert list_sources(answer, [chunk("c1", "guards.md")]) == [
         SourceEntry("guards.md", ())
     ]
+
+
+def test_distinct_sources_keeps_the_first_place_of_a_repeated_entry() -> None:
+    guards = SourceEntry("guards.md", ("Guards",))
+    pipes = SourceEntry("pipes.md", ("Pipes",))
+
+    assert distinct_sources([guards, pipes, guards]) == [guards, pipes]
