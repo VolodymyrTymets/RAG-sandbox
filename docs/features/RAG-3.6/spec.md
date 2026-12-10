@@ -17,18 +17,18 @@ Done when (scope breakdown): "5 sample questions return relevant chunks".
   tuning the HNSW index, paging, filters.
 
 ## Acceptance criteria
-- [ ] AC1 Given a signed-in account (admin or client), when it posts `{"question"}` to `/api/v1/search`, then it gets 200 with
+- [x] AC1 Given a signed-in account (admin or client), when it posts `{"question"}` to `/api/v1/search`, then it gets 200 with
       `results`, nearest first, each with `chunk_id`, `source_path`, `headings`, `content` and `distance`.
-- [ ] AC2 Without `top_k` there are at most `RETRIEVAL_TOP_K` results; with `top_k` (1 to 20) at most that many.
-- [ ] AC3 Soft-deleted chunks and chunks of soft-deleted documents are never returned.
-- [ ] AC4 No token is 401, checked before the body and before the question is embedded. A question that is empty, only
+- [x] AC2 Without `top_k` there are at most `RETRIEVAL_TOP_K` results; with `top_k` (1 to 20) at most that many.
+- [x] AC3 Soft-deleted chunks and chunks of soft-deleted documents are never returned.
+- [x] AC4 No token is 401, checked before the body and before the question is embedded. A question that is empty, only
       spaces or over 2000 characters, or a `top_k` outside 1 to 20, is 422.
-- [ ] AC5 Ollama or Postgres down is 503 `SERVICE_UNAVAILABLE` in the standard error body.
-- [ ] AC6 An empty corpus gives 200 with `results: []`.
-- [ ] AC7 The question and the chunk text appear in no log line.
-- [ ] AC8 On the ingested corpus, sample questions 1 to 4 have their expected file among the default top 5. Question 5 is
+- [x] AC5 Ollama or Postgres down is 503 `SERVICE_UNAVAILABLE` in the standard error body.
+- [x] AC6 An empty corpus gives 200 with `results: []`.
+- [x] AC7 The question and the chunk text appear in no log line.
+- [x] AC8 On the ingested corpus, sample questions 1 to 4 have their expected file among the default top 5. Question 5 is
       run and recorded as a known miss for Phase 6 (maintainer's decision, 2026-12-10: 4 of 5 closes the ticket).
-- [ ] AC9 The chat answers from the same chunks in the same order as before.
+- [x] AC9 The chat answers from the same chunks in the same order as before.
 
 ## Sample questions (fixed before any run, so they cannot be picked to fit the results)
 | # | Question | Expected file |

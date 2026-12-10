@@ -39,6 +39,14 @@ curl -N localhost:3001/api/v1/chat/stream -H "authorization: Bearer $TOKEN" \
 ```
 `-N` turns off curl's buffering so the `token` events appear as they arrive. A 503 before any event means Postgres or the embedding model is unreachable; an `error` event inside the stream means the chat model failed (ADR-117). The first request after a pause is slow while Ollama loads the models.
 
+## Searching from the command line
+Same needs as above, except the chat model. With `TOKEN` from the sign-in call above:
+```bash
+curl -s localhost:3001/api/v1/search -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"question":"How do I create a guard in Nest?","top_k":3}'
+```
+`results` holds the nearest chunks, nearest first, each with `source_path`, `headings`, `content` and `distance` (cosine, 0 is closest). `top_k` is optional (1 to 20). There is no relevance threshold, so an off-topic question returns chunks too, with larger distances.
+
 ## Ports and a second checkout
 `./set-ports.sh <BASE>` sets client BASE, API BASE+1, Postgres BASE+2, Redis BASE+3, Kafka BASE+4 (for example `3000` here, `4000` in a second checkout). It writes `.env`, `api/.env`, `client/.env` (`API_URL` for a client run on the host, on the new API port) and, if the development env file exists, its `CORS_ORIGINS` line. `client/.env.development` keeps `http://api:3001`: the container port never changes. Restart the stack afterwards.
 
