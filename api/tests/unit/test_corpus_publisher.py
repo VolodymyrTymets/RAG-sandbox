@@ -8,7 +8,7 @@ import pytest
 from utils.events import FakeEventPublisher
 
 from app.core.events import EventBusUnavailableError
-from app.schemas.document_events import DocumentAdded
+from app.schemas.embedding.document_events import DocumentAdded
 from app.services.embedding.corpus_publisher import (
     CorpusMissingError,
     CorpusPublishError,

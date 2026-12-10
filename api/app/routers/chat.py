@@ -16,7 +16,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from app.core.errors import ErrorCode, ErrorResponse, ServiceUnavailableError
 from app.core.security import TokenClaims
 from app.dependencies import current_account, get_chat_service
-from app.schemas.chat import ChatStreamRequest, DoneEvent, ErrorEvent, TokenEvent
+from app.schemas.chat.chat import ChatStreamRequest, DoneEvent, ErrorEvent, TokenEvent
 from app.services.chat.chat import ChatService
 from app.services.chat.retrieval import RetrievedChunk
 

@@ -3,7 +3,7 @@
 from pydantic import TypeAdapter
 
 from app.core.validation import NewPassword, ProfileEmail
-from app.schemas.account_profile import UpdateAccountProfileInput
+from app.schemas.auth.account_profile import UpdateAccountProfileInput
 from app.seeds.items.init_admin import ADMINS, DEV_SEED_PASSWORD
 from app.seeds.items.init_client import CLIENTS
 

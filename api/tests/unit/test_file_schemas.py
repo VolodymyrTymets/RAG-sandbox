@@ -4,7 +4,7 @@ import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from app.core.validation import FileName
-from app.schemas.files import FileMetadataResponse
+from app.schemas.files.files import FileMetadataResponse
 
 FILE_ID = "123e4567-e89b-12d3-a456-426614174000"
 

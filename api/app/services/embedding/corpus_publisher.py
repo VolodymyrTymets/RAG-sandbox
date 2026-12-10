@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.core.events import EventBusError, EventPublisher
-from app.schemas.document_events import DocumentAdded
+from app.schemas.embedding.document_events import DocumentAdded
 
 logger = logging.getLogger(__name__)
 

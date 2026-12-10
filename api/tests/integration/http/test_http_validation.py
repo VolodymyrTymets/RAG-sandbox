@@ -3,7 +3,7 @@ from utils.client import running_client
 
 from app.config import Settings
 from app.main import create_app
-from app.schemas.auth import SignInInput
+from app.schemas.auth.auth import SignInInput
 
 # A fake value; repeated, it is over the 72-byte maximum of a password.
 SUBMITTED_VALUE = "Zq7Xk9w"

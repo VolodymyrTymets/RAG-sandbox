@@ -5,7 +5,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
-from app.schemas.account_profile import AccountProfileResponse
+from app.schemas.auth.account_profile import AccountProfileResponse
 
 
 class AccountResponse(BaseModel):

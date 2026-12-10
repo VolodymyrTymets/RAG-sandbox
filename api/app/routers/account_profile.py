@@ -9,7 +9,7 @@ from app.core.db import get_session
 from app.core.security import TokenClaims
 from app.dependencies import get_account_profile_service, require_roles
 from app.models import AccountRoleType
-from app.schemas.account_profile import (
+from app.schemas.auth.account_profile import (
     AccountProfileResponse,
     UpdateAccountProfileInput,
 )

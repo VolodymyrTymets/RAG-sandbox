@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.security import TokenClaims
 from app.dependencies import current_account, get_account_service
-from app.schemas.account import AccountResponse
+from app.schemas.auth.account import AccountResponse
 from app.services.auth.account import AccountService
 
 router = APIRouter(prefix="/account", tags=["account"])

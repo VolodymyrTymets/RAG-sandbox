@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.schemas.account_profile import UpdateAccountProfileInput
+from app.schemas.auth.account_profile import UpdateAccountProfileInput
 
 AVATAR = "123e4567-e89b-12d3-a456-426614174000"
 

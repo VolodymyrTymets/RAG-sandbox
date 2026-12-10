@@ -20,7 +20,7 @@ from app.models import (
     AccountRole,
     AccountRoleType,
 )
-from app.schemas.account_profile import UpdateAccountProfileInput
+from app.schemas.auth.account_profile import UpdateAccountProfileInput
 from app.services.auth.account_profile import AccountProfileService
 from app.services.auth.account_role import AccountRoleService
 from app.services.files.file_assert import FileAssertService

@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import violated_index
 from app.core.errors import EmailAlreadyRegisteredError, ForbiddenError, NotFoundError
 from app.models import Account, AccountProfile
-from app.schemas.account_profile import UpdateAccountProfileInput
+from app.schemas.auth.account_profile import UpdateAccountProfileInput
 from app.services.files.file_assert import FileAssertService
 
 # The unique index of `AccountProfile.email`; the only unique column an update can hit (the account id is not changed).

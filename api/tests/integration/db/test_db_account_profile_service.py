@@ -8,7 +8,7 @@ from app.config import Settings
 from app.core.db import utc_now
 from app.core.errors import EmailAlreadyRegisteredError, ForbiddenError, NotFoundError
 from app.models import Account, AccountProfile, File
-from app.schemas.account_profile import UpdateAccountProfileInput
+from app.schemas.auth.account_profile import UpdateAccountProfileInput
 from app.services.auth.account import AccountService
 from app.services.auth.account_profile import AccountProfileService
 from app.services.files.file_assert import FileAssertService

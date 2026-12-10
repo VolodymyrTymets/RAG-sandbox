@@ -14,7 +14,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from app.core.events import ConsumedEvent, EventConsumer
-from app.schemas.document_events import DocumentAdded
+from app.schemas.embedding.document_events import DocumentAdded
 from app.services.embedding.chunking import ChunkDraft, MarkdownChunker
 
 logger = logging.getLogger(__name__)

@@ -15,7 +15,7 @@ from app.main import create_app
 # is not exempt.
 BYTE_ROUTES = {("GET", "/api/v1/files/{id}/content")}
 # Routes that stream server-sent events (RAG-4.2, ADR-117). FastAPI gives a generator route with `EventSourceResponse` no
-# response model by design; its events are the pydantic models of `app/schemas/chat.py`, never an ORM object. Exemption
+# response model by design; its events are the pydantic models of `app/schemas/chat/chat.py`, never an ORM object. Exemption
 # approved by the maintainer on 2026-12-09 and named in the PR; add a path here only for a stream route.
 STREAM_ROUTES = {("POST", "/api/v1/chat/stream")}
 
