@@ -1,8 +1,8 @@
-"""The request and the events of `POST /chat/stream`. Task: RAG-4.2 (ADR-117)."""
+"""The request and the events of `POST /chat/stream`. Tasks: RAG-4.2 (ADR-117), RAG-4.3 (ADR-122)."""
 
 from typing import Annotated
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from app.core.errors import ErrorCode
 
@@ -25,6 +25,21 @@ class TokenEvent(BaseModel):
     """`event: token`: one piece of the answer; the pieces joined are the answer."""
 
     text: str
+
+
+class SourceItem(BaseModel):
+    """A file of the docs and a heading path inside it, outermost first; no headings for text before the first one."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    source_path: str
+    headings: list[str]
+
+
+class SourcesEvent(BaseModel):
+    """`event: sources`: sent once, after the last token; empty when the answer is "not found in the docs"."""
+
+    sources: list[SourceItem]
 
 
 class DoneEvent(BaseModel):
