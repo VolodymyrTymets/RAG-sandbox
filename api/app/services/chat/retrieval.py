@@ -33,6 +33,8 @@ class RetrievedChunk:
     source_path: str
     headings: tuple[str, ...]
     content: str
+    # Cosine distance to the question: 0 is the same direction, and a larger value is a weaker match.
+    distance: float
 
 
 def _headings(metadata: dict[str, object]) -> tuple[str, ...]:
@@ -71,17 +73,19 @@ class RetrievalService:
             raise RuntimeError(
                 f"the embedding has {len(vector)} values, but VECTOR_DIMENSION is {self._dimension}"
             )
+        distance = Chunk.embedding.cosine_distance(vector)
         statement = (
             select(
                 Chunk.id,
                 Chunk.content,
                 Chunk.chunk_metadata,
                 Document.source_path,
+                distance.label("distance"),
             )
             .join(Document, Chunk.document_id == Document.id)
             .where(Chunk.deleted.is_(False), Document.deleted.is_(False))
             # The id breaks a tie, so equal distances come back in the same order every time.
-            .order_by(Chunk.embedding.cosine_distance(vector), Chunk.id)
+            .order_by(distance, Chunk.id)
             .limit(k)
         )
         try:
@@ -96,6 +100,7 @@ class RetrievalService:
                 source_path=row.source_path,
                 headings=_headings(row.chunk_metadata),
                 content=row.content,
+                distance=row.distance,
             )
             for row in rows
         ]

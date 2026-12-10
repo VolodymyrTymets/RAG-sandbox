@@ -7,7 +7,7 @@ from langchain_core.messages import AIMessageChunk, BaseMessage
 
 from app.services.chat.retrieval import RetrievedChunk
 
-CHUNK = RetrievedChunk("c1", "guards.md", ("Guards",), "Guards decide access.")
+CHUNK = RetrievedChunk("c1", "guards.md", ("Guards",), "Guards decide access.", 0.25)
 
 
 class FakeRetriever:

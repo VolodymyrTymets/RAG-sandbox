@@ -8,7 +8,11 @@ import logging
 import httpx
 import pytest
 from langchain_core.embeddings import Embeddings
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import (
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 from app.config import get_settings
 from app.core.errors import ServiceUnavailableError
@@ -97,6 +101,20 @@ async def test_the_nearest_chunks_come_first_and_k_caps_the_result(
     assert [chunk.content for chunk in found] == ["chunk 1", "chunk 0"]
 
 
+async def test_each_chunk_carries_its_cosine_distance_nearest_first(
+    unseeded_session_factory: Factory,
+) -> None:
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    # Orthogonal to the query first, so the order below comes from the distance and not from the insert order.
+    await add_chunk(unseeded_session_factory, document_id, 0, one_hot(1))
+    await add_chunk(unseeded_session_factory, document_id, 1, one_hot(0))
+
+    found = await service(unseeded_session_factory, one_hot(0)).search(QUESTION, 2)
+
+    assert [chunk.content for chunk in found] == ["chunk 1", "chunk 0"]
+    assert [chunk.distance for chunk in found] == pytest.approx([0.0, 1.0])
+
+
 async def test_a_chunk_carries_its_file_and_heading_path(
     unseeded_session_factory: Factory,
 ) -> None:
@@ -161,6 +179,23 @@ async def test_ollama_being_down_is_a_503_that_never_logs_the_question(
 
     assert QUESTION not in caplog.text
     assert "ConnectError" in caplog.text
+
+
+async def test_postgres_being_down_is_a_503_that_never_logs_the_question(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Port 1 has no listener, so the connection is refused as it is when Postgres is stopped.
+    engine = create_async_engine("postgresql+asyncpg://nobody@127.0.0.1:1/none")
+    down = service(async_sessionmaker(engine), one_hot(0))
+
+    try:
+        with caplog.at_level(logging.DEBUG), pytest.raises(ServiceUnavailableError):
+            await down.search(QUESTION, 5)
+    finally:
+        await engine.dispose()
+
+    assert QUESTION not in caplog.text
+    assert "database is down" in caplog.text
 
 
 async def test_an_unexpected_error_is_not_turned_into_a_503(

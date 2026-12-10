@@ -13,6 +13,7 @@ def chunk(number: int, headings: tuple[str, ...] = ()) -> RetrievedChunk:
         source_path=f"guards/file{number}.md",
         headings=headings,
         content=f"text of chunk {number}",
+        distance=0.1 * number,
     )
 
 
