@@ -1,4 +1,4 @@
-"""FilesService: create, rename, replace and read a file's metadata. Ports the Node `FilesService`. Tasks: 8.2, 8.3 (the size, type and owner checks are services/file_assert.py, task 8.1).
+"""FilesService: create, rename, replace and read a file's metadata. Ports the Node `FilesService`. Tasks: 8.2, 8.3 (the size, type and owner checks are services/files/file_assert.py, task 8.1).
 
 The shape of a service (class over a session, flush but never commit) is ADR-0021. Differences from Node, on purpose
 (ENDPOINTS decision 10): a file is created with its bytes, and its size and mime type come from the upload, never from the client.
@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import NotFoundError
 from app.core.validation import FileName
 from app.models import File
-from app.services.file_assert import FileAssertService, media_type
+from app.services.files.file_assert import FileAssertService, media_type
 
 _FILE_NAME = TypeAdapter(FileName)
 

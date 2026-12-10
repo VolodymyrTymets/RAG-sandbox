@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 
 from langchain_core.messages import AIMessageChunk, BaseMessage
 
-from app.services.retrieval import RetrievedChunk
+from app.services.chat.retrieval import RetrievedChunk
 
 CHUNK = RetrievedChunk("c1", "guards.md", ("Guards",), "Guards decide access.")
 

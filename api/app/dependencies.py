@@ -22,16 +22,16 @@ from app.core.health import build_probes
 from app.core.queue import QueueClient
 from app.core.security import TokenClaims, TokenType, verify_token
 from app.models import AccountRoleType
-from app.services.account import AccountService
-from app.services.account_profile import AccountProfileService
-from app.services.account_role import AccountRoleService
-from app.services.chat import ChatService
-from app.services.file_assert import FileAssertService
-from app.services.files import FilesService
+from app.services.auth.account import AccountService
+from app.services.auth.account_profile import AccountProfileService
+from app.services.auth.account_role import AccountRoleService
+from app.services.auth.password_auth import PasswordAuthService
+from app.services.auth.tokens import TokenService
+from app.services.chat.chat import ChatService
+from app.services.chat.retrieval import RetrievalService
+from app.services.files.file_assert import FileAssertService
+from app.services.files.files import FilesService
 from app.services.health import HealthService
-from app.services.password_auth import PasswordAuthService
-from app.services.retrieval import RetrievalService
-from app.services.tokens import TokenService
 
 REFRESH_HEADER_NAME = "x-refresh-token"
 

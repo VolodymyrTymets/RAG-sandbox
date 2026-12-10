@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.core.errors import PayloadTooLargeError, ValidationFailedError
-from app.services.file_assert import FileAssertService
+from app.services.files.file_assert import FileAssertService
 
 LIMIT = 1000
 

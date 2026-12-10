@@ -13,7 +13,7 @@ from app.schemas.account_profile import (
     AccountProfileResponse,
     UpdateAccountProfileInput,
 )
-from app.services.account_profile import AccountProfileService
+from app.services.auth.account_profile import AccountProfileService
 
 router = APIRouter(prefix="/accounts", tags=["account_profile"])
 

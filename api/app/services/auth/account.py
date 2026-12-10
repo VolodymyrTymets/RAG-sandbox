@@ -10,7 +10,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.db import utc_now
 from app.models import Account, AccountIdentity, AccountProfile, AccountRoleType
-from app.services.account_role import AccountRoleService
+from app.services.auth.account_role import AccountRoleService
 
 
 class AccountService:

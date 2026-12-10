@@ -11,7 +11,7 @@ from app.core.validation import FileName
 from app.dependencies import get_files_service, require_roles
 from app.models import AccountRoleType
 from app.schemas.files import FileMetadataResponse
-from app.services.files import FilesService
+from app.services.files.files import FilesService
 
 router = APIRouter(prefix="/files", tags=["files"])
 

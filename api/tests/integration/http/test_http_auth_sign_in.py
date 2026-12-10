@@ -221,7 +221,7 @@ async def test_no_pooled_connection_is_held_while_the_password_is_checked(
     async with running_client(app) as client:
         await register(db_engine, email, PHRASE)
         monkeypatch.setattr(
-            "app.services.password_auth.verify_secret", watching_verify_secret
+            "app.services.auth.password_auth.verify_secret", watching_verify_secret
         )
 
         await client.post(

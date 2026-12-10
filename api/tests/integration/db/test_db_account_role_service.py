@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Account, AccountOnRole, AccountRole, AccountRoleType
-from app.services.account_role import AccountRoleService, RoleNotFoundError
+from app.services.auth.account_role import AccountRoleService, RoleNotFoundError
 
 
 async def make_account(session: AsyncSession) -> str:

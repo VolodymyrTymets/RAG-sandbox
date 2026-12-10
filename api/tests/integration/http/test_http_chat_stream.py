@@ -22,8 +22,8 @@ from app.core.errors import ServiceUnavailableError
 from app.core.security import TokenType, issue_token
 from app.dependencies import get_chat_service
 from app.main import create_app
-from app.services.chat import ChatService
-from app.services.chat_prompt import NOT_FOUND_TEXT
+from app.services.chat.chat import ChatService
+from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 
 PATH = "/api/v1/chat/stream"
 QUESTION = {"question": "What is a guard?"}

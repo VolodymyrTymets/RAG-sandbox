@@ -18,8 +18,8 @@ from app.models import (
     AccountIdentity,
     AccountProfile,
 )
-from app.services.account import AccountService
-from app.services.password_auth import PasswordAuthService
+from app.services.auth.account import AccountService
+from app.services.auth.password_auth import PasswordAuthService
 
 PHRASE = "correct-horse-battery"
 
@@ -137,7 +137,7 @@ async def test_every_sign_in_failure_runs_one_argon2_check(
         return await real(secret, hashed)
 
     # By name: the service imported the function, so the name in its own module is the one to replace.
-    monkeypatch.setattr("app.services.password_auth.verify_secret", counting)
+    monkeypatch.setattr("app.services.auth.password_auth.verify_secret", counting)
 
     with pytest.raises(InvalidCredentialsError):
         await sign_in(service(db_session), unique_email(), PHRASE)

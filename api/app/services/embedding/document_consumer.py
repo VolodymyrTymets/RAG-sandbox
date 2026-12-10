@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 from app.core.events import ConsumedEvent, EventConsumer
 from app.schemas.document_events import DocumentAdded
-from app.services.chunking import ChunkDraft, MarkdownChunker
+from app.services.embedding.chunking import ChunkDraft, MarkdownChunker
 
 logger = logging.getLogger(__name__)
 

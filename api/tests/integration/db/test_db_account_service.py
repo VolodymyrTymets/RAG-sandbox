@@ -15,8 +15,8 @@ from app.models import (
     AccountProfile,
     AccountRoleType,
 )
-from app.services.account import AccountService
-from app.services.account_role import AccountRoleService
+from app.services.auth.account import AccountService
+from app.services.auth.account_role import AccountRoleService
 
 
 async def test_a_password_account_has_profile_identity_and_role(

@@ -18,8 +18,8 @@ from app.core.db import create_session_factory, utc_now
 from app.core.security import TokenType, issue_token
 from app.main import create_app
 from app.models import Account, AccountProfile, AccountRoleType, File
-from app.services.account import AccountService
-from app.services.account_role import AccountRoleService
+from app.services.auth.account import AccountService
+from app.services.auth.account_role import AccountRoleService
 
 BEARER = {"WWW-Authenticate": "Bearer"}
 

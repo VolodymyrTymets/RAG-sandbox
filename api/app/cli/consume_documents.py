@@ -10,9 +10,9 @@ from pathlib import Path
 from app.config import Settings
 from app.core.events import EventBusError, EventConsumer, KafkaEventConsumer
 from app.core.logging import configure_logging
-from app.services.chunking import MarkdownChunker
-from app.services.corpus_publisher import FETCH_HINT, CorpusMissingError
-from app.services.document_consumer import DocumentConsumerService
+from app.services.embedding.chunking import MarkdownChunker
+from app.services.embedding.corpus_publisher import FETCH_HINT, CorpusMissingError
+from app.services.embedding.document_consumer import DocumentConsumerService
 
 
 def kafka_consumer(settings: Settings) -> EventConsumer:

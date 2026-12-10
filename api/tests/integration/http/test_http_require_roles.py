@@ -18,7 +18,7 @@ from app.core.security import TokenClaims, TokenType, issue_token
 from app.dependencies import require_roles
 from app.main import create_app
 from app.models import Account, AccountRoleType
-from app.services.account_role import AccountRoleService
+from app.services.auth.account_role import AccountRoleService
 
 ADMIN = AccountRoleType.ADMIN
 CLIENT = AccountRoleType.CLIENT

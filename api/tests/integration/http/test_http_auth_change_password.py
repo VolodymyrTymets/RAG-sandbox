@@ -357,10 +357,10 @@ async def test_no_pooled_connection_is_held_while_either_password_step_runs(
     async with running_client(app) as client:
         tokens = await register_and_sign_in(client, db_engine, unique_email(), PHRASE)
         monkeypatch.setattr(
-            "app.services.password_auth.verify_secret", watching_verify_secret
+            "app.services.auth.password_auth.verify_secret", watching_verify_secret
         )
         monkeypatch.setattr(
-            "app.services.password_auth.hash_secret", watching_hash_secret
+            "app.services.auth.password_auth.hash_secret", watching_hash_secret
         )
 
         await client.post(CHANGE_PATH, headers=tokens.headers, json=change_body())

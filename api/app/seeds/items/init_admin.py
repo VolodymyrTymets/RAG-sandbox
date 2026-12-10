@@ -21,9 +21,9 @@ from app.models import (
     AccountRoleType,
 )
 from app.schemas.account_profile import UpdateAccountProfileInput
-from app.services.account_profile import AccountProfileService
-from app.services.account_role import AccountRoleService
-from app.services.file_assert import FileAssertService
+from app.services.auth.account_profile import AccountProfileService
+from app.services.auth.account_role import AccountRoleService
+from app.services.files.file_assert import FileAssertService
 
 # The password of every sample user. It is in a public repo on purpose: these accounts exist only in local, development and
 # test databases (the registry), and the stack publishes its ports on loopback.

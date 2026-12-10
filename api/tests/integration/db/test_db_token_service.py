@@ -15,7 +15,7 @@ from app.core.db import create_session_factory, utc_now
 from app.core.errors import UnauthorizedError
 from app.core.security import TokenType, issue_token, verify_token
 from app.models import Account, AccountIdentity, AccountProfile
-from app.services.tokens import TokenService
+from app.services.auth.tokens import TokenService
 
 PHONE = "+380000000071"
 # Values of the shape a password identity holds; only their survival matters.

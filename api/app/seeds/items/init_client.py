@@ -14,9 +14,9 @@ from app.core.hashing import hash_secret
 from app.models import AccountProfile
 from app.schemas.account_profile import UpdateAccountProfileInput
 from app.seeds.items.init_admin import DEV_SEED_PASSWORD
-from app.services.account import AccountService
-from app.services.account_profile import AccountProfileService
-from app.services.file_assert import FileAssertService
+from app.services.auth.account import AccountService
+from app.services.auth.account_profile import AccountProfileService
+from app.services.files.file_assert import FileAssertService
 
 
 class ClientSample(TypedDict):
