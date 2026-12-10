@@ -5,6 +5,7 @@ loading the account (and rejecting a deleted one) is done by the route that need
 (task 5.3, ADR-0022); the refresh-hash check is `TokenService.rotate`, which `POST /auth/refresh` calls with `refresh_credentials` (task 7.4). Task 5.2 adds `require_roles`, the role layer of rule P7.
 Issue I.9 adds the service providers (ADR-0025): a route never builds a service, it takes `Depends(get_x_service)`, so a test can
 swap one through `dependency_overrides` and a request shares one session (`get_session` is cached per request).
+The chat routes reject a deleted account here, in `live_account` (RAG-4.4, ADR-123): their history is personal data.
 """
 
 from collections.abc import Awaitable, Callable
@@ -28,6 +29,7 @@ from app.services.auth.account_role import AccountRoleService
 from app.services.auth.password_auth import PasswordAuthService
 from app.services.auth.tokens import TokenService
 from app.services.chat.chat import ChatService
+from app.services.chat.chat_history import ChatHistoryService
 from app.services.chat.retrieval import RetrievalService
 from app.services.files.file_assert import FileAssertService
 from app.services.files.files import FilesService
@@ -90,6 +92,14 @@ def get_chat_service(
         settings.retrieval_top_k,
         settings.retrieval_max_distance,
     )
+
+
+def get_chat_history_service(request: Request) -> ChatHistoryService:
+    """The `ChatHistoryService` (RAG-4.4). It takes the session factory, as `get_retrieval_service` does and why."""
+    factory = request.app.state.session_factory
+    if factory is None:
+        raise RuntimeError("DATABASE_URL is not set, so there is no chat history")
+    return ChatHistoryService(factory)
 
 
 def get_account_service(
@@ -159,6 +169,16 @@ async def current_account(
         return verify_token(settings, credentials.credentials, TokenType.ACCESS)
     except UnauthorizedError:
         raise HTTPException(status_code=401, headers=challenge) from None
+
+
+async def live_account(
+    claims: Annotated[TokenClaims, Depends(current_account)],
+    history: Annotated[ChatHistoryService, Depends(get_chat_history_service)],
+) -> TokenClaims:
+    """`current_account`, refusing a deleted account too: the same 401 with its Bearer challenge, as `GET /account`."""
+    if not await history.is_live_account(claims.account_id):
+        raise HTTPException(status_code=401, headers={"WWW-Authenticate": "Bearer"})
+    return claims
 
 
 async def refresh_account(

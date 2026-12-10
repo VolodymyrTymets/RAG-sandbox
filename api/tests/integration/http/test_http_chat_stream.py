@@ -1,4 +1,4 @@
-"""POST /api/v1/chat/stream over HTTP with a fake retriever and a fake model. Task: RAG-4.2.
+"""POST /api/v1/chat/stream over HTTP with a fake retriever, model and history. Tasks: RAG-4.2, RAG-4.4.
 
 The database and Ollama are the boundaries here, so they are faked; the route, the auth, the validation, the error
 handlers and the middleware are the real ones. The streaming test uses a real socket, because the in-process ASGI
@@ -12,15 +12,19 @@ from collections.abc import AsyncIterator
 import httpx
 import pytest
 from fastapi import FastAPI
-from utils.chat import CHUNK, FakeModel, FakeRetriever
+from utils.chat import CHUNK, NEW_SESSION_ID, FakeHistory, FakeModel, FakeRetriever
 from utils.client import running_client
 from utils.jwt import ACCESS_KEY, REFRESH_KEY
 from utils.server import serving
 
 from app.config import Settings
-from app.core.errors import ServiceUnavailableError
+from app.core.errors import NotFoundError, ServiceUnavailableError
 from app.core.security import TokenType, issue_token
-from app.dependencies import get_chat_service, get_retrieval_service
+from app.dependencies import (
+    get_chat_history_service,
+    get_chat_service,
+    get_retrieval_service,
+)
 from app.main import create_app
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
@@ -34,6 +38,8 @@ ACCOUNT_ID = "33333333-3333-4333-8333-333333333333"
 Event = tuple[str, dict[str, object]]
 # What the `sources` event lists for `CHUNK` alone.
 CHUNK_SOURCE = {"source_path": "guards.md", "headings": ["Guards"]}
+# What `done` carries when the turn started a new chat.
+DONE = ("done", {"session_id": NEW_SESSION_ID})
 
 
 # Built inside a function, not at import: the autouse fixture isolates the environment only for the test itself,
@@ -47,8 +53,12 @@ def auth_header() -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def make_app(retriever: FakeRetriever, model: FakeModel) -> FastAPI:
+def make_app(
+    retriever: FakeRetriever, model: FakeModel, history: FakeHistory | None = None
+) -> FastAPI:
     app = create_app(make_settings())
+    store = history or FakeHistory()
+    app.dependency_overrides[get_chat_history_service] = lambda: store
     chat = ChatService(retriever, model, top_k=5, max_distance=0.55)
     app.dependency_overrides[get_chat_service] = lambda: chat
     return app
@@ -80,7 +90,7 @@ async def test_the_answer_is_streamed_as_token_events_then_sources_then_done() -
         ("token", {"text": "A guard"}),
         ("token", {"text": " decides"}),
         ("sources", {"sources": [CHUNK_SOURCE]}),
-        ("done", {}),
+        DONE,
     ]
 
 
@@ -100,13 +110,15 @@ async def test_the_first_event_arrives_before_the_model_has_finished() -> None:
         rest = [line async for line in lines if line]
 
     assert first == ["event: token", 'data: {"text":"first"}']
-    assert rest[-2:] == ["event: done", "data: {}"]
+    done = f'data: {{"session_id":"{NEW_SESSION_ID}"}}'
+    assert rest[-2:] == ["event: done", done]
 
 
 async def test_a_client_that_leaves_mid_answer_closes_the_model_stream() -> None:
     gate = asyncio.Event()  # never set: the model stays held after its first piece
     model = FakeModel(["first", "second"], gate=gate)
-    app = make_app(FakeRetriever([CHUNK]), model)
+    history = FakeHistory()
+    app = make_app(FakeRetriever([CHUNK]), model, history)
 
     async with serving(app) as base_url, httpx.AsyncClient(base_url=base_url) as client:
         async with client.stream(
@@ -117,6 +129,7 @@ async def test_a_client_that_leaves_mid_answer_closes_the_model_stream() -> None
         await asyncio.wait_for(model.closed_event.wait(), 5)
 
     assert model.closed is True
+    assert history.turns == []
 
 
 async def test_no_chunk_gives_the_not_found_text_and_done_without_calling_the_model() -> (
@@ -130,7 +143,7 @@ async def test_no_chunk_gives_the_not_found_text_and_done_without_calling_the_mo
     assert parse_events(response.text) == [
         ("token", {"text": NOT_FOUND_TEXT}),
         ("sources", {"sources": []}),
-        ("done", {}),
+        DONE,
     ]
     assert model.calls == []
 
@@ -142,6 +155,7 @@ async def test_the_distance_limit_of_the_settings_refuses_without_calling_the_mo
     settings = make_settings().model_copy(update={"retrieval_max_distance": 0.2})
     app = create_app(settings)
     app.dependency_overrides[get_retrieval_service] = lambda: FakeRetriever([CHUNK])
+    app.dependency_overrides[get_chat_history_service] = FakeHistory
     model = FakeModel(["must not be used"])
     app.state.chat_model = model
 
@@ -150,7 +164,7 @@ async def test_the_distance_limit_of_the_settings_refuses_without_calling_the_mo
     assert parse_events(response.text) == [
         ("token", {"text": NOT_FOUND_TEXT}),
         ("sources", {"sources": []}),
-        ("done", {}),
+        DONE,
     ]
     assert model.calls == []
 
@@ -179,7 +193,7 @@ async def test_a_model_that_replies_not_found_gets_no_sources() -> None:
 
     assert parse_events(response.text)[-2:] == [
         ("sources", {"sources": []}),
-        ("done", {}),
+        DONE,
     ]
 
 
@@ -193,7 +207,7 @@ async def test_a_model_that_says_nothing_gets_the_not_found_text_and_no_sources(
     assert parse_events(response.text) == [
         ("token", {"text": NOT_FOUND_TEXT}),
         ("sources", {"sources": []}),
-        ("done", {}),
+        DONE,
     ]
 
 
@@ -201,7 +215,8 @@ async def test_a_model_that_fails_after_the_first_token_ends_with_an_error_event
     None
 ):
     model = FakeModel(["partial"], error=httpx.ConnectError("refused"))
-    app = make_app(FakeRetriever([CHUNK]), model)
+    history = FakeHistory()
+    app = make_app(FakeRetriever([CHUNK]), model, history)
 
     response = await post(app, json=QUESTION, headers=auth_header())
 
@@ -210,6 +225,7 @@ async def test_a_model_that_fails_after_the_first_token_ends_with_an_error_event
         ("token", {"text": "partial"}),
         ("error", {"code": "SERVICE_UNAVAILABLE"}),
     ]
+    assert history.turns == []
 
 
 async def test_retrieval_failing_before_the_stream_is_a_503_in_the_standard_shape() -> (
@@ -274,3 +290,114 @@ async def test_the_question_is_trimmed_before_it_is_used() -> None:
     await post(app, json={"question": "  What is a guard?  "}, headers=auth_header())
 
     assert retriever.calls == [("What is a guard?", 5)]
+
+
+async def test_the_finished_turn_is_stored_with_the_chunks_the_model_was_given() -> (
+    None
+):
+    history = FakeHistory()
+    app = make_app(FakeRetriever([CHUNK]), FakeModel(["A guard", " decides"]), history)
+
+    await post(app, json=QUESTION, headers=auth_header())
+
+    assert history.turns == [
+        (ACCOUNT_ID, None, QUESTION["question"], "A guard decides", ["c1"])
+    ]
+
+
+@pytest.mark.parametrize(
+    ("chunks", "pieces"),
+    [
+        pytest.param([], ["unused"], id="no chunk"),
+        pytest.param([CHUNK], [NOT_FOUND_TEXT], id="the model says not found"),
+    ],
+)
+async def test_a_not_found_answer_is_stored_with_no_chunk(
+    chunks: list[RetrievedChunk], pieces: list[str]
+) -> None:
+    history = FakeHistory()
+    app = make_app(FakeRetriever(chunks), FakeModel(pieces), history)
+
+    await post(app, json=QUESTION, headers=auth_header())
+
+    assert [turn[3:] for turn in history.turns] == [(NOT_FOUND_TEXT, [])]
+
+
+async def test_a_turn_of_an_existing_chat_is_added_to_it() -> None:
+    history = FakeHistory(sessions=("mine",))
+    app = make_app(FakeRetriever([CHUNK]), FakeModel(["ok"]), history)
+
+    response = await post(
+        app, json={**QUESTION, "session_id": "mine"}, headers=auth_header()
+    )
+
+    assert parse_events(response.text)[-1] == ("done", {"session_id": "mine"})
+    assert [turn[1] for turn in history.turns] == ["mine"]
+
+
+async def test_a_chat_that_is_not_the_caller_s_is_a_404_and_nothing_is_embedded() -> (
+    None
+):
+    retriever = FakeRetriever([CHUNK])
+    history = FakeHistory()
+    app = make_app(retriever, FakeModel(["unused"]), history)
+
+    response = await post(
+        app, json={**QUESTION, "session_id": "theirs"}, headers=auth_header()
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "NOT_FOUND"
+    assert (retriever.calls, history.turns) == ([], [])
+
+
+async def test_a_deleted_account_is_a_401_and_the_question_is_never_embedded() -> None:
+    retriever = FakeRetriever([CHUNK])
+    history = FakeHistory()
+    history.live = False
+    app = make_app(retriever, FakeModel(["unused"]), history)
+
+    response = await post(app, json=QUESTION, headers=auth_header())
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+    assert retriever.calls == []
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        pytest.param(ServiceUnavailableError(), "SERVICE_UNAVAILABLE", id="database"),
+        pytest.param(NotFoundError(), "NOT_FOUND", id="chat gone"),
+    ],
+)
+async def test_a_turn_that_cannot_be_stored_ends_with_an_error_and_no_done(
+    error: Exception, code: str
+) -> None:
+    app = make_app(FakeRetriever([CHUNK]), FakeModel(["ok"]), FakeHistory(error=error))
+
+    response = await post(app, json=QUESTION, headers=auth_header())
+
+    assert parse_events(response.text) == [
+        ("token", {"text": "ok"}),
+        ("error", {"code": code}),
+    ]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param({"question": "a\x00b"}, id="NUL in the question"),
+        pytest.param({"question": "q", "session_id": ""}, id="empty session id"),
+        pytest.param({"question": "q", "session_id": "a\x00"}, id="NUL in the id"),
+        pytest.param({"question": "q", "session_id": "x" * 65}, id="long session id"),
+    ],
+)
+async def test_a_value_that_cannot_be_stored_is_a_422(body: dict[str, str]) -> None:
+    retriever = FakeRetriever([CHUNK])
+    app = make_app(retriever, FakeModel(["unused"]))
+
+    response = await post(app, json=body, headers=auth_header())
+
+    assert response.status_code == 422
+    assert retriever.calls == []

@@ -217,8 +217,23 @@
           "question": {
             "maxLength": 2000,
             "minLength": 1,
+            "pattern": "^[^\\x00]*$",
             "title": "Question",
             "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
           }
         },
         "required": [
@@ -390,6 +405,7 @@
           "question": {
             "maxLength": 2000,
             "minLength": 1,
+            "pattern": "^[^\\x00]*$",
             "title": "Question",
             "type": "string"
           },
@@ -961,6 +977,16 @@
               }
             },
             "description": "No valid access token"
+          },
+          "404": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such chat of this account"
           },
           "422": {
             "content": {

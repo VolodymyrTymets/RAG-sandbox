@@ -1,11 +1,14 @@
-"""Fakes for the two boundaries of the chat: the retriever (database and embeddings) and the model. Task: RAG-4.2."""
+"""Fakes for the boundaries of the chat: the retriever, the model and the stored history. Tasks: RAG-4.2, RAG-4.4."""
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 
 from langchain_core.messages import AIMessageChunk, BaseMessage
 
+from app.core.errors import NotFoundError
 from app.services.chat.retrieval import RetrievedChunk
+
+NEW_SESSION_ID = "chat-1"
 
 CHUNK = RetrievedChunk("c1", "guards.md", ("Guards",), "Guards decide access.", 0.25)
 
@@ -23,6 +26,39 @@ class FakeRetriever:
         if self.error is not None:
             raise self.error
         return self.chunks
+
+
+class FakeHistory:
+    """`ChatHistoryService` as the stream uses it: remembers what was stored; `error` makes storing fail."""
+
+    def __init__(
+        self, sessions: tuple[str, ...] = (), error: Exception | None = None
+    ) -> None:
+        self.sessions = sessions
+        self.error = error
+        self.live = True
+        # (account_id, session_id, question, answer, chunk_ids) of each stored turn.
+        self.turns: list[tuple[str, str | None, str, str, list[str]]] = []
+
+    async def is_live_account(self, account_id: str) -> bool:
+        return self.live
+
+    async def require_session(self, account_id: str, session_id: str) -> None:
+        if session_id not in self.sessions:
+            raise NotFoundError
+
+    async def record_turn(
+        self,
+        account_id: str,
+        session_id: str | None,
+        question: str,
+        answer: str,
+        chunk_ids: Sequence[str],
+    ) -> str:
+        if self.error is not None:
+            raise self.error
+        self.turns.append((account_id, session_id, question, answer, list(chunk_ids)))
+        return session_id or NEW_SESSION_ID
 
 
 class FakeModel:
