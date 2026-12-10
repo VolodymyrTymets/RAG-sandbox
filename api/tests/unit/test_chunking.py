@@ -2,7 +2,7 @@ from itertools import pairwise
 
 import pytest
 
-from app.services.chunking import MarkdownChunker
+from app.services.embedding.chunking import MarkdownChunker
 
 PATH = "fundamentals/providers.md"
 

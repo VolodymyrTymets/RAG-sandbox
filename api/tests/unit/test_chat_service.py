@@ -9,8 +9,8 @@ import pytest
 from utils.chat import CHUNK, FakeModel, FakeRetriever
 
 from app.core.errors import ServiceUnavailableError
-from app.services.chat import ChatService
-from app.services.chat_prompt import NOT_FOUND_TEXT
+from app.services.chat.chat import ChatService
+from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 
 QUESTION = "a question that must stay out of the logs"
 

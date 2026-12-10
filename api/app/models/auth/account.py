@@ -10,9 +10,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.db import Base, IdMixin, SoftDeleteMixin, TimestampMixin
 
 if TYPE_CHECKING:
-    from app.models.account_profile import AccountProfile
-    from app.models.account_role import AccountOnRole, AccountRole
-    from app.models.file import File
+    from app.models.auth.account_profile import AccountProfile
+    from app.models.auth.account_role import AccountOnRole, AccountRole
+    from app.models.files.file import File
 
 
 class Account(IdMixin, TimestampMixin, SoftDeleteMixin, Base):

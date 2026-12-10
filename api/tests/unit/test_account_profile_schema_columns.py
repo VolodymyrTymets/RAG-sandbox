@@ -7,7 +7,7 @@
 from sqlalchemy import inspect
 
 from app.models import AccountProfile
-from app.schemas.account_profile import UpdateAccountProfileInput
+from app.schemas.auth.account_profile import UpdateAccountProfileInput
 
 # The columns a client may change through PATCH. Adding one here is a deliberate, reviewed step.
 WRITABLE = {

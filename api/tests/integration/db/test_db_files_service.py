@@ -8,8 +8,8 @@ from app.config import Settings
 from app.core.db import utc_now
 from app.core.errors import NotFoundError, PayloadTooLargeError
 from app.models import Account, File
-from app.services.file_assert import FileAssertService
-from app.services.files import FilesService
+from app.services.files.file_assert import FileAssertService
+from app.services.files.files import FilesService
 
 PNG = b"\x89PNG-bytes"
 

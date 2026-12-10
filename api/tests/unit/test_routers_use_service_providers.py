@@ -64,9 +64,11 @@ def test_the_detector_finds_a_hand_built_service() -> None:
 
 
 def test_the_detector_finds_an_aliased_import_and_a_class_given_to_depends() -> None:
-    aliased = "from app.services.account import AccountService as Svc\nx = Svc(s)\n"
+    aliased = (
+        "from app.services.auth.account import AccountService as Svc\nx = Svc(s)\n"
+    )
     as_dependency = (
-        "from app.services.account import AccountService\n"
+        "from app.services.auth.account import AccountService\n"
         "def r(s=Depends(AccountService)): ...\n"
     )
 

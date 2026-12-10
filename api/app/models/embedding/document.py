@@ -16,7 +16,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.db import Base, IdMixin, SoftDeleteMixin, utc_now
 
 if TYPE_CHECKING:
-    from app.models.chunk import Chunk
+    from app.models.embedding.chunk import Chunk
 
 
 class Document(IdMixin, SoftDeleteMixin, Base):

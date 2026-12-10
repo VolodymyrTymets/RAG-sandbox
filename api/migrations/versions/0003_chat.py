@@ -10,7 +10,7 @@ rows there. `role` is plain text with a named CHECK (`user` or `assistant`), so 
 
 This file is frozen like `0001_init` and `0002_documents_chunks`: it names every table, column, index and constraint
 itself and imports nothing from `app`. The CHECK list is written out here and built from `ChatMessageRole` in
-`app/models/chat_message.py`; a unit test keeps the two equal.
+`app/models/chat/chat_message.py`; a unit test keeps the two equal.
 
 Rollback: `alembic downgrade 0002_documents_chunks` drops `chat_message_sources`, `chat_messages` and `chat_sessions`,
 with their indexes and foreign keys. Every stored conversation is gone for good. Accounts, documents and chunks are

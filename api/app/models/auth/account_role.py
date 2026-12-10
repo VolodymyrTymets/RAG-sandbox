@@ -9,7 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.db import Base, IdMixin, SoftDeleteMixin
 
 if TYPE_CHECKING:
-    from app.models.account import Account
+    from app.models.auth.account import Account
 
 
 class AccountRoleType(enum.StrEnum):

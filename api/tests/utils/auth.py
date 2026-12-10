@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.hashing import hash_secret
-from app.services.account import AccountService
+from app.services.auth.account import AccountService
 
 SIGN_IN_PATH = "/api/v1/auth/sign-in"
 # A failed response body is shown to explain the failure; a validation error can echo the input.

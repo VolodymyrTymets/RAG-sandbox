@@ -8,7 +8,7 @@ RAG-2.2. `documents` holds one row per Markdown file, `chunks` the pieces of a d
 at another chunk. The embedding index is HNSW on cosine distance (ADR-112).
 
 This file is frozen like `0001_init`: it names every table, column and index itself and imports nothing from
-`app`. The length 1024 is written out here and as `EMBEDDING_DIMENSION` in `app/models/chunk.py`; a unit test keeps
+`app`. The length 1024 is written out here and as `EMBEDDING_DIMENSION` in `app/models/embedding/chunk.py`; a unit test keeps
 the two equal. Another embedding model needs a new revision and a re-embedding of every chunk.
 
 Rollback: `alembic downgrade 0001_init` drops `chunks` and then `documents`, with their indexes and foreign keys.

@@ -14,9 +14,9 @@ from app.dependencies import (
     get_token_service,
     refresh_credentials,
 )
-from app.schemas.auth import ChangePasswordInput, SignInInput, TokenResponse
-from app.services.password_auth import PasswordAuthService
-from app.services.tokens import TokenService
+from app.schemas.auth.auth import ChangePasswordInput, SignInInput, TokenResponse
+from app.services.auth.password_auth import PasswordAuthService
+from app.services.auth.tokens import TokenService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 

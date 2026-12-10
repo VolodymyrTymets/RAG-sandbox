@@ -13,8 +13,8 @@ from app.seeds.items.init_admin import InitAdmin
 from app.seeds.items.init_client import CLIENTS, InitClient
 from app.seeds.items.init_roles import InitRoles
 from app.seeds.runner import run_seeds
-from app.services.account import AccountService
-from app.services.account_role import AccountRoleService
+from app.services.auth.account import AccountService
+from app.services.auth.account_role import AccountRoleService
 
 type Factory = async_sessionmaker[AsyncSession]
 

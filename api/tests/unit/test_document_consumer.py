@@ -10,8 +10,11 @@ import pytest
 from utils.events import FakeEventConsumer
 
 from app.core.events import ConsumedEvent, EventBusUnavailableError
-from app.services.chunking import MarkdownChunker
-from app.services.document_consumer import ConsumeSummary, DocumentConsumerService
+from app.services.embedding.chunking import MarkdownChunker
+from app.services.embedding.document_consumer import (
+    ConsumeSummary,
+    DocumentConsumerService,
+)
 
 TOPIC = "document.added"
 BODY = "# Title\n\nSECRET-BODY text.\n\n## Part\n\nmore text\n"
@@ -67,7 +70,9 @@ async def test_each_event_of_a_file_is_chunked_logged_and_committed(
     consumer = FakeEventConsumer([one, two])
 
     # Act
-    with caplog.at_level(logging.INFO, logger="app.services.document_consumer"):
+    with caplog.at_level(
+        logging.INFO, logger="app.services.embedding.document_consumer"
+    ):
         summary = await run_through(service_for(consumer, corpus), consumer)
 
     # Assert
@@ -124,7 +129,9 @@ async def test_an_event_that_is_not_a_document_added_is_skipped_committed_and_th
     consumer = FakeEventConsumer([bad, good])
 
     # Act
-    with caplog.at_level(logging.WARNING, logger="app.services.document_consumer"):
+    with caplog.at_level(
+        logging.WARNING, logger="app.services.embedding.document_consumer"
+    ):
         summary = await run_through(service_for(consumer, corpus), consumer)
 
     # Assert
@@ -159,7 +166,9 @@ async def test_a_file_that_changed_after_its_event_is_skipped(
     consumer = FakeEventConsumer([stale])
 
     # Act
-    with caplog.at_level(logging.WARNING, logger="app.services.document_consumer"):
+    with caplog.at_level(
+        logging.WARNING, logger="app.services.embedding.document_consumer"
+    ):
         summary = await run_through(service_for(consumer, corpus), consumer)
 
     # Assert
@@ -177,7 +186,9 @@ async def test_a_file_that_is_not_there_is_skipped_and_committed(
     consumer = FakeEventConsumer([event])
 
     # Act
-    with caplog.at_level(logging.WARNING, logger="app.services.document_consumer"):
+    with caplog.at_level(
+        logging.WARNING, logger="app.services.embedding.document_consumer"
+    ):
         summary = await run_through(service_for(consumer, corpus), consumer)
 
     # Assert
@@ -197,7 +208,9 @@ async def test_a_file_that_is_not_utf_8_is_skipped(
     consumer = FakeEventConsumer([added("bad.md", sha256(data))])
 
     # Act
-    with caplog.at_level(logging.WARNING, logger="app.services.document_consumer"):
+    with caplog.at_level(
+        logging.WARNING, logger="app.services.embedding.document_consumer"
+    ):
         summary = await run_through(service_for(consumer, corpus), consumer)
 
     # Assert
@@ -217,7 +230,9 @@ async def test_a_path_the_operating_system_cannot_take_is_skipped_and_does_not_s
     consumer = FakeEventConsumer([poison, good])
 
     # Act
-    with caplog.at_level(logging.WARNING, logger="app.services.document_consumer"):
+    with caplog.at_level(
+        logging.WARNING, logger="app.services.embedding.document_consumer"
+    ):
         summary = await run_through(service_for(consumer, corpus), consumer)
 
     # Assert

@@ -5,7 +5,7 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from app.schemas.document_events import DocumentAdded
+from app.schemas.embedding.document_events import DocumentAdded
 
 HASH = "a" * 64
 

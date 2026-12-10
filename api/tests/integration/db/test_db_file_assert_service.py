@@ -9,7 +9,7 @@ from app.config import Settings
 from app.core.db import utc_now
 from app.core.errors import ForbiddenError
 from app.models import Account, File
-from app.services.file_assert import FileAssertService
+from app.services.files.file_assert import FileAssertService
 
 MISSING_ID = "00000000-0000-4000-8000-000000000000"
 

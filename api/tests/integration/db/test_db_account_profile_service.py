@@ -8,10 +8,10 @@ from app.config import Settings
 from app.core.db import utc_now
 from app.core.errors import EmailAlreadyRegisteredError, ForbiddenError, NotFoundError
 from app.models import Account, AccountProfile, File
-from app.schemas.account_profile import UpdateAccountProfileInput
-from app.services.account import AccountService
-from app.services.account_profile import AccountProfileService
-from app.services.file_assert import FileAssertService
+from app.schemas.auth.account_profile import UpdateAccountProfileInput
+from app.services.auth.account import AccountService
+from app.services.auth.account_profile import AccountProfileService
+from app.services.files.file_assert import FileAssertService
 
 MISSING_ID = "00000000-0000-4000-8000-000000000000"
 

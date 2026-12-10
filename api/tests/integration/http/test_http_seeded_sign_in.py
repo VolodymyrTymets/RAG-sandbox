@@ -16,7 +16,7 @@ from app.main import create_app
 from app.models import AccountRoleType
 from app.seeds.items.init_admin import ADMINS, DEV_SEED_PASSWORD
 from app.seeds.items.init_client import CLIENTS
-from app.services.account_role import AccountRoleService
+from app.services.auth.account_role import AccountRoleService
 
 SIGN_IN_PATH = "/api/v1/auth/sign-in"
 ACCOUNT_PATH = "/api/v1/account"

@@ -3,8 +3,8 @@
 import pytest
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from app.services.chat_prompt import NOT_FOUND_TEXT, build_messages
-from app.services.retrieval import RetrievedChunk
+from app.services.chat.chat_prompt import NOT_FOUND_TEXT, build_messages
+from app.services.chat.retrieval import RetrievedChunk
 
 
 def chunk(number: int, headings: tuple[str, ...] = ()) -> RetrievedChunk:

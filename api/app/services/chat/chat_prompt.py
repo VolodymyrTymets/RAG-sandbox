@@ -8,7 +8,7 @@ from collections.abc import Sequence
 
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
-from app.services.retrieval import RetrievedChunk
+from app.services.chat.retrieval import RetrievedChunk
 
 # What the chat says when the docs give nothing to answer from (non-negotiable P3).
 NOT_FOUND_TEXT = "not found in the docs"

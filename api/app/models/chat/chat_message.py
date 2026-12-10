@@ -27,8 +27,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.db import Base, IdMixin, SoftDeleteMixin
 
 if TYPE_CHECKING:
-    from app.models.chat_session import ChatSession
-    from app.models.chunk import Chunk
+    from app.models.chat.chat_session import ChatSession
+    from app.models.embedding.chunk import Chunk
 
 
 class ChatMessageRole(enum.StrEnum):

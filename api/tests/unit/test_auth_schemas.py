@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.validation import StrictModel
-from app.schemas.auth import ChangePasswordInput, SignInInput
+from app.schemas.auth.auth import ChangePasswordInput, SignInInput
 
 
 def failed_fields(model: type[StrictModel], body: Mapping[str, object]) -> set[str]:

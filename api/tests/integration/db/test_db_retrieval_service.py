@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.config import get_settings
 from app.core.errors import ServiceUnavailableError
 from app.models import Chunk, Document
-from app.services.retrieval import RetrievalService
+from app.services.chat.retrieval import RetrievalService
 
 Factory = async_sessionmaker[AsyncSession]
 DIMENSION = get_settings().vector_dimension

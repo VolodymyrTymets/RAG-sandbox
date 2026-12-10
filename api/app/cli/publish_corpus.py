@@ -7,7 +7,7 @@ from collections.abc import Callable
 
 from app.config import Settings
 from app.core.events import EventBusError, EventPublisher, KafkaEventPublisher
-from app.services.corpus_publisher import (
+from app.services.embedding.corpus_publisher import (
     CorpusMissingError,
     CorpusPublishError,
     CorpusPublisherService,
