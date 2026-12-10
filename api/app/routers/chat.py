@@ -1,4 +1,4 @@
-"""POST /chat/stream: the baseline RAG answer as server-sent events. Task: RAG-4.2 (ADR-117).
+"""/chat: the baseline RAG answer as server-sent events, and the stored chats. Tasks: RAG-4.2 (ADR-117), RAG-4.4.
 
 Retrieval is a dependency, not part of the generator: a dependency that fails answers a plain 503 before any byte of the
 stream is sent, while an exception inside the generator would only break the connection. The generator catches the one
@@ -14,7 +14,7 @@ from contextlib import aclosing
 from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Path
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from app.core.errors import (
@@ -23,16 +23,19 @@ from app.core.errors import (
     ErrorResponse,
     ServiceUnavailableError,
 )
+from app.core.pagination import Page, PageParams, page_params
 from app.core.security import TokenClaims
 from app.dependencies import get_chat_history_service, get_chat_service, live_account
 from app.schemas.chat.chat import (
     ChatStreamRequest,
     DoneEvent,
     ErrorEvent,
+    SessionId,
     SourceItem,
     SourcesEvent,
     TokenEvent,
 )
+from app.schemas.chat.history import ChatMessageItem, ChatSessionItem
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history import ChatHistoryService
 from app.services.chat.retrieval import RetrievedChunk
@@ -116,3 +119,45 @@ async def stream_chat(
     sources = [SourceItem.model_validate(entry) for entry in entries]
     yield ServerSentEvent(event="sources", data=SourcesEvent(sources=sources))
     yield ServerSentEvent(event="done", data=DoneEvent(session_id=session_id))
+
+
+_READ_ERRORS: dict[int | str, dict[str, object]] = {
+    401: {"model": ErrorResponse, "description": "No valid access token"},
+    503: {"model": ErrorResponse, "description": "Postgres is down"},
+}
+
+
+@router.get("/sessions", response_model=Page[ChatSessionItem], responses=_READ_ERRORS)
+async def list_chat_sessions(
+    # Listed before the paging so that a bad token is a 401 before the query string is judged.
+    claims: Annotated[TokenClaims, Depends(live_account)],
+    params: Annotated[PageParams, Depends(page_params)],
+    history: Annotated[ChatHistoryService, Depends(get_chat_history_service)],
+) -> Page[ChatSessionItem]:
+    """The caller's chats, most recently used first. Sort fields: `created_at`, `updated_at`."""
+    chats, total = await history.list_sessions(claims.account_id, params)
+    return Page(
+        items=[ChatSessionItem.model_validate(chat) for chat in chats], total=total
+    )
+
+
+@router.get(
+    "/sessions/{session_id}/messages",
+    response_model=Page[ChatMessageItem],
+    responses={
+        **_READ_ERRORS,
+        404: {"model": ErrorResponse, "description": "No such chat of this account"},
+    },
+)
+async def list_chat_messages(
+    session_id: Annotated[SessionId, Path()],
+    claims: Annotated[TokenClaims, Depends(live_account)],
+    params: Annotated[PageParams, Depends(page_params)],
+    history: Annotated[ChatHistoryService, Depends(get_chat_history_service)],
+) -> Page[ChatMessageItem]:
+    """The messages of one of the caller's chats, oldest first, each answer with its sources."""
+    messages, total = await history.list_messages(claims.account_id, session_id, params)
+    return Page(
+        items=[ChatMessageItem.model_validate(message) for message in messages],
+        total=total,
+    )
