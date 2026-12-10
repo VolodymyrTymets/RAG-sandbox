@@ -19,19 +19,19 @@ is measured on).
   topic; any HTTP route, migration or `api/openapi.json` change; admin upload (7.1).
 
 ## Acceptance criteria
-- [ ] AC1 Given an event for a file that is not stored, when it is handled, then one `documents` row (`source_path`,
+- [x] AC1 Given an event for a file that is not stored, when it is handled, then one `documents` row (`source_path`,
       `content_hash` from the event, `title` = the first heading of the first chunk that has one, else NULL) and one
       `chunks` row per chunk exist, with `chunk_index` 0..n-1, `content` as chunked, `metadata` =
       `{"headings": [...]}`, `parent_id` NULL and a 1024-value `embedding` of the chunk's `content`.
-- [ ] AC2 The rows of one file are committed together or not at all, and the Kafka offset is committed only after them.
-- [ ] AC3 Given a `source_path` that is already stored (soft-deleted included), then nothing is embedded or written, the
+- [x] AC2 The rows of one file are committed together or not at all, and the Kafka offset is committed only after them.
+- [x] AC3 Given a `source_path` that is already stored (soft-deleted included), then nothing is embedded or written, the
       event is committed, and the log says so. If the stored hash differs from the event's, the log is a warning that
       names 3.5.
-- [ ] AC4 If Ollama or Postgres cannot be reached, the command writes one stderr line (no URL, no password), exits 1 and
+- [x] AC4 If Ollama or Postgres cannot be reached, the command writes one stderr line (no URL, no password), exits 1 and
       does not commit the event; after a restart it is handled.
-- [ ] AC5 No chunk text and no vector appears in a log or an error line (D8). With a cloud tracing variable on, the
+- [x] AC5 No chunk text and no vector appears in a log or an error line (D8). With a cloud tracing variable on, the
       command refuses to start (P1).
-- [ ] AC6 A recorded run on the compose stack leaves every one of the 193 corpus files with at least one chunk, and a
+- [x] AC6 A recorded run on the compose stack leaves every one of the 193 corpus files with at least one chunk, and a
       second publish adds no rows. Chunk count, duration, `pg_total_relation_size('chunks')` and memory are recorded.
 
 ## Edge cases

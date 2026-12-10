@@ -76,12 +76,12 @@ Branch (made at `/implement`): `feat/RAG-3.4-embed-store`.
   6. Record duration, `pg_total_relation_size('chunks')` (ADR-112 follow-up), `docker stats` and `ollama ps`.
 
 ## Docs to update in this PR
-- [ ] `docs/features/RAG-3.4/spec.md` (criteria checked off)
-- [ ] `docs/ARCHITECTURE.md`: data truth, boundaries (consumer to Postgres and Ollama), ingestion flow, planned list
-- [ ] `docs/DOMAIN_GLOSSARY.md`: Ingestion consumer, Document-added event, Chunk (no longer "only logs")
-- [ ] `docs/RUNBOOK.md`: run ingestion, check counts, what a changed `CHUNK_*` needs until 3.5 (clearing the corpus
+- [x] `docs/features/RAG-3.4/spec.md` (criteria checked off)
+- [x] `docs/ARCHITECTURE.md`: data truth, boundaries (consumer to Postgres and Ollama), ingestion flow, planned list
+- [x] `docs/DOMAIN_GLOSSARY.md`: Ingestion consumer, Document-added event, Chunk (no longer "only logs")
+- [x] `docs/RUNBOOK.md`: run ingestion, check counts, what a changed `CHUNK_*` needs until 3.5 (clearing the corpus
       tables by hand is destructive and is described, not scripted)
-- [ ] `docs/decisions/ADR-120-embed-and-store-chunks.md`: content-only embedding, one transaction per file, skip if
+- [x] `docs/decisions/ADR-120-embed-and-store-chunks.md`: content-only embedding, one transaction per file, skip if
       stored, store-owned commit, restart as retry
 - [ ] Scope breakdown doc status for 3.4: left to the maintainer
 
