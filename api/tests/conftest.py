@@ -286,6 +286,17 @@ def isolated_settings_env(
         "KAFKA_BOOTSTRAP_SERVERS",
         "KAFKA_DOCUMENT_ADDED_TOPIC",
         "CORPUS_DIR",
+        "KAFKA_INGEST_GROUP_ID",
+        "KAFKA_REQUEST_TIMEOUT_SECONDS",
+        "KAFKA_ACKS",
+        "KAFKA_ENABLE_IDEMPOTENCE",
+        "KAFKA_TOPIC_PARTITIONS",
+        "KAFKA_TOPIC_REPLICATION_FACTOR",
+        "KAFKA_AUTO_OFFSET_RESET",
+        "KAFKA_POLL_SECONDS",
+        "KAFKA_IDLE_CHECK_SECONDS",
+        "CHUNK_SIZE",
+        "CHUNK_OVERLAP",
     ):
         monkeypatch.delenv(name, raising=False)
     get_settings.cache_clear()

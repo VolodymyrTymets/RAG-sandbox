@@ -15,4 +15,4 @@ Background jobs use arq on Redis. Kafka is planned for ingestion events and is n
 - Accepted cost: two messaging systems once Kafka arrives, which counts against the 16 GB limit.
 
 ## Revisit when
-Ingestion is built (Phase 3).
+Ingestion is built (Phase 3). Answered in [ADR-118](ADR-118-chunking-and-ingest-consumer.md) (RAG-3.3): arq stays for Redis jobs and the Kafka consumer is its own process, the `ingest` service.
