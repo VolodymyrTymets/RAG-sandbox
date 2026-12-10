@@ -20,24 +20,24 @@ with its sources". Done when: an end-to-end question works in the browser.
   for the chat page; earlier turns in the prompt (6.4); any API change.
 
 ## Acceptance criteria
-- [ ] AC1 Given a signed-in user on `/`, when they send a question, then it appears at once and the answer grows while the
+- [x] AC1 Given a signed-in user on `/`, when they send a question, then it appears at once and the answer grows while the
       model generates it.
-- [ ] AC2 Given a complete answer, then its sources are listed under it as `file › heading`; a "not found in the docs"
+- [x] AC2 Given a complete answer, then its sources are listed under it as `file › heading`; a "not found in the docs"
       answer lists none.
-- [ ] AC3 Given an answer with Markdown, then code blocks, inline code, lists and emphasis are formatted; raw HTML shows as
+- [x] AC3 Given an answer with Markdown, then code blocks, inline code, lists and emphasis are formatted; raw HTML shows as
       text and no image is requested from anywhere.
-- [ ] AC4 Given stored chats, then they are listed most recent first; opening one shows its messages with their sources;
+- [x] AC4 Given stored chats, then they are listed most recent first; opening one shows its messages with their sources;
       a reload of the page shows the same chat; "New chat" starts an empty one.
-- [ ] AC5 Given an open chat (new or old), when a second question is sent, then it is stored in the same chat.
-- [ ] AC6 Given a failure (API or model down, an `error` event, a cut stream, a chat that is not the caller's), then a
+- [x] AC5 Given an open chat (new or old), when a second question is sent, then it is stored in the same chat.
+- [x] AC6 Given a failure (API or model down, an `error` event, a cut stream, a chat that is not the caller's), then a
       message says what happened, a partial answer is marked as not saved, and a question that got no answer can be sent again.
-- [ ] AC7 Given an empty question, or one over 2000 characters, or an answer still streaming, then nothing is sent.
-- [ ] AC8 Given an expired access token and a valid refresh token, when the user loads the page, sends a question or signs
+- [x] AC7 Given an empty question, or one over 2000 characters, or an answer still streaming, then nothing is sent.
+- [x] AC8 Given an expired access token and a valid refresh token, when the user loads the page, sends a question or signs
       out, then it works without a sign-in.
-- [ ] AC9 Given a refused refresh token, then the user lands on the sign-in page; given an unreachable API, the cookies are
+- [x] AC9 Given a refused refresh token, then the user lands on the sign-in page; given an unreachable API, the cookies are
       kept and a message says the server is not reachable.
-- [ ] AC10 Given several requests at once with the same expired session, then the refresh endpoint is called once.
-- [ ] AC11 Browser JavaScript never sees a token, and a POST to the stream route from another origin is refused.
+- [x] AC10 Given several requests at once with the same expired session, then the refresh endpoint is called once.
+- [x] AC11 Browser JavaScript never sees a token, and a POST to the stream route from another origin is refused.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

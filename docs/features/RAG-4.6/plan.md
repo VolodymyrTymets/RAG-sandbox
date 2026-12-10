@@ -109,11 +109,11 @@ Branch: `feat/RAG-4.6-chat-page`. One ticket, one draft PR.
 - executed how: read through; every command in the RUNBOOK change is one that was run.
 
 ## Docs to update in this PR
-- [ ] spec.md (criteria checked off)
-- [ ] ARCHITECTURE.md (client row, Boundaries table, flows 1 and 5, planned list)
-- [ ] DOMAIN_GLOSSARY.md (chat page; session cookies renewed)
-- [ ] ADR-125, ADR-126, ADR-116 status
-- [ ] RUNBOOK.md (renewing the client's `node_modules` after a new package, and that only those and `.next` are lost)
+- [x] spec.md (criteria checked off)
+- [x] ARCHITECTURE.md (client row, Boundaries table, flows 1 and 5, planned list)
+- [x] DOMAIN_GLOSSARY.md (chat page; session cookies renewed)
+- [x] ADR-125, ADR-126, ADR-116 status
+- [x] RUNBOOK.md (renewing the client's `node_modules` after a new package, and that only those and `.next` are lost)
 
 ## Risks
 | Risk | Impact | Cheapest way to find out early |
