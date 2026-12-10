@@ -1,21 +1,25 @@
-"""Reads `document.added` events and cuts each file into chunks. Task: RAG-3.3 (ADR-118).
+"""Reads `document.added` events, chunks each file, embeds the chunks and stores them. Tasks: RAG-3.3, RAG-3.4.
 
-Like `CorpusPublisherService` and `HealthService` it holds no `AsyncSession`: 3.3 only reads files and logs what it made.
-Turning the chunks into rows with embeddings is 3.4, which will extend `_handle`. Running through the same events twice
-is harmless because nothing is stored; skipping unchanged files is 3.5.
+ADR-118 (chunking, the consumer) and ADR-120 (embedding, storing). It holds no `AsyncSession`: the `DocumentStore` owns
+one per call. A file that is already stored is left as it is, so reading the same events again changes nothing; replacing
+the chunks of a changed file is 3.5.
 """
 
 import asyncio
 import hashlib
 import logging
 from dataclasses import dataclass
+from enum import Enum, auto
 from pathlib import Path
 
+from langchain_core.embeddings import Embeddings
 from pydantic import ValidationError
 
 from app.core.events import ConsumedEvent, EventConsumer
+from app.core.health import DEPENDENCY_ERRORS
 from app.schemas.embedding.document_events import DocumentAdded
 from app.services.embedding.chunking import ChunkDraft, MarkdownChunker
+from app.services.embedding.document_store import DocumentStore
 
 logger = logging.getLogger(__name__)
 
@@ -28,10 +32,27 @@ class ConsumeSummary:
     files: int
     chunks: int
     skipped: int
+    already_stored: int = 0
 
     @property
     def events(self) -> int:
-        return self.files + self.skipped
+        return self.files + self.already_stored + self.skipped
+
+
+class EmbeddingUnavailableError(Exception):
+    """Ollama cannot give embeddings. The text names the settings and the error class, never the URL."""
+
+    def __init__(self, error: BaseException) -> None:
+        super().__init__(
+            f"cannot get embeddings from Ollama (OLLAMA_EMB, OLLAMA_EMB_MODEL): {type(error).__name__}"
+        )
+
+
+class _NotStored(Enum):
+    """Why an event added no file."""
+
+    SKIPPED = auto()
+    ALREADY_STORED = auto()
 
 
 class _SkipError(Exception):
@@ -44,34 +65,48 @@ class DocumentConsumerService:
         consumer: EventConsumer,
         chunker: MarkdownChunker,
         corpus_dir: Path,
+        store: DocumentStore,
+        embeddings: Embeddings,
         *,
+        dimension: int,
+        batch_size: int,
         poll_seconds: float,
     ) -> None:
         self._poll_seconds = poll_seconds
         self._consumer = consumer
         self._chunker = chunker
         self._corpus_dir = corpus_dir
+        self._store = store
+        self._embeddings = embeddings
+        # `VECTOR_DIMENSION`: the length the `chunks.embedding` column takes (ADR-112).
+        self._dimension = dimension
+        self._batch_size = batch_size
 
     async def run(self, stop: asyncio.Event) -> ConsumeSummary:
-        """Handle events until `stop` is set; the event in hand is finished first. A broker error ends the run."""
-        files = chunks = skipped = 0
+        """Handle events until `stop` is set; the event in hand is finished first.
+
+        A broker, Ollama or database error ends the run before the commit, so the event is read again at the next start.
+        """
+        files = chunks = skipped = already_stored = 0
         while not stop.is_set():
             event = await self._consumer.poll(self._poll_seconds)
             if event is None:
                 continue
             made = await self._handle(event)
-            if made is None:
+            if made is _NotStored.SKIPPED:
                 skipped += 1
+            elif made is _NotStored.ALREADY_STORED:
+                already_stored += 1
             else:
                 files += 1
                 chunks += made
             # Committed after the event is handled, so a crash in between reads it again (at-least-once). A skipped
             # event is committed too: one bad file must not block the partition (no dead-letter topic, ADR-118).
             await self._consumer.commit(event)
-        return ConsumeSummary(files, chunks, skipped)
+        return ConsumeSummary(files, chunks, skipped, already_stored)
 
-    async def _handle(self, event: ConsumedEvent) -> int | None:
-        """The number of chunks made, or None when the event was skipped (and why was logged)."""
+    async def _handle(self, event: ConsumedEvent) -> int | _NotStored:
+        """The number of chunks stored, or why the event added no file (which was logged)."""
         try:
             added = DocumentAdded.model_validate_json(event.value or b"")
         except ValidationError:
@@ -84,7 +119,18 @@ class DocumentConsumerService:
             logger.warning(
                 "skipped an invalid event at offset %d (key %s)", event.offset, key
             )
-            return None
+            return _NotStored.SKIPPED
+        # Asked before the file is read: embedding is the slow part, and a stored file is not embedded again.
+        stored_hash = await self._store.stored_hash(added.source_path)
+        if stored_hash is not None:
+            if stored_hash == added.content_hash:
+                logger.info("already stored %s", added.source_path)
+            else:
+                logger.warning(
+                    "already stored %s with another content hash: its chunks are the old ones (RAG-3.5)",
+                    added.source_path,
+                )
+            return _NotStored.ALREADY_STORED
         try:
             # Reading and cutting a file is blocking work (python-core rule 6).
             drafts = await asyncio.to_thread(
@@ -92,9 +138,29 @@ class DocumentConsumerService:
             )
         except _SkipError as skip:
             logger.warning("skipped %s: %s", added.source_path, skip)
-            return None
-        logger.info("chunked %s: chunks=%d", added.source_path, len(drafts))
+            return _NotStored.SKIPPED
+        vectors = await self._embed(drafts)
+        await self._store.save(added.source_path, added.content_hash, drafts, vectors)
+        logger.info("stored %s: chunks=%d", added.source_path, len(drafts))
         return len(drafts)
+
+    async def _embed(self, drafts: list[ChunkDraft]) -> list[list[float]]:
+        """One vector per draft, in order. Only the chunk's own text is embedded (ADR-120)."""
+        vectors: list[list[float]] = []
+        for start in range(0, len(drafts), self._batch_size):
+            batch = [d.content for d in drafts[start : start + self._batch_size]]
+            try:
+                vectors.extend(await self._embeddings.aembed_documents(batch))
+            except DEPENDENCY_ERRORS as error:
+                raise EmbeddingUnavailableError(error) from error
+        # A model that disagrees with `VECTOR_DIMENSION` is a configuration bug, as in `RetrievalService`.
+        if len(vectors) != len(drafts) or any(
+            len(vector) != self._dimension for vector in vectors
+        ):
+            raise RuntimeError(
+                f"expected {len(drafts)} embeddings of {self._dimension} values (VECTOR_DIMENSION)"
+            )
+        return vectors
 
     def _load(self, source_path: str, content_hash: str) -> list[ChunkDraft]:
         root = self._corpus_dir.resolve()
@@ -117,4 +183,7 @@ class DocumentConsumerService:
             text = data.decode("utf-8")
         except UnicodeDecodeError as error:
             raise _SkipError("it is not UTF-8 text") from error
+        # Postgres text cannot hold a NUL byte: stored, it would fail the same way on every restart.
+        if "\x00" in text:
+            raise _SkipError("it holds a NUL byte")
         return self._chunker.chunk(source_path, text)
