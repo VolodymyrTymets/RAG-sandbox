@@ -3,17 +3,23 @@
 Each test has its own database (`unseeded_database_url`), because the store commits.
 """
 
+import asyncio
 from collections.abc import AsyncIterator
+from pathlib import Path
 
 import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from utils.documents import FakeEmbeddings
+from utils.events import FakeEventConsumer
 
 from app.config import Settings, get_settings
 from app.core.db import create_engine, create_session_factory
+from app.core.events import ConsumedEvent
 from app.models import Chunk, Document
-from app.services.embedding.chunking import ChunkDraft
+from app.services.embedding.chunking import ChunkDraft, MarkdownChunker
+from app.services.embedding.document_consumer import DocumentConsumerService
 from app.services.embedding.document_store import (
     SqlDocumentStore,
     StoreUnavailableError,
@@ -180,3 +186,31 @@ async def test_an_unreachable_database_is_named_by_its_setting_and_never_its_url
         assert "DATABASE_URL" in message
         assert "SECRET" not in message
         assert "127.0.0.1" not in message
+
+
+async def test_an_event_whose_path_postgres_cannot_take_is_skipped_and_committed(
+    store: SqlDocumentStore, factory: Factory, tmp_path: Path
+) -> None:
+    # Arrange: the real store, because only Postgres refuses a NUL byte in a query parameter. Uncaught, the run would
+    # end before the commit and every restart would read the same event again.
+    value = f'{{"source_path":"a\\u0000b.md","content_hash":"{HASH}"}}'.encode()
+    event = ConsumedEvent("document.added", 0, 0, b"a.md", value)
+    consumer = FakeEventConsumer([event])
+    service = DocumentConsumerService(
+        consumer,
+        MarkdownChunker(size=1000, overlap=200),
+        tmp_path,
+        store,
+        FakeEmbeddings(vector(1.0)),
+        dimension=DIMENSION,
+        batch_size=32,
+        poll_seconds=1.0,
+    )
+
+    # Act
+    async with asyncio.timeout(10):
+        summary = await service.run(consumer.stop)
+
+    # Assert
+    assert (summary.skipped, consumer.commits) == (1, [event])
+    assert await rows(factory) == ([], [])

@@ -30,7 +30,7 @@ class ChunkDraft:
 
     # Relative to the corpus folder: the `documents.source_path` of the file it came from (ADR-112).
     source_path: str
-    # Counts from 0 over the whole file, in reading order: the `chunks.chunk_index` 3.4 will write.
+    # Counts from 0 over the whole file, in reading order: the `chunks.chunk_index` of its row.
     chunk_index: int
     # Headings above the text, outermost first and its own last; empty before the first heading. 3.4 stores them as
     # `chunks.metadata["headings"]` (ADR-118).

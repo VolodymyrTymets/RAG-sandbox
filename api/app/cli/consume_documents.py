@@ -86,8 +86,10 @@ async def run_document_consumer(
         sys.stderr.write(f"{error}\n")
         return 1
     finally:
-        await events.close()
-        await store.close()
+        try:
+            await events.close()
+        finally:
+            await store.close()
     sys.stdout.write(
         f"consumed {summary.events} events, {summary.chunks} chunks, "
         f"{summary.already_stored} already stored, {summary.skipped} skipped\n"

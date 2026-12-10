@@ -2,10 +2,11 @@
 
 The backend of the RAG sandbox, a local RAG over the NestJS docs: a Python 3.14 + FastAPI REST API (`/api/v1`) with an arq background worker.
 
-**Today** it has what the starter kit provided: password sign-in, JWT access and refresh tokens, `ADMIN` and `CLIENT` roles, file storage in Postgres, seed data, a real-database test base, a dependency health check and LangChain clients for Ollama (no route calls a model yet).
+**Today** it has what the starter kit provided: password sign-in, JWT access and refresh tokens, `ADMIN` and `CLIENT` roles, file storage in Postgres, seed data, a real-database test base, a dependency health check and LangChain clients for Ollama. Since RAG-4.2 `POST /api/v1/chat/stream` answers from the stored chunks.
 Since RAG-3.2 one command sends a `document.added` Kafka event per corpus file: `uv run python -m app.cli --publish-corpus` (Kafka up, corpus fetched by `../fetch-corpus.sh`, see [ADR-115](../docs/decisions/ADR-115-document-added-event.md)).
-Since RAG-3.3 the `ingest` service (`uv run python -m app.cli --consume-documents`, or `docker compose up -d ingest`) reads those events and cuts each file into chunks that keep their source file and heading path; it stores nothing until 3.4 ([ADR-118](../docs/decisions/ADR-118-chunking-and-ingest-consumer.md)).
-**Not built yet:** embedding and storing the chunks, search and chat (model calls from a route, retrieval, evaluation). See [what is planned](../docs/ARCHITECTURE.md#planned-not-built-yet).
+Since RAG-3.3 the `ingest` service (`uv run python -m app.cli --consume-documents`, or `docker compose up -d ingest`) reads those events and cuts each file into chunks that keep their source file and heading path ([ADR-118](../docs/decisions/ADR-118-chunking-and-ingest-consumer.md)).
+Since RAG-3.4 it also embeds the chunks with bge-m3 and stores them in Postgres ([ADR-120](../docs/decisions/ADR-120-embed-and-store-chunks.md)).
+**Not built yet:** re-ingestion of changed files, a search endpoint, sources and history for the chat, evaluation. See [what is planned](../docs/ARCHITECTURE.md#planned-not-built-yet).
 
 Run the commands below from `api/`. The [runbook](../docs/RUNBOOK.md) and `CLAUDE.md` give the same commands as run from the repo root.
 

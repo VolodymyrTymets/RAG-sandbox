@@ -120,6 +120,11 @@ class DocumentConsumerService:
                 "skipped an invalid event at offset %d (key %s)", event.offset, key
             )
             return _NotStored.SKIPPED
+        # The schema only asks for a string, and Postgres refuses a NUL byte in a query. Uncaught, the lookup below ends
+        # the process before the commit and a restart reads the same event again for ever.
+        if "\x00" in added.source_path:
+            logger.warning("skipped %s: its path is not valid", added.source_path)
+            return _NotStored.SKIPPED
         # Asked before the file is read: embedding is the slow part, and a stored file is not embedded again.
         stored_hash = await self._store.stored_hash(added.source_path)
         if stored_hash is not None:

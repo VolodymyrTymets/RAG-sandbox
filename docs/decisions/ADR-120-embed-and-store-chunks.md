@@ -44,6 +44,9 @@ with (P2).
 - Accepted cost: after a changed file or a changed `CHUNK_SIZE` / `CHUNK_OVERLAP`, the old chunks stay until 3.5 or
   until the corpus tables are cleared by hand (`docs/RUNBOOK.md`).
 - Accepted cost: with Ollama down, `ingest` restarts again and again until it is back.
+- Open, for the maintainer: an error that Ollama or Postgres raises for **one particular chunk** every time (an HTTP 500
+  from the model, a rejected vector) is treated the same way, so it would block the partition until someone acts. It did
+  not happen on the pinned corpus (193 of 193 stored). Skipping such a file instead is a change of failure policy.
 - Accepted cost: on a new database `ingest` can start before the API has migrated it, and restarts until the tables
   exist.
 - Measured on 2026-12-10, 193 files: 6489 chunks stored in 7 min 39 s; the largest file (343 chunks) took 26 s, close
