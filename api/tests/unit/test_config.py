@@ -657,6 +657,7 @@ def test_every_kafka_setting_says_what_it_is_for() -> None:
     # Assert
     assert undescribed == []
 
+
 def test_retrieval_top_k_defaults_to_the_frozen_baseline() -> None:
     assert Settings().retrieval_top_k == 5
 
