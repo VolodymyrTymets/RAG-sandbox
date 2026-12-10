@@ -1,7 +1,6 @@
-"""The ingestion consumer (RAG-3.3, RAG-3.4). The boundaries are fakes (event bus, store, embeddings); the corpus is real."""
+"""The ingestion consumer (RAG-3.3 to RAG-3.5). The boundaries are fakes (event bus, store, embeddings); the corpus is real."""
 
 import asyncio
-import contextlib
 import hashlib
 import json
 import logging
@@ -21,7 +20,6 @@ from app.services.embedding.document_consumer import (
 )
 from app.services.embedding.document_store import (
     DocumentRejectedError,
-    StoredFile,
     StoreUnavailableError,
 )
 
@@ -486,28 +484,36 @@ async def test_an_old_event_of_a_changed_file_changes_nothing(corpus: Path) -> N
     assert (store.saved, embeddings.batches) == ([], [])
 
 
-@pytest.mark.parametrize(
-    ("embeddings", "text"),
-    [
-        (FakeEmbeddings(VECTOR, ConnectionError()), BODY),
-        (FakeEmbeddings(VECTOR, refuses="POISON"), "# T\n\nPOISON\n"),
-    ],
-    ids=["ollama unreachable", "refused by the model"],
-)
-async def test_a_changed_file_that_cannot_be_embedded_keeps_its_old_version(
-    corpus: Path, embeddings: FakeEmbeddings, text: str
-) -> None:
+async def test_a_changed_file_is_not_replaced_when_ollama_is_down(corpus: Path) -> None:
     # Arrange
-    consumer = FakeEventConsumer([added("a.md", write(corpus, "a.md", text))])
+    consumer = FakeEventConsumer([added("a.md", write(corpus, "a.md"))])
     store = FakeDocumentStore({"a.md": "0" * 64})
+    embeddings = FakeEmbeddings(VECTOR, ConnectionError())
 
-    # Act: the first ends the run, the second skips the file.
-    with contextlib.suppress(EmbeddingUnavailableError):
+    # Act
+    with pytest.raises(EmbeddingUnavailableError):
         await run_through(service_for(consumer, corpus, store, embeddings), consumer)
 
+    # Assert: uncommitted, so the event is read again.
+    assert (store.saved, consumer.commits) == ([], [])
+
+
+async def test_a_changed_file_the_model_refuses_keeps_its_old_version(
+    corpus: Path,
+) -> None:
+    # Arrange
+    event = added("a.md", write(corpus, "a.md", "# T\n\nPOISON\n"))
+    consumer = FakeEventConsumer([event])
+    store = FakeDocumentStore({"a.md": "0" * 64})
+    embeddings = FakeEmbeddings(VECTOR, refuses="POISON")
+
+    # Act
+    summary = await run_through(
+        service_for(consumer, corpus, store, embeddings), consumer
+    )
+
     # Assert
-    assert store.saved == []
-    assert await store.find("a.md") == StoredFile("0" * 64, deleted=False)
+    assert (summary.skipped, consumer.commits, store.saved) == (1, [event], [])
 
 
 @pytest.mark.parametrize(

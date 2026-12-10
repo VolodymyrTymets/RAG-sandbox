@@ -5,10 +5,11 @@ Each test has its own database (`unseeded_database_url`), because the store comm
 
 import asyncio
 from collections.abc import AsyncIterator
+from datetime import datetime
 from pathlib import Path
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from utils.documents import FakeEmbeddings
@@ -272,6 +273,9 @@ async def test_a_changed_file_keeps_its_row_and_gets_new_chunks(
 ) -> None:
     # Arrange
     await store_old_version(store)
+    long_ago = datetime(2000, 1, 1)
+    async with factory() as session, session.begin():
+        await session.execute(update(Document).values(updated_at=long_ago))
     (before,), _chunks = await rows(factory)
 
     # Act
@@ -280,8 +284,7 @@ async def test_a_changed_file_keeps_its_row_and_gets_new_chunks(
     # Assert
     (after,), chunks = await rows(factory)
     assert (after.id, after.content_hash, after.title) == (before.id, NEW_HASH, "New")
-    assert before.updated_at is not None and after.updated_at is not None
-    assert after.updated_at > before.updated_at
+    assert after.updated_at is not None and after.updated_at > long_ago
     assert live_and_deleted(chunks) == (["new text 0"], ["text 0", "text 1"])
     (live,) = [c for c in chunks if not c.deleted]
     assert (live.document_id, live.chunk_index, live.chunk_metadata) == (
@@ -414,3 +417,56 @@ async def test_saving_over_a_soft_deleted_file_raises_and_changes_nothing(
     # Assert
     (document,), chunks = await rows(factory)
     assert (document.content_hash, document.deleted, chunks) == (HASH, True, [])
+
+
+async def wait_until_a_query_is_blocked(factory: Factory) -> None:
+    statement = text(
+        "select count(*) from pg_stat_activity "
+        "where datname = current_database() and wait_event_type = 'Lock'"
+    )
+    async with asyncio.timeout(5):
+        while True:
+            # A new session each time: one transaction would keep showing its first view of the statistics.
+            async with factory() as session:
+                if (await session.execute(statement)).scalar_one():
+                    return
+            await asyncio.sleep(0.01)
+
+
+async def test_two_replacements_of_one_file_never_leave_two_live_versions(
+    store: SqlDocumentStore, factory: Factory
+) -> None:
+    # Arrange: another writer is part way through replacing the file, as a second consumer would be.
+    await store_old_version(store)
+    async with factory() as other, other.begin():
+        document = (
+            await other.execute(
+                select(Document).where(Document.source_path == PATH).with_for_update()
+            )
+        ).scalar_one()
+        document.content_hash = "c" * 64
+        await other.execute(
+            update(Chunk).where(Chunk.document_id == document.id).values(deleted=True)
+        )
+        other.add(
+            Chunk(
+                document_id=document.id,
+                chunk_index=0,
+                content="their text 0",
+                embedding=vector(1.0),
+                chunk_metadata={},
+            )
+        )
+        await other.flush()
+
+        # Act: ours starts before theirs commits.
+        ours = asyncio.create_task(
+            store.save(PATH, NEW_HASH, [new_draft(0)], [vector(1.0)])
+        )
+        await wait_until_a_query_is_blocked(factory)
+    await ours
+
+    # Assert
+    (after,), chunks = await rows(factory)
+    assert after.content_hash == NEW_HASH
+    assert live_and_deleted(chunks)[0] == ["new text 0"]

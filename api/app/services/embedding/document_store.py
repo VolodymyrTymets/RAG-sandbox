@@ -103,8 +103,12 @@ class SqlDocumentStore:
         title = next((draft.headings[0] for draft in drafts if draft.headings), None)
         # A soft-deleted document is not selected, so saving over one hits the unique index on `source_path` (ADR-112)
         # and raises: the consumer never asks for that, and it must not bring one back (ADR-121).
-        live_document = select(Document).where(
-            Document.source_path == source_path, Document.deleted.is_(False)
+        # Locked until the commit: a second writer of the same file (a rebalance, a consumer run by hand) waits, and
+        # then replaces this version. Without it, both would leave their chunks live.
+        live_document = (
+            select(Document)
+            .where(Document.source_path == source_path, Document.deleted.is_(False))
+            .with_for_update()
         )
         try:
             # One transaction: a file is never half stored, and never left between two versions.

@@ -14,6 +14,8 @@ not partial (ADR-112), so a soft-deleted vector stays in it.
 - **A changed file is replaced.** When the event's `content_hash` differs from the stored one, the file is read, chunked
   and embedded as a new one, and `DocumentStore.save` replaces it in one transaction: the `documents` row keeps its id
   and gets the new hash and title, its live chunks are flagged `deleted`, the new ones are inserted.
+- **The document row is locked** (`SELECT ... FOR UPDATE`) while it is replaced, so two writers of one file (a Kafka
+  rebalance, a consumer run by hand beside the service) cannot both leave live chunks.
 - **Soft delete, not delete** (maintainer's choice, 2026-12-10), as every table does; citations stay valid.
 - **Only the content hash triggers it** (maintainer's choice, 2026-12-10). A change of `CHUNK_SIZE`, `CHUNK_OVERLAP` or
   the embedding model still needs the corpus tables cleared by hand.
