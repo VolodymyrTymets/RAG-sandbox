@@ -1,4 +1,4 @@
-"""SqlDocumentStore on a real Postgres. Task: RAG-3.4.
+"""SqlDocumentStore on a real Postgres. Tasks: RAG-3.4, RAG-3.5.
 
 Each test has its own database (`unseeded_database_url`), because the store commits.
 """
@@ -9,15 +9,23 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import select
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from utils.documents import FakeEmbeddings
 from utils.events import FakeEventConsumer
 
 from app.config import Settings, get_settings
-from app.core.db import create_engine, create_session_factory
+from app.core.db import create_engine, create_session_factory, utc_now
 from app.core.events import ConsumedEvent
-from app.models import Chunk, Document
+from app.models import (
+    Account,
+    ChatMessage,
+    ChatMessageSource,
+    ChatSession,
+    Chunk,
+    Document,
+)
+from app.services.chat.retrieval import RetrievalService
 from app.services.embedding.chunking import ChunkDraft, MarkdownChunker
 from app.services.embedding.document_consumer import DocumentConsumerService
 from app.services.embedding.document_store import (
@@ -38,6 +46,13 @@ def vector(first: float) -> list[float]:
 
 def draft(index: int, *headings: str) -> ChunkDraft:
     return ChunkDraft(PATH, index, headings, f"text {index}")
+
+
+class FakeQueryEmbeddings(FakeEmbeddings):
+    """The search side of the fake: the same fixed vector for any question."""
+
+    async def aembed_query(self, text: str) -> list[float]:
+        return self._vector
 
 
 @pytest.fixture
@@ -229,3 +244,172 @@ async def test_data_postgres_refuses_rejects_the_document_and_stores_nothing(
 
     # Assert
     assert await rows(factory) == ([], [])
+
+
+NEW_HASH = "b" * 64
+
+
+async def store_old_version(store: SqlDocumentStore) -> None:
+    await store.save(
+        PATH, HASH, [draft(0, "Old"), draft(1, "Old")], [vector(1.0), vector(0.5)]
+    )
+
+
+def new_draft(index: int, *headings: str) -> ChunkDraft:
+    return ChunkDraft(PATH, index, headings, f"new text {index}")
+
+
+def live_and_deleted(chunks: list[Chunk]) -> tuple[list[str], list[str]]:
+    return (
+        sorted(c.content for c in chunks if not c.deleted),
+        sorted(c.content for c in chunks if c.deleted),
+    )
+
+
+async def test_a_changed_file_keeps_its_row_and_gets_new_chunks(
+    store: SqlDocumentStore, factory: Factory
+) -> None:
+    # Arrange
+    await store_old_version(store)
+    (before,), _chunks = await rows(factory)
+
+    # Act
+    await store.save(PATH, NEW_HASH, [new_draft(0, "New")], [vector(0.25)])
+
+    # Assert
+    (after,), chunks = await rows(factory)
+    assert (after.id, after.content_hash, after.title) == (before.id, NEW_HASH, "New")
+    assert before.updated_at is not None and after.updated_at is not None
+    assert after.updated_at > before.updated_at
+    assert live_and_deleted(chunks) == (["new text 0"], ["text 0", "text 1"])
+    (live,) = [c for c in chunks if not c.deleted]
+    assert (live.document_id, live.chunk_index, live.chunk_metadata) == (
+        after.id,
+        0,
+        {"headings": ["New"]},
+    )
+
+
+async def test_a_new_version_without_chunks_leaves_no_live_chunk(
+    store: SqlDocumentStore, factory: Factory
+) -> None:
+    # Arrange
+    await store_old_version(store)
+
+    # Act
+    await store.save(PATH, NEW_HASH, [], [])
+
+    # Assert
+    (document,), chunks = await rows(factory)
+    assert (document.content_hash, document.title) == (NEW_HASH, None)
+    assert live_and_deleted(chunks) == ([], ["text 0", "text 1"])
+
+
+async def test_a_replacement_that_cannot_be_written_keeps_the_old_version(
+    store: SqlDocumentStore, factory: Factory
+) -> None:
+    # Arrange
+    await store_old_version(store)
+
+    # Act: the second vector is too short for the column.
+    with pytest.raises(DBAPIError):
+        await store.save(
+            PATH, NEW_HASH, [new_draft(0), new_draft(1)], [vector(1.0), [1.0]]
+        )
+
+    # Assert
+    (document,), chunks = await rows(factory)
+    assert (document.content_hash, document.title) == (HASH, "Old")
+    assert live_and_deleted(chunks) == (["text 0", "text 1"], [])
+
+
+async def test_a_replacement_the_database_rejects_keeps_the_old_version(
+    store: SqlDocumentStore, factory: Factory
+) -> None:
+    # Arrange
+    await store_old_version(store)
+
+    # Act
+    with pytest.raises(DocumentRejectedError):
+        await store.save(PATH, NEW_HASH, [new_draft(0)], [vector(float("nan"))])
+
+    # Assert
+    (document,), chunks = await rows(factory)
+    assert document.content_hash == HASH
+    assert live_and_deleted(chunks) == (["text 0", "text 1"], [])
+
+
+async def test_replacing_one_file_leaves_the_others_alone(
+    store: SqlDocumentStore, factory: Factory
+) -> None:
+    # Arrange
+    await store_old_version(store)
+    await store.save("other.md", HASH, [draft(7)], [vector(1.0)])
+
+    # Act
+    await store.save(PATH, NEW_HASH, [new_draft(0)], [vector(1.0)])
+
+    # Assert
+    _documents, chunks = await rows(factory)
+    assert live_and_deleted(chunks) == (["new text 0", "text 7"], ["text 0", "text 1"])
+
+
+async def test_a_cited_chunk_is_replaced_and_its_citation_stays(
+    store: SqlDocumentStore, factory: Factory
+) -> None:
+    # Arrange: an answer built from the first chunk of the old version.
+    await store_old_version(store)
+    _documents, old_chunks = await rows(factory)
+    async with factory() as session, session.begin():
+        account = Account(last_login_at=utc_now())
+        session.add(account)
+        await session.flush()
+        chat = ChatSession(account_id=account.id)
+        session.add(chat)
+        await session.flush()
+        message = ChatMessage(session_id=chat.id, role="assistant", content="answer")
+        session.add(message)
+        await session.flush()
+        session.add(
+            ChatMessageSource(message_id=message.id, chunk_id=old_chunks[0].id, rank=1)
+        )
+
+    # Act
+    await store.save(PATH, NEW_HASH, [new_draft(0)], [vector(1.0)])
+
+    # Assert
+    async with factory() as session:
+        source = (await session.execute(select(ChatMessageSource))).scalar_one()
+        cited = await session.get_one(Chunk, source.chunk_id)
+    assert (cited.id, cited.deleted, source.deleted) == (old_chunks[0].id, True, False)
+
+
+async def test_a_search_after_a_replacement_finds_only_the_new_chunks(
+    store: SqlDocumentStore, factory: Factory
+) -> None:
+    # Arrange: the old chunk is the nearer one to the question.
+    await store.save(PATH, HASH, [draft(0)], [vector(1.0)])
+    await store.save(PATH, NEW_HASH, [new_draft(0)], [vector(0.5)])
+    search = RetrievalService(factory, FakeQueryEmbeddings(vector(1.0)), DIMENSION)
+
+    # Act
+    found = await search.search("question", 5)
+
+    # Assert
+    assert [chunk.content for chunk in found] == ["new text 0"]
+
+
+async def test_saving_over_a_soft_deleted_file_raises_and_changes_nothing(
+    store: SqlDocumentStore, factory: Factory
+) -> None:
+    # Arrange
+    async with factory() as session, session.begin():
+        session.add(Document(source_path=PATH, content_hash=HASH, deleted=True))
+
+    # Act: a bug in the caller, so it is not mapped to a skip.
+    with pytest.raises(IntegrityError):
+        await store.save(PATH, NEW_HASH, [new_draft(0)], [vector(1.0)])
+
+    # Assert
+    (document,), chunks = await rows(factory)
+    assert (document.content_hash, document.deleted, chunks) == (HASH, True, [])
