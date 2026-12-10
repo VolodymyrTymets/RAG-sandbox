@@ -1,6 +1,7 @@
 """The ingestion consumer (RAG-3.3, RAG-3.4). The boundaries are fakes (event bus, store, embeddings); the corpus is real."""
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import logging
@@ -20,6 +21,7 @@ from app.services.embedding.document_consumer import (
 )
 from app.services.embedding.document_store import (
     DocumentRejectedError,
+    StoredFile,
     StoreUnavailableError,
 )
 
@@ -400,31 +402,28 @@ async def test_a_file_with_no_chunk_is_saved_without_calling_the_model(
 
 
 @pytest.mark.parametrize(
-    ("stored_hash", "level", "message"),
+    ("stored_hash", "soft_deleted", "message"),
     [
-        (sha256(BODY.encode()), logging.INFO, "already stored a.md"),
-        (
-            "0" * 64,
-            logging.WARNING,
-            "already stored a.md with another content hash: its chunks are the old ones (RAG-3.5)",
-        ),
+        (sha256(BODY.encode()), False, "already stored a.md"),
+        (sha256(BODY.encode()), True, "already stored a.md (soft-deleted)"),
+        ("0" * 64, True, "already stored a.md (soft-deleted)"),
     ],
-    ids=["same hash", "changed file"],
+    ids=["same hash", "soft-deleted", "soft-deleted and changed"],
 )
 async def test_a_stored_file_is_neither_embedded_nor_saved_and_its_event_is_committed(
     corpus: Path,
     caplog: pytest.LogCaptureFixture,
     stored_hash: str,
-    level: int,
+    soft_deleted: bool,
     message: str,
 ) -> None:
     # Arrange
     event = added("a.md", write(corpus, "a.md"))
     consumer = FakeEventConsumer([event])
-    store, embeddings = (
-        FakeDocumentStore({"a.md": stored_hash}),
-        FakeEmbeddings(VECTOR),
+    store = FakeDocumentStore(
+        {"a.md": stored_hash}, soft_deleted=["a.md"] if soft_deleted else []
     )
+    embeddings = FakeEmbeddings(VECTOR)
 
     # Act
     with caplog.at_level(
@@ -437,7 +436,78 @@ async def test_a_stored_file_is_neither_embedded_nor_saved_and_its_event_is_comm
     # Assert
     assert summary == ConsumeSummary(files=0, chunks=0, skipped=0, already_stored=1)
     assert (store.saved, embeddings.batches, consumer.commits) == ([], [], [event])
-    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [(level, message)]
+    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
+        (logging.INFO, message)
+    ]
+
+
+async def test_a_changed_file_is_embedded_and_saved_with_its_new_hash(
+    corpus: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Arrange
+    new_hash = write(corpus, "a.md")
+    event = added("a.md", new_hash)
+    consumer = FakeEventConsumer([event])
+    store, embeddings = FakeDocumentStore({"a.md": "0" * 64}), FakeEmbeddings(VECTOR)
+
+    # Act
+    with caplog.at_level(
+        logging.INFO, logger="app.services.embedding.document_consumer"
+    ):
+        summary = await run_through(
+            service_for(consumer, corpus, store, embeddings), consumer
+        )
+
+    # Assert
+    assert summary == ConsumeSummary(files=1, chunks=2, skipped=0)
+    assert [(d.source_path, d.content_hash) for d in store.saved] == [
+        ("a.md", new_hash)
+    ]
+    assert (len(embeddings.batches), consumer.commits) == (1, [event])
+    assert [record.getMessage() for record in caplog.records] == [
+        "replaced a.md: chunks=2"
+    ]
+
+
+async def test_an_old_event_of_a_changed_file_changes_nothing(corpus: Path) -> None:
+    # Arrange: the file and the store hold the new version, the replayed event the one before it.
+    new_hash = write(corpus, "a.md")
+    event = added("a.md", sha256(b"the old version"))
+    consumer = FakeEventConsumer([event])
+    store, embeddings = FakeDocumentStore({"a.md": new_hash}), FakeEmbeddings(VECTOR)
+
+    # Act
+    summary = await run_through(
+        service_for(consumer, corpus, store, embeddings), consumer
+    )
+
+    # Assert
+    assert (summary.skipped, consumer.commits) == (1, [event])
+    assert (store.saved, embeddings.batches) == ([], [])
+
+
+@pytest.mark.parametrize(
+    ("embeddings", "text"),
+    [
+        (FakeEmbeddings(VECTOR, ConnectionError()), BODY),
+        (FakeEmbeddings(VECTOR, refuses="POISON"), "# T\n\nPOISON\n"),
+    ],
+    ids=["ollama unreachable", "refused by the model"],
+)
+async def test_a_changed_file_that_cannot_be_embedded_keeps_its_old_version(
+    corpus: Path, embeddings: FakeEmbeddings, text: str
+) -> None:
+    # Arrange
+    consumer = FakeEventConsumer([added("a.md", write(corpus, "a.md", text))])
+    store = FakeDocumentStore({"a.md": "0" * 64})
+
+    # Act: the first ends the run, the second skips the file.
+    with contextlib.suppress(EmbeddingUnavailableError):
+        await run_through(service_for(consumer, corpus, store, embeddings), consumer)
+
+    # Assert
+    assert store.saved == []
+    assert await store.find("a.md") == StoredFile("0" * 64, deleted=False)
 
 
 @pytest.mark.parametrize(

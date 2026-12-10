@@ -1,8 +1,8 @@
-"""Reads `document.added` events, chunks each file, embeds the chunks and stores them. Tasks: RAG-3.3, RAG-3.4.
+"""Reads `document.added` events, chunks each file, embeds the chunks and stores them. Tasks: RAG-3.3 to RAG-3.5.
 
-ADR-118 (chunking, the consumer) and ADR-120 (embedding, storing). It holds no `AsyncSession`: the `DocumentStore` owns
-one per call. A file that is already stored is left as it is, so reading the same events again changes nothing; replacing
-the chunks of a changed file is 3.5.
+ADR-118 (chunking, the consumer), ADR-120 (embedding, storing) and ADR-121 (replacing a changed file). It holds no
+`AsyncSession`: the `DocumentStore` owns one per call. A stored file with the event's hash is left as it is, so reading
+the same events again changes nothing; one with another hash has its chunks replaced.
 """
 
 import asyncio
@@ -131,16 +131,13 @@ class DocumentConsumerService:
         if "\x00" in added.source_path:
             logger.warning("skipped %s: its path is not valid", added.source_path)
             return _NotStored.SKIPPED
-        # Asked before the file is read: embedding is the slow part, and a stored file is not embedded again.
-        stored_hash = await self._store.stored_hash(added.source_path)
-        if stored_hash is not None:
-            if stored_hash == added.content_hash:
-                logger.info("already stored %s", added.source_path)
-            else:
-                logger.warning(
-                    "already stored %s with another content hash: its chunks are the old ones (RAG-3.5)",
-                    added.source_path,
-                )
+        # Asked before the file is read: embedding is the slow part, and an unchanged file is not embedded again.
+        stored = await self._store.find(added.source_path)
+        if stored is not None and stored.deleted:
+            logger.info("already stored %s (soft-deleted)", added.source_path)
+            return _NotStored.ALREADY_STORED
+        if stored is not None and stored.content_hash == added.content_hash:
+            logger.info("already stored %s", added.source_path)
             return _NotStored.ALREADY_STORED
         try:
             # Reading and cutting a file is blocking work (python-core rule 6).
@@ -154,7 +151,13 @@ class DocumentConsumerService:
         except (_SkipError, DocumentRejectedError) as skip:
             logger.warning("skipped %s: %s", added.source_path, skip)
             return _NotStored.SKIPPED
-        logger.info("stored %s: chunks=%d", added.source_path, len(drafts))
+        # An old event of a changed file never gets here: `_load` refuses a file that does not match its event.
+        logger.info(
+            "%s %s: chunks=%d",
+            "stored" if stored is None else "replaced",
+            added.source_path,
+            len(drafts),
+        )
         return len(drafts)
 
     async def _embed(self, drafts: list[ChunkDraft]) -> list[list[float]]:
@@ -218,7 +221,7 @@ class DocumentConsumerService:
         except OSError as error:
             raise _SkipError(f"it cannot be read ({type(error).__name__})") from error
         if hashlib.sha256(data).hexdigest() != content_hash:
-            # A newer event carries the new hash (3.5).
+            # A newer event carries the new hash (ADR-121).
             raise _SkipError("its content hash differs from the event")
         try:
             text = data.decode("utf-8")

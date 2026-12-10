@@ -6,6 +6,7 @@ in `RetrievalService`.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
 from sqlalchemy import select, text, update
@@ -43,9 +44,16 @@ class DocumentRejectedError(Exception):
         super().__init__(f"the database rejects its data (SQLSTATE {sqlstate})")
 
 
+@dataclass(frozen=True)
+class StoredFile:
+    content_hash: str
+    # Soft-deleted: no event revives or changes it (ADR-121).
+    deleted: bool
+
+
 class DocumentStore(Protocol):
-    async def stored_hash(self, source_path: str) -> str | None:
-        """The `content_hash` of the stored file, or None when the path is not stored."""
+    async def find(self, source_path: str) -> StoredFile | None:
+        """What is stored for the path, soft-deleted included, or None when the path is not stored."""
         ...
 
     async def save(
@@ -71,17 +79,18 @@ class SqlDocumentStore:
         self._engine = engine
         self._session_factory = create_session_factory(engine)
 
-    async def stored_hash(self, source_path: str) -> str | None:
+    async def find(self, source_path: str) -> StoredFile | None:
         # WHY: no `deleted` filter, unlike every other query (RAG-3.4): the unique index on `source_path` covers
         # soft-deleted rows too (ADR-112), so filtering them out would make the insert fail on every restart.
-        statement = select(Document.content_hash).where(
+        statement = select(Document.content_hash, Document.deleted).where(
             Document.source_path == source_path
         )
         try:
             async with self._session_factory() as session:
-                return (await session.execute(statement)).scalar_one_or_none()
+                row = (await session.execute(statement)).one_or_none()
         except _DATABASE_DOWN as error:
             raise StoreUnavailableError(error) from error
+        return None if row is None else StoredFile(row.content_hash, row.deleted)
 
     async def save(
         self,

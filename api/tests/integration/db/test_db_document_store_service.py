@@ -31,6 +31,7 @@ from app.services.embedding.document_consumer import DocumentConsumerService
 from app.services.embedding.document_store import (
     DocumentRejectedError,
     SqlDocumentStore,
+    StoredFile,
     StoreUnavailableError,
 )
 
@@ -157,15 +158,15 @@ async def test_a_chunk_that_cannot_be_written_leaves_no_document(
     assert await rows(factory) == ([], [])
 
 
-async def test_the_stored_hash_is_none_until_the_file_is_stored(
+async def test_nothing_is_found_until_the_file_is_stored(
     store: SqlDocumentStore,
 ) -> None:
     # Act
-    before = await store.stored_hash(PATH)
+    before = await store.find(PATH)
     await store.save(PATH, HASH, [], [])
 
     # Assert
-    assert (before, await store.stored_hash(PATH)) == (None, HASH)
+    assert (before, await store.find(PATH)) == (None, StoredFile(HASH, deleted=False))
 
 
 async def test_a_soft_deleted_file_still_counts_as_stored(
@@ -176,7 +177,7 @@ async def test_a_soft_deleted_file_still_counts_as_stored(
         session.add(Document(source_path=PATH, content_hash=HASH, deleted=True))
 
     # Act / Assert
-    assert await store.stored_hash(PATH) == HASH
+    assert await store.find(PATH) == StoredFile(HASH, deleted=True)
 
 
 async def test_an_unreachable_database_is_named_by_its_setting_and_never_its_url() -> (
@@ -191,7 +192,7 @@ async def test_an_unreachable_database_is_named_by_its_setting_and_never_its_url
 
     # Act
     with pytest.raises(StoreUnavailableError) as read:
-        await store.stored_hash(PATH)
+        await store.find(PATH)
     with pytest.raises(StoreUnavailableError) as write:
         await store.save(PATH, HASH, [], [])
     await store.close()
