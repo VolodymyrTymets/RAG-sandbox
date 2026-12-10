@@ -5,7 +5,8 @@ from pathlib import Path
 import pytest
 from utils.events import FakeEventPublisher
 
-from app.cli import main, run_corpus_events
+from app.cli import main
+from app.cli.publish_corpus import run_corpus_events
 from app.config import Settings
 
 

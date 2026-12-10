@@ -26,7 +26,7 @@ Ingestion (3.2 to 3.5) needs the NestJS docs as local Markdown. ADR-112 stores `
 ## Consequences
 - Positive: the same 193 files on every machine; a changed source fails loudly.
 - Accepted cost: ingestion needs one run of `./fetch-corpus.sh` first; the pin disappears if upstream rewrites history (then a new pin is chosen).
-- Follow-ups: 3.3 decides how `api/assets/corpus/` reaches the api or worker container (`assets` is in `api/.dockerignore`, so the 4.6 MB stays out of the build context and the image; it is not mounted today, and 3.3 must mount it or change that line). Memory (P4): 4.6 MB of disk, no runtime cost.
+- Follow-ups: 3.3 decided (ADR-118: a read-only mount into the `ingest` service) how `api/assets/corpus/` reaches a container (`assets` is in `api/.dockerignore`, so the 4.6 MB stays out of the build context and the image; it is not mounted today, and 3.3 must mount it or change that line). Memory (P4): 4.6 MB of disk, no runtime cost.
 
 ## Revisit when
 A newer docs snapshot is wanted. That is a new ticket: a new pin, a new count here, and a new baseline (P2).

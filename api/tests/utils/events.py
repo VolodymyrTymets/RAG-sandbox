@@ -1,15 +1,18 @@
-"""A publisher that records the events a service sends instead of sending them to Kafka.
+"""Fakes of the event bus: a publisher that records what a service sends, and a consumer that hands out what a test gave it.
 
-It satisfies the `EventPublisher` protocol of `app.core.events` (RAG-3.2), whose real implementation is
-`KafkaEventPublisher`. Nothing here opens a connection.
+They satisfy the `EventPublisher` (RAG-3.2) and `EventConsumer` (RAG-3.3) protocols of `app.core.events`, whose real
+implementations are `KafkaEventPublisher` and `KafkaEventConsumer`. Nothing here opens a connection.
 """
 
+import asyncio
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from pydantic import BaseModel
 
 from app.core.events import (
     UNAVAILABLE_MESSAGE,
+    ConsumedEvent,
     EventBusRejectedError,
     EventBusUnavailableError,
 )
@@ -70,3 +73,50 @@ class FakeEventPublisher:
     def topics(self) -> list[str]:
         """Every topic `ensure_topic` was called for (a copy)."""
         return list(self._topics)
+
+
+class FakeEventConsumer:
+    def __init__(
+        self,
+        events: Sequence[ConsumedEvent] = (),
+        *,
+        fail_after: int | None = None,
+    ) -> None:
+        self._pending = list(events)
+        self._commits: list[ConsumedEvent] = []
+        self._closed = False
+        self._delivered = 0
+        # Set once every event given here is committed, as a SIGTERM would be after the last one: a test passes it to the
+        # code under test as its stop flag and the run ends by itself.
+        self.stop = asyncio.Event()
+        self._expected = len(events)
+        # After this many events the next poll fails as a dead broker does; None means never.
+        self._fail_after = fail_after
+
+    async def poll(self, wait_seconds: float) -> ConsumedEvent | None:
+        if self._fail_after is not None and self._delivered >= self._fail_after:
+            raise EventBusUnavailableError(UNAVAILABLE_MESSAGE)
+        if self._pending:
+            self._delivered += 1
+            return self._pending.pop(0)
+        # An idle consumer still gives the event loop back, as the real one does while it waits: a task that sets the
+        # stop flag must be able to run.
+        await asyncio.sleep(0)
+        return None
+
+    async def commit(self, event: ConsumedEvent) -> None:
+        self._commits.append(event)
+        if len(self._commits) >= self._expected:
+            self.stop.set()
+
+    async def close(self) -> None:
+        self._closed = True
+
+    @property
+    def commits(self) -> list[ConsumedEvent]:
+        """Every event committed so far, in order (a copy)."""
+        return list(self._commits)
+
+    @property
+    def closed(self) -> bool:
+        return self._closed

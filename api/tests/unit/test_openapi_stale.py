@@ -1,4 +1,4 @@
-from app.cli import OPENAPI_PATH, contract_app
+from app.cli.export_openapi import OPENAPI_PATH, contract_app
 from app.core.openapi import is_current
 
 

@@ -46,7 +46,8 @@ services:
     networks:
       - my_network
 
-  # Kafka: ingestion events (Phase 3; nothing connects yet). One KRaft node that is broker and controller, without
+  # Kafka: ingestion events (Phase 3): `python -m app.cli --publish-corpus` on the host writes them, the `ingest` service below
+  # reads them. One KRaft node that is broker and controller, without
   # ZooKeeper or authentication. Containers connect to kafka:19092, programs on the host to localhost on the published
   # port: Kafka tells each client which address to use, so the two need their own listeners.
   kafka:
@@ -113,6 +114,33 @@ services:
       db:
         condition: service_healthy
       redis:
+        condition: service_healthy
+    networks:
+      - my_network
+
+  # The ingestion consumer (RAG-3.3, ADR-118): reads `document.added` and cuts each corpus file into chunks. It stores
+  # nothing until 3.4 adds the embeddings, so today its only output is its log. It is the worker image with another
+  # command, and it never migrates. The corpus is not in the image (ADR-114), so the folder is mounted read-only: run
+  # ./fetch-corpus.sh first, or the service stops at once and says so. `on-failure` brings it back when Kafka was down;
+  # a stop (SIGTERM) ends it with status 0 and does not.
+  ingest:
+    build:
+      context: ./api
+      target: worker
+    command: ["python", "-m", "app.cli", "--consume-documents"]
+    restart: on-failure
+    stop_grace_period: 30s
+    env_file:
+      - api/.env.development
+    environment:
+      # The containers' listener, whatever the host-side value in api/.env.development says (ADR-110).
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+    volumes:
+      - ./api/assets/corpus:/app/assets/corpus:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
     networks:
       - my_network

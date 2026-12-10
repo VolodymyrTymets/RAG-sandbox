@@ -54,6 +54,7 @@ See the command map in `CLAUDE.md`. The full backend suite is `uv --directory ap
 
 ## Undocumented steps
 - To announce the corpus to Kafka (RAG-3.2, ADR-115): `./fetch-corpus.sh` once, `docker compose up -d kafka`, then `uv --directory api run python -m app.cli --publish-corpus`. It runs on the host and reads `api/.env`, so `KAFKA_BOOTSTRAP_SERVERS` there must be the port compose publishes for Kafka (`localhost:9092` by default). It prints `published N events to document.added`. Each run sends a full set again; to try it without touching the real topic set `KAFKA_DOCUMENT_ADDED_TOPIC=<other name>`.
+- To chunk the corpus (RAG-3.3, ADR-118): `./fetch-corpus.sh` once, `docker compose up -d --build ingest` (it starts Kafka and the database), then `uv --directory api run python -m app.cli --publish-corpus` on the host. `docker compose logs ingest` shows one `chunked <path>: chunks=<n>` line per event, and after `docker compose stop ingest` the last line of that log is `consumed N events, M chunks, K skipped`. It stores nothing until 3.4. A new consumer group starts at the earliest offset, so it also reads the events of earlier `--publish-corpus` runs. To read the topic again with the same group: `docker compose stop ingest`, then `docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:19092 --group document-ingestion --topic document.added --reset-offsets --to-earliest --execute`, then `docker compose up -d ingest`. The same command runs on the host with `uv --directory api run python -m app.cli --consume-documents` (Ctrl-C ends it).
 - After a route or schema change: `uv --directory api run python -m app.cli --export-openapi` (a unit test fails on a stale file).
 - After a change to the client's dependencies: `docker compose up -d --build --renew-anon-volumes`, or the container keeps the old `node_modules`.
 
@@ -76,6 +77,9 @@ Before RAG-1.1 the stack was started from `api/`, as compose project `api`. Its 
 | `/health` is 503 for `kafka` in the stack | `KAFKA_BOOTSTRAP_SERVERS` is missing from `api/.env.development` | set it to `kafka:19092` |
 | `--publish-corpus` prints `cannot reach Kafka: ...` | Kafka is stopped, or `KAFKA_BOOTSTRAP_SERVERS` in `api/.env` is not the published port (`docker ps` shows it) | `docker compose up -d kafka`; fix the value, or set it for one run |
 | `--publish-corpus` prints `no corpus folder` or `no Markdown file` | the corpus was not fetched, or `CORPUS_DIR` points elsewhere | `./fetch-corpus.sh` |
+| `ingest` keeps restarting and its log says `cannot reach Kafka: ...` | Kafka is stopped or unhealthy | `docker compose up -d kafka`; it starts again by itself |
+| `ingest` exits at once with `no Markdown file in ...: run ./fetch-corpus.sh` | the corpus was not fetched (the mount is an empty folder) or `CORPUS_DIR` points elsewhere | `./fetch-corpus.sh`, then `docker compose up -d ingest` |
+| `ingest` logs `skipped <path>: its content hash differs from the event` | the corpus changed after `--publish-corpus` ran | run `--publish-corpus` again |
 | API exits: `cloud tracing is not allowed` | a LangSmith or LangChain tracing variable is on | unset it |
 | The `worker` container stays `Exited` after Redis was stopped | the service has no restart policy | `docker compose up -d worker` |
 | Containers cannot reach Ollama | Ollama is not running, or the env file says `localhost` | start Ollama; use `host.docker.internal` in `api/.env.development` |

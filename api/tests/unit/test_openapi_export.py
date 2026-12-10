@@ -2,7 +2,7 @@ from pathlib import Path
 
 from utils.jwt import ACCESS_KEY, REFRESH_KEY
 
-from app.cli import ContractSettings, contract_app, export_openapi
+from app.cli.export_openapi import ContractSettings, contract_app, export_openapi
 from app.core.openapi import is_current, render
 from app.main import create_app
 

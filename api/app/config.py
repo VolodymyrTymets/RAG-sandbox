@@ -154,14 +154,88 @@ class Settings(BaseSettings):
     ollama_emb_model: str = Field(default="bge-m3", min_length=1)
     # The length of one embedding of `ollama_emb_model`; the vector columns (2.2) take their size from it.
     vector_dimension: int = Field(default=1024, gt=0)
-    # Comma-separated host:port list. Containers use kafka:19092, a run on the host the published port.
-    kafka_bootstrap_servers: str = Field(default="localhost:9092", min_length=1)
-    # RAG-3.2 (ADR-115). The topic that carries one event per file to ingest.
-    kafka_document_added_topic: str = Field(default="document.added", min_length=1)
     # RAG-3.2. The folder with the Markdown files to ingest.
     corpus_dir: Path = DEFAULT_CORPUS_DIR
     # RAG-4.2 (ADR-117). How many chunks the chat reads per question: a frozen baseline setting (P2), recall@5 in 5.3.
     retrieval_top_k: int = Field(default=5, ge=1, le=20)
+
+    # Kafka. Every value the app gives to its Kafka clients is here (ADR-115, ADR-118); the broker's own settings are in
+    # docker-compose.yml, and the health probe uses the timeout all probes share (app/core/health.py).
+    kafka_bootstrap_servers: str = Field(
+        default="localhost:9092",
+        min_length=1,
+        description="Brokers to connect to, as a comma-separated host:port list. Containers use kafka:19092, a run on "
+        "the host the published port.",
+    )
+    kafka_document_added_topic: str = Field(
+        default="document.added",
+        min_length=1,
+        description="Topic that carries one event per file to ingest.",
+    )
+    kafka_ingest_group_id: str = Field(
+        default="document-ingestion",
+        min_length=1,
+        description="Consumer group of the ingestion consumer. Its committed offsets are kept under this name, so a new "
+        "name reads the topic again.",
+    )
+    kafka_request_timeout_seconds: float = Field(
+        default=5.0,
+        gt=0,
+        description="How long one Kafka call has to be answered before the broker counts as unreachable.",
+    )
+    kafka_acks: Literal["0", "1", "all"] = Field(
+        default="all",
+        description="How many acknowledgements a sent event needs: 0 none, 1 the partition leader, all every in-sync "
+        "replica.",
+    )
+    kafka_enable_idempotence: bool = Field(
+        default=True,
+        description="Whether the producer's own retries are kept from writing an event twice. Needs kafka_acks=all.",
+    )
+    kafka_topic_partitions: int = Field(
+        default=1,
+        ge=1,
+        description="Partitions of a topic the publisher creates. An existing topic is not changed.",
+    )
+    kafka_topic_replication_factor: int = Field(
+        default=1,
+        ge=1,
+        description="Copies of each partition of a topic the publisher creates. The development stack has one broker, "
+        "so 1.",
+    )
+    kafka_auto_offset_reset: Literal["earliest", "latest"] = Field(
+        default="earliest",
+        description="Where a consumer group with no committed offset starts: at the oldest event the topic still holds, "
+        "or only at new ones.",
+    )
+    kafka_poll_seconds: float = Field(
+        default=1.0,
+        gt=0,
+        description="How long one read waits for an event. An idle consumer notices a stop request within this time.",
+    )
+    kafka_idle_check_seconds: float = Field(
+        default=10.0,
+        gt=0,
+        description="How long a consumer reads nothing before it asks the broker whether it is still there.",
+    )
+
+    # RAG-3.3. Chunk length and overlap in characters. Every later technique is compared with the baseline made with
+    # these values (P2), so they are settings and not a library default. Overlap 0 is allowed: "no overlap" is a run too.
+    chunk_size: int = Field(default=1000, gt=0)
+    chunk_overlap: int = Field(default=200, ge=0)
+
+    @model_validator(mode="after")
+    def _require_overlap_below_size(self) -> Self:
+        if self.chunk_overlap >= self.chunk_size:
+            raise ValueError("chunk_overlap must be smaller than chunk_size")
+        return self
+
+    @model_validator(mode="after")
+    def _require_all_acks_for_idempotence(self) -> Self:
+        # aiokafka refuses the pair only when the producer is made, which is at the first event and not at boot.
+        if self.kafka_enable_idempotence and self.kafka_acks != "all":
+            raise ValueError("kafka_enable_idempotence needs kafka_acks=all")
+        return self
 
     @field_validator("ollama_llm", "ollama_emb")
     @classmethod
