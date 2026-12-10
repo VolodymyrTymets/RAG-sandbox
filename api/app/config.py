@@ -158,6 +158,9 @@ class Settings(BaseSettings):
     corpus_dir: Path = DEFAULT_CORPUS_DIR
     # RAG-4.2 (ADR-117). How many chunks the chat reads per question: a frozen baseline setting (P2), recall@5 in 5.3.
     retrieval_top_k: int = Field(default=5, ge=1, le=20)
+    # RAG-4.5 (ADR-123). When even the nearest chunk is farther than this cosine distance (0 to 2), the chat answers
+    # "not found in the docs" without asking the model. A frozen baseline setting too (P2); 2 turns the limit off.
+    retrieval_max_distance: float = Field(default=0.55, ge=0, le=2, allow_inf_nan=False)
 
     # Kafka. Every value the app gives to its Kafka clients is here (ADR-115, ADR-118); the broker's own settings are in
     # docker-compose.yml, and the health probe uses the timeout all probes share (app/core/health.py).

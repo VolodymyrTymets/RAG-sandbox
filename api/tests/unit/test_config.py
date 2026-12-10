@@ -672,6 +672,29 @@ def test_retrieval_top_k_outside_one_to_twenty_is_rejected(
         Settings()
 
 
+def test_retrieval_max_distance_defaults_to_the_frozen_baseline() -> None:
+    assert Settings().retrieval_max_distance == 0.55
+
+
+@pytest.mark.parametrize("value", ["0", "2"])
+def test_retrieval_max_distance_takes_both_ends_of_the_cosine_range(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("RETRIEVAL_MAX_DISTANCE", value)
+
+    assert Settings().retrieval_max_distance == float(value)
+
+
+@pytest.mark.parametrize("value", ["-0.1", "2.1", "nan", "near"])
+def test_retrieval_max_distance_outside_zero_to_two_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("RETRIEVAL_MAX_DISTANCE", value)
+
+    with pytest.raises(ValidationError, match="retrieval_max_distance"):
+        Settings()
+
+
 def test_the_embedding_batch_size_defaults_to_thirty_two() -> None:
     assert Settings().embedding_batch_size == 32
 
