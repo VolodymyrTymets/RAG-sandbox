@@ -15,7 +15,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.config import get_settings
 from app.core.db import Base, IdMixin, SoftDeleteMixin
-from app.models.document import Document
+from app.models.embedding.document import Document
 
 
 class Chunk(IdMixin, SoftDeleteMixin, Base):

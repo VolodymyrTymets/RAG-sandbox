@@ -125,7 +125,7 @@ def test_the_check_flags_a_route_with_no_response_model() -> None:
 def test_the_check_flags_a_model_that_holds_an_orm_object() -> None:
     from pydantic import ConfigDict
 
-    from app.models.account import Account
+    from app.models.auth.account import Account
 
     class Leaky(BaseModel):
         model_config = ConfigDict(arbitrary_types_allowed=True)

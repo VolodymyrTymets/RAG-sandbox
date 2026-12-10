@@ -16,7 +16,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.db import Base, IdMixin, SoftDeleteMixin, utc_now
 
 if TYPE_CHECKING:
-    from app.models.chat_message import ChatMessage
+    from app.models.chat.chat_message import ChatMessage
 
 
 class ChatSession(IdMixin, SoftDeleteMixin, Base):
