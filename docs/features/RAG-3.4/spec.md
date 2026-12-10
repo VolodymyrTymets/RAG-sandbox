@@ -41,6 +41,7 @@ is measured on).
 | The same file twice (the topic holds repeats) | second one skipped (AC3) | maintainer, 2026-12-10 |
 | A changed file (new hash) | skipped with a warning; stays old until 3.5 | maintainer, 2026-12-10 |
 | Ollama has no `bge-m3` | AC4 (exit 1, restart, read again) | plan R2 |
+| Ollama or Postgres refuses one file's data every time | the file is skipped, logged and committed; the next one is handled (ADR-120) | maintainer, 2026-12-10 |
 | Embedding of the wrong length or count | `RuntimeError`, a configuration bug, as in `RetrievalService` | plan R2 |
 | Invalid event, unreadable file, hash differs from the file | unchanged from 3.3: logged, counted, committed | ADR-118 |
 | SIGTERM during a file | the file is finished; if Docker kills it after 30 s, nothing was committed and it is read again | plan R2 |

@@ -13,18 +13,24 @@ from enum import Enum, auto
 from pathlib import Path
 
 from langchain_core.embeddings import Embeddings
+from ollama import ResponseError
 from pydantic import ValidationError
 
 from app.core.events import ConsumedEvent, EventConsumer
 from app.core.health import DEPENDENCY_ERRORS
 from app.schemas.embedding.document_events import DocumentAdded
 from app.services.embedding.chunking import ChunkDraft, MarkdownChunker
-from app.services.embedding.document_store import DocumentStore
+from app.services.embedding.document_store import (
+    DocumentRejectedError,
+    DocumentStore,
+)
 
 logger = logging.getLogger(__name__)
 
 # An unparseable event is logged by its key, which should be a path; this bounds what a malformed one can put in the log.
 MAX_LOGGED_KEY_CHARS = 200
+# Embedded after a file was refused twice: if the model answers this, the fault is in the file.
+_PROBE_TEXT = "ping"
 
 
 @dataclass(frozen=True)
@@ -56,7 +62,7 @@ class _NotStored(Enum):
 
 
 class _SkipError(Exception):
-    """The event cannot be turned into chunks. The text says why and never carries file content."""
+    """The file of the event cannot be ingested. The text says why and never carries file content."""
 
 
 class DocumentConsumerService:
@@ -141,11 +147,13 @@ class DocumentConsumerService:
             drafts = await asyncio.to_thread(
                 self._load, added.source_path, added.content_hash
             )
-        except _SkipError as skip:
+            vectors = await self._embed(drafts)
+            await self._store.save(
+                added.source_path, added.content_hash, drafts, vectors
+            )
+        except (_SkipError, DocumentRejectedError) as skip:
             logger.warning("skipped %s: %s", added.source_path, skip)
             return _NotStored.SKIPPED
-        vectors = await self._embed(drafts)
-        await self._store.save(added.source_path, added.content_hash, drafts, vectors)
         logger.info("stored %s: chunks=%d", added.source_path, len(drafts))
         return len(drafts)
 
@@ -154,10 +162,7 @@ class DocumentConsumerService:
         vectors: list[list[float]] = []
         for start in range(0, len(drafts), self._batch_size):
             batch = [d.content for d in drafts[start : start + self._batch_size]]
-            try:
-                vectors.extend(await self._embeddings.aembed_documents(batch))
-            except DEPENDENCY_ERRORS as error:
-                raise EmbeddingUnavailableError(error) from error
+            vectors.extend(await self._embed_batch(batch))
         # A model that disagrees with `VECTOR_DIMENSION` is a configuration bug, as in `RetrievalService`.
         if len(vectors) != len(drafts) or any(
             len(vector) != self._dimension for vector in vectors
@@ -166,6 +171,37 @@ class DocumentConsumerService:
                 f"expected {len(drafts)} embeddings of {self._dimension} values (VECTOR_DIMENSION)"
             )
         return vectors
+
+    async def _embed_batch(self, batch: list[str]) -> list[list[float]]:
+        """The vectors of one batch. A batch the model keeps refusing skips its file (ADR-120)."""
+        try:
+            return await self._call_model(batch)
+        except ResponseError as error:
+            # Tried once more: a busy or restarting model also answers with an error.
+            logger.warning(
+                "the embedding model answered HTTP %d, trying once more",
+                error.status_code,
+            )
+        try:
+            return await self._call_model(batch)
+        except ResponseError as error:
+            # A missing model or a broken server refuses every text: then no file is to blame, and none may be skipped.
+            try:
+                await self._call_model([_PROBE_TEXT])
+            except ResponseError as probe_error:
+                raise EmbeddingUnavailableError(probe_error) from probe_error
+            raise _SkipError(
+                f"the embedding model refuses its text (HTTP {error.status_code})"
+            ) from error
+
+    async def _call_model(self, texts: list[str]) -> list[list[float]]:
+        """One call. `ResponseError` (the server answered) is the caller's to judge; the rest means it is down."""
+        try:
+            return await self._embeddings.aembed_documents(texts)
+        except ResponseError:
+            raise
+        except DEPENDENCY_ERRORS as error:
+            raise EmbeddingUnavailableError(error) from error
 
     def _load(self, source_path: str, content_hash: str) -> list[ChunkDraft]:
         root = self._corpus_dir.resolve()

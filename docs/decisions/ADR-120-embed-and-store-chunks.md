@@ -28,6 +28,11 @@ with (P2).
 - **Failures:** Ollama or Postgres that cannot be reached ends the command with one line and exit 1 before the offset is
   committed; `restart: on-failure` is the retry, as for a dead broker. A file holding a NUL byte is skipped like any bad
   file (Postgres cannot store it, so it would fail for ever).
+- **A file that keeps failing is skipped** (maintainer's choice, 2026-12-10): it is logged by path with the HTTP status
+  or SQLSTATE, never the message, and committed. For Ollama: the batch is tried twice, then the fixed text `ping` is
+  embedded; only if that works is the file to blame, otherwise (model not pulled, broken server) the run ends as above.
+  For Postgres: SQLSTATE classes 22 and 54 on the insert, unless the vectors do not fit the column, which is a
+  configuration bug and ends the run.
 - **Tracing:** the command calls `forbid_cloud_tracing` before it builds the embeddings client (P1).
 
 ## Rejected alternatives
@@ -44,9 +49,7 @@ with (P2).
 - Accepted cost: after a changed file or a changed `CHUNK_SIZE` / `CHUNK_OVERLAP`, the old chunks stay until 3.5 or
   until the corpus tables are cleared by hand (`docs/RUNBOOK.md`).
 - Accepted cost: with Ollama down, `ingest` restarts again and again until it is back.
-- Open, for the maintainer: an error that Ollama or Postgres raises for **one particular chunk** every time (an HTTP 500
-  from the model, a rejected vector) is treated the same way, so it would block the partition until someone acts. It did
-  not happen on the pinned corpus (193 of 193 stored). Skipping such a file instead is a change of failure policy.
+- Accepted cost: a skipped file is committed, so only a new publish tries it again.
 - Accepted cost: on a new database `ingest` can start before the API has migrated it, and restarts until the tables
   exist.
 - Measured on 2026-12-10, 193 files: 6489 chunks stored in 7 min 39 s; the largest file (343 chunks) took 26 s, close

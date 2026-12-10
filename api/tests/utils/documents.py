@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from langchain_core.embeddings import Embeddings
+from ollama import ResponseError
 
 from app.services.embedding.chunking import ChunkDraft
 
@@ -65,9 +66,19 @@ class FakeDocumentStore:
 class FakeEmbeddings(Embeddings):
     """A fixed vector for any text, or what Ollama's client would raise. The same shape as the retrieval test's fake."""
 
-    def __init__(self, vector: list[float], error: Exception | None = None) -> None:
+    def __init__(
+        self,
+        vector: list[float],
+        error: Exception | None = None,
+        *,
+        refuses: str | None = None,
+        busy_calls: int = 0,
+    ) -> None:
         self._vector = vector
         self._error = error
+        # Any call with a text holding `refuses` gets an HTTP 500, as does each of the first `busy_calls` calls.
+        self._refuses = refuses
+        self._busy_calls = busy_calls
         self._batches: list[list[str]] = []
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
@@ -79,6 +90,11 @@ class FakeEmbeddings(Embeddings):
     async def aembed_documents(self, texts: list[str]) -> list[list[float]]:
         if self._error is not None:
             raise self._error
+        if self._busy_calls > 0:
+            self._busy_calls -= 1
+            raise ResponseError("server busy", 503)
+        if self._refuses is not None and any(self._refuses in text for text in texts):
+            raise ResponseError("unsupported value: NaN", 500)
         self._batches.append(list(texts))
         return [list(self._vector) for _ in texts]
 

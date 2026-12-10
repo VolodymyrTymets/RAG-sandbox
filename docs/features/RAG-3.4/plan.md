@@ -75,6 +75,9 @@ Branch (made at `/implement`): `feat/RAG-3.4-embed-store`.
      from the real docs (needs qwen3:8b loaded).
   6. Record duration, `pg_total_relation_size('chunks')` (ADR-112 follow-up), `docker stats` and `ollama ps`.
 
+## Added after approval (maintainer, 2026-12-10)
+A file that Ollama or Postgres refuses every time is skipped instead of retried for ever (ADR-120).
+
 ## Docs to update in this PR
 - [x] `docs/features/RAG-3.4/spec.md` (criteria checked off)
 - [x] `docs/ARCHITECTURE.md`: data truth, boundaries (consumer to Postgres and Ollama), ingestion flow, planned list

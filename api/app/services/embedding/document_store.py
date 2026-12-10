@@ -8,8 +8,8 @@ in `RetrievalService`.
 from collections.abc import Sequence
 from typing import Protocol
 
-from sqlalchemy import select
-from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.db import create_session_factory
@@ -19,6 +19,12 @@ from app.services.embedding.chunking import ChunkDraft
 # What "Postgres is down" looks like, as in `RetrievalService`: anything else (a missing table, a wrong vector length) is a
 # bug and must surface as itself.
 _DATABASE_DOWN = (OperationalError, InterfaceError, OSError, TimeoutError)
+# SQLSTATE classes that blame the values sent: 22 data exception (a NaN in a vector), 54 program limit exceeded.
+_DOCUMENT_ERROR_CLASSES = frozenset({"22", "54"})
+# pgvector keeps the dimension of a `vector(n)` column as its type modifier.
+_COLUMN_DIMENSION = text(
+    "select atttypmod from pg_attribute where attrelid = to_regclass('chunks') and attname = 'embedding'"
+)
 
 
 class StoreUnavailableError(Exception):
@@ -28,6 +34,13 @@ class StoreUnavailableError(Exception):
         super().__init__(
             f"cannot reach the database (DATABASE_URL): {type(error).__name__}"
         )
+
+
+class DocumentRejectedError(Exception):
+    """Postgres refuses this file's data, so storing it again would fail again. The text never carries the data."""
+
+    def __init__(self, sqlstate: str) -> None:
+        super().__init__(f"the database rejects its data (SQLSTATE {sqlstate})")
 
 
 class DocumentStore(Protocol):
@@ -94,6 +107,23 @@ class SqlDocumentStore:
                 session.add(document)
         except _DATABASE_DOWN as error:
             raise StoreUnavailableError(error) from error
+        except DBAPIError as error:
+            sqlstate: str | None = getattr(error.orig, "sqlstate", None)
+            if sqlstate is None or sqlstate[:2] not in _DOCUMENT_ERROR_CLASSES:
+                raise
+            # A column of another size refuses every file with the same class of error. That is a configuration bug:
+            # skipping would commit the whole corpus away.
+            if not await self._fits_column(embeddings):
+                raise
+            raise DocumentRejectedError(sqlstate) from error
+
+    async def _fits_column(self, embeddings: Sequence[list[float]]) -> bool:
+        try:
+            async with self._session_factory() as session:
+                dimension = (await session.execute(_COLUMN_DIMENSION)).scalar_one()
+        except _DATABASE_DOWN as error:
+            raise StoreUnavailableError(error) from error
+        return all(len(vector) == dimension for vector in embeddings)
 
     async def close(self) -> None:
         await self._engine.dispose()

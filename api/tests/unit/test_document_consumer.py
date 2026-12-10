@@ -18,7 +18,10 @@ from app.services.embedding.document_consumer import (
     DocumentConsumerService,
     EmbeddingUnavailableError,
 )
-from app.services.embedding.document_store import StoreUnavailableError
+from app.services.embedding.document_store import (
+    DocumentRejectedError,
+    StoreUnavailableError,
+)
 
 TOPIC = "document.added"
 DIMENSION = 3
@@ -508,4 +511,69 @@ async def test_a_file_holding_a_nul_byte_is_skipped_and_not_embedded(
     assert (summary.skipped, embeddings.batches, consumer.commits) == (1, [], [event])
     assert [record.getMessage() for record in caplog.records] == [
         "skipped a.md: it holds a NUL byte"
+    ]
+
+
+async def test_a_file_the_model_keeps_refusing_is_skipped_committed_and_the_next_one_is_stored(
+    corpus: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Arrange
+    bad = added("bad.md", write(corpus, "bad.md", "# T\n\nPOISON\n"), offset=0)
+    good = added("good.md", write(corpus, "good.md"), offset=1)
+    consumer = FakeEventConsumer([bad, good])
+    store = FakeDocumentStore()
+    embeddings = FakeEmbeddings(VECTOR, refuses="POISON")
+
+    # Act
+    with caplog.at_level(
+        logging.WARNING, logger="app.services.embedding.document_consumer"
+    ):
+        summary = await run_through(
+            service_for(consumer, corpus, store, embeddings), consumer
+        )
+
+    # Assert
+    assert (summary.files, summary.skipped) == (1, 1)
+    assert [d.source_path for d in store.saved] == ["good.md"]
+    assert consumer.commits == [bad, good]
+    assert [record.getMessage() for record in caplog.records] == [
+        "the embedding model answered HTTP 500, trying once more",
+        "skipped bad.md: the embedding model refuses its text (HTTP 500)",
+    ]
+
+
+async def test_one_error_from_a_busy_model_does_not_skip_the_file(corpus: Path) -> None:
+    # Arrange
+    consumer = FakeEventConsumer([added("a.md", write(corpus, "a.md"))])
+    store = FakeDocumentStore()
+
+    # Act
+    summary = await run_through(
+        service_for(consumer, corpus, store, FakeEmbeddings(VECTOR, busy_calls=1)),
+        consumer,
+    )
+
+    # Assert
+    assert (summary.files, summary.skipped) == (1, 0)
+    assert [d.source_path for d in store.saved] == ["a.md"]
+
+
+async def test_a_file_the_database_rejects_is_skipped_and_committed(
+    corpus: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Arrange
+    event = added("a.md", write(corpus, "a.md"))
+    consumer = FakeEventConsumer([event])
+    store = FakeDocumentStore(save_error=DocumentRejectedError("22000"))
+
+    # Act
+    with caplog.at_level(
+        logging.WARNING, logger="app.services.embedding.document_consumer"
+    ):
+        summary = await run_through(service_for(consumer, corpus, store), consumer)
+
+    # Assert
+    assert (summary.files, summary.skipped, consumer.commits) == (0, 1, [event])
+    assert [record.getMessage() for record in caplog.records] == [
+        "skipped a.md: the database rejects its data (SQLSTATE 22000)"
     ]

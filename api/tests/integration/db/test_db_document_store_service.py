@@ -21,6 +21,7 @@ from app.models import Chunk, Document
 from app.services.embedding.chunking import ChunkDraft, MarkdownChunker
 from app.services.embedding.document_consumer import DocumentConsumerService
 from app.services.embedding.document_store import (
+    DocumentRejectedError,
     SqlDocumentStore,
     StoreUnavailableError,
 )
@@ -213,4 +214,18 @@ async def test_an_event_whose_path_postgres_cannot_take_is_skipped_and_committed
 
     # Assert
     assert (summary.skipped, consumer.commits) == (1, [event])
+    assert await rows(factory) == ([], [])
+
+
+async def test_data_postgres_refuses_rejects_the_document_and_stores_nothing(
+    store: SqlDocumentStore, factory: Factory
+) -> None:
+    # Arrange: pgvector refuses a NaN, and would refuse it again on every retry.
+    embeddings = [vector(1.0), vector(float("nan"))]
+
+    # Act
+    with pytest.raises(DocumentRejectedError, match="SQLSTATE 22"):
+        await store.save(PATH, HASH, [draft(0), draft(1)], embeddings)
+
+    # Assert
     assert await rows(factory) == ([], [])
