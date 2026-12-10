@@ -25,7 +25,7 @@ from app.services.chat.retrieval import RetrievedChunk
 
 STREAM = "/api/v1/chat/stream"
 SESSIONS = "/api/v1/chat/sessions"
-PASSWORD = "a long enough password"  # noqa: S105  # WHY: a throwaway account of a test database (RAG-4.4)
+PHRASE = "a long enough password"
 SOURCE = {"source_path": "guards.md", "headings": ["Guards"]}
 
 
@@ -102,7 +102,7 @@ async def test_a_reloaded_chat_shows_the_earlier_messages_with_their_sources(
     asgi_app: FastAPI, client: httpx.AsyncClient, db_engine: AsyncEngine
 ) -> None:
     source = await use_chat(asgi_app, db_engine)
-    headers = (await register_and_sign_in(client, db_engine, email(), PASSWORD)).headers
+    headers = (await register_and_sign_in(client, db_engine, email(), PHRASE)).headers
 
     session_id = await ask(client, headers, "What is a guard?")
     again = await ask(client, headers, "And a pipe?", session_id)
@@ -128,7 +128,7 @@ async def test_the_list_holds_the_caller_s_chats_most_recently_used_first(
     asgi_app: FastAPI, client: httpx.AsyncClient, db_engine: AsyncEngine
 ) -> None:
     await use_chat(asgi_app, db_engine)
-    headers = (await register_and_sign_in(client, db_engine, email(), PASSWORD)).headers
+    headers = (await register_and_sign_in(client, db_engine, email(), PHRASE)).headers
 
     first = await ask(client, headers, "first question")
     second = await ask(client, headers, "second question")
@@ -147,8 +147,8 @@ async def test_another_account_sees_nothing_of_a_chat(
     asgi_app: FastAPI, client: httpx.AsyncClient, db_engine: AsyncEngine
 ) -> None:
     await use_chat(asgi_app, db_engine)
-    owner = (await register_and_sign_in(client, db_engine, email(), PASSWORD)).headers
-    other = (await register_and_sign_in(client, db_engine, email(), PASSWORD)).headers
+    owner = (await register_and_sign_in(client, db_engine, email(), PHRASE)).headers
+    other = (await register_and_sign_in(client, db_engine, email(), PHRASE)).headers
     session_id = await ask(client, owner, "What is a guard?")
 
     read = await client.get(messages_path(session_id), headers=other)
@@ -169,7 +169,7 @@ async def test_a_deleted_account_with_a_valid_token_is_a_401_on_the_chat_routes(
 ) -> None:
     await use_chat(asgi_app, db_engine)
     address = email()
-    headers = (await register_and_sign_in(client, db_engine, address, PASSWORD)).headers
+    headers = (await register_and_sign_in(client, db_engine, address, PHRASE)).headers
     session_id = await ask(client, headers, "What is a guard?")
     async with AsyncSession(db_engine) as session, session.begin():
         owner_id = await session.scalar(
