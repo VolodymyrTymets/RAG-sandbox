@@ -163,6 +163,20 @@ async def test_a_model_that_replies_not_found_gets_no_sources() -> None:
     ]
 
 
+async def test_a_model_that_says_nothing_gets_the_not_found_text_and_no_sources() -> (
+    None
+):
+    app = make_app(FakeRetriever([CHUNK]), FakeModel([]))
+
+    response = await post(app, json=QUESTION, headers=auth_header())
+
+    assert parse_events(response.text) == [
+        ("token", {"text": NOT_FOUND_TEXT}),
+        ("sources", {"sources": []}),
+        ("done", {}),
+    ]
+
+
 async def test_a_model_that_fails_after_the_first_token_ends_with_an_error_event_and_no_done() -> (
     None
 ):
