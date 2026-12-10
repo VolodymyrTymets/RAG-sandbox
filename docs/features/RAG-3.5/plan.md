@@ -70,13 +70,13 @@ Branch (made at `/implement`): `feat/RAG-3.5-reingest`.
      `kafka-topics.sh --delete` commands for them.
 
 ## Docs to update in this PR
-- [ ] `docs/features/RAG-3.5/spec.md` (criteria checked off)
-- [ ] `docs/decisions/ADR-121-replace-chunks-of-a-changed-file.md`: soft-delete replacement, hash-only trigger; supersedes
+- [x] `docs/features/RAG-3.5/spec.md` (criteria checked off)
+- [x] `docs/decisions/ADR-121-replace-chunks-of-a-changed-file.md`: soft-delete replacement, hash-only trigger; supersedes
       "a stored file is left alone" of ADR-120
-- [ ] `docs/decisions/ADR-120-embed-and-store-chunks.md`: a pointer to ADR-121
-- [ ] `docs/ARCHITECTURE.md`: ingestion flow; "replacing changed files" leaves the planned list
-- [ ] `docs/RUNBOOK.md`: publishing again now refreshes changed files; the truncate is only for settings changes
-- [ ] `docs/DOMAIN_GLOSSARY.md`: Chunk (a replaced chunk is soft-deleted)
+- [x] `docs/decisions/ADR-120-embed-and-store-chunks.md`: a pointer to ADR-121
+- [x] `docs/ARCHITECTURE.md`: ingestion flow; "replacing changed files" leaves the planned list
+- [x] `docs/RUNBOOK.md`: publishing again now refreshes changed files; the truncate is only for settings changes
+- [x] `docs/DOMAIN_GLOSSARY.md`: Chunk (a replaced chunk is soft-deleted)
 - [ ] Scope breakdown doc status for 3.5: left to the maintainer
 
 ## Risks

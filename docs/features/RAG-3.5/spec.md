@@ -20,18 +20,18 @@ measures).
   tuning HNSW (`hnsw.iterative_scan`, `ef_search`); any HTTP route, migration, event or `api/openapi.json` change.
 
 ## Acceptance criteria
-- [ ] AC1 Given a stored file and an event with the same hash, then nothing is embedded or written, the event is committed
+- [x] AC1 Given a stored file and an event with the same hash, then nothing is embedded or written, the event is committed
       and the log says `already stored <path>`.
-- [ ] AC2 Given a stored file whose content changed and an event with the new hash, then the same `documents` row has the
+- [x] AC2 Given a stored file whose content changed and an event with the new hash, then the same `documents` row has the
       new `content_hash`, `title` and `updated_at`, its old chunks are `deleted`, and the new chunks are live with
       `chunk_index` 0..n-1. The log says `replaced <path>: chunks=n`.
-- [ ] AC3 The replacement is one transaction: if embedding or writing fails, the old chunks stay live and the old hash
+- [x] AC3 The replacement is one transaction: if embedding or writing fails, the old chunks stay live and the old hash
       stays, and the offset is committed only on the terms of ADR-120.
-- [ ] AC4 After a replacement, a vector search returns no chunk of the old version.
-- [ ] AC5 An old event of a changed file (its hash matches neither the row nor the file) changes nothing, so replaying
+- [x] AC4 After a replacement, a vector search returns no chunk of the old version.
+- [x] AC5 An old event of a changed file (its hash matches neither the row nor the file) changes nothing, so replaying
       the topic never brings an old version back.
-- [ ] AC6 A soft-deleted document is left as it is, whatever the event's hash, and the log says so.
-- [ ] AC7 Recorded run: the real corpus published twice leaves the row counts unchanged and no two live chunks of a
+- [x] AC6 A soft-deleted document is left as it is, whatever the event's hash, and the log says so.
+- [x] AC7 Recorded run: the real corpus published twice leaves the row counts unchanged and no two live chunks of a
       document share a `chunk_index`.
 
 ## Edge cases
@@ -51,3 +51,11 @@ measures).
 | 2 | Do settings changes trigger re-ingestion | no, content hash only (answered 2026-12-10) | No |
 | 3 | A soft-deleted document gets a new hash | leave it: someone deleted it, and an event should not undo that | Yes, at approval |
 | 4 | Does a replacement change the final summary line | no: it counts as a stored file; the per-file log tells them apart | No |
+
+## Recorded run (2026-12-10, compose stack, Ollama on the host)
+- Dev database, corpus published twice: `ingest` consumed 386 events, 386 already stored; 193 documents and 6489 live
+  chunks before and after; 0 duplicate live `(document_id, chunk_index)`.
+- Scratch database `rag35_scratch`, two copied pages: stored 18 and 36 chunks; published again, 2 already stored; one
+  copy edited, `replaced ...: chunks=19`, 18 old chunks soft-deleted, search returned the new section first.
+- The scratch topic replayed from the earliest offset: 6 events, 4 already stored, 2 stale ones skipped, rows unchanged.
+- `ingest` idle after restart: 56 MiB (`docker stats`).

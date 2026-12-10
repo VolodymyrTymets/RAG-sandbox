@@ -6,6 +6,8 @@
 - **Ticket:** RAG-3.3
 - **Since RAG-3.4:** the chunks are embedded and stored, and re-reading old events is harmless because a stored file is
   skipped ([ADR-120](ADR-120-embed-and-store-chunks.md)).
+- **Since RAG-3.5:** a changed file is replaced; an old event stays harmless because its hash no longer matches the file
+  ([ADR-121](ADR-121-replace-chunks-of-a-changed-file.md)).
 
 ## Context
 RAG-3.2 puts one `document.added` event per corpus file on Kafka (ADR-115) and nothing reads it. 3.3 cuts a file into chunks that keep their source file and heading path; 3.4 embeds and stores them. `chunks.embedding` is NOT NULL (ADR-112), so 3.3 cannot write a row: it chunks, logs the count, and 3.4 extends the same handler. Chunk size and overlap were an open question in the scope breakdown, and they are the first setting every later technique is compared with (P2). ADR-104 said to revisit "when ingestion is built" whether arq alone is enough, and ADR-114 left to this ticket how the corpus reaches a container.
