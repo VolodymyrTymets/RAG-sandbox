@@ -5,7 +5,7 @@
 ## Repo layout
 | Path | What lives here | Deployable? | Owner |
 |------|-----------------|-------------|-------|
-| `api/app/` | FastAPI app: `routers/`, `schemas/`, `services/`, `models/`, `core/`, `cli/` (one module per command), `seeds/`, `workers/` | yes (API, arq worker and the `ingest` consumer: the same image, three commands) | developer |
+| `api/app/` | FastAPI app: `routers/`, `schemas/`, `services/`, `models/` (these three split into `auth/`, `files/`, `embedding/`, `chat/`, ADR-119), `core/`, `cli/` (one module per command), `seeds/`, `workers/` | yes (API, arq worker and the `ingest` consumer: the same image, three commands) | developer |
 | `api/migrations/` | Alembic revisions | with the API | developer |
 | `api/tests/` | `unit/`, `integration/`, `e2e/` | no | developer |
 | `client/` | Next.js app (App Router, Tailwind): the sign-in page, a home page and the session cookies (RAG-4.1, ADR-116); no chat yet | yes | developer |
@@ -23,8 +23,8 @@ Postgres is authoritative for accounts, roles, profiles, uploaded files (file by
 | API to worker | arq jobs over Redis | `api/app/core/queue.py` | none | none |
 | API to database | SQLAlchemy async (asyncpg); vectors through `pgvector` (ADR-112) | `api/app/models/` and `api/migrations/` | none | none |
 | API to Ollama | HTTP, `host.docker.internal:11434`; the chat model is streamed token by token, the embeddings one question at a time | `OLLAMA_*` settings and `api/app/core/llm.py` (ADR-108, ADR-110, ADR-117) | none | none |
-| API to Kafka | Kafka protocol, `KAFKA_BOOTSTRAP_SERVERS`; topic `document.added`, key `source_path`, JSON `{source_path, content_hash}` (ADR-115) | `api/app/core/events/` and `api/app/schemas/document_events.py`; the health probe is in `api/app/core/health.py` | none | none |
-| Kafka to the `ingest` consumer | the same events, read in consumer group `KAFKA_INGEST_GROUP_ID`, offsets committed after each event; the file comes from `CORPUS_DIR`, mounted read-only (ADR-118) | `api/app/core/events/` (`EventConsumer`), `api/app/services/document_consumer.py`, `api/app/services/chunking.py` | none | none |
+| API to Kafka | Kafka protocol, `KAFKA_BOOTSTRAP_SERVERS`; topic `document.added`, key `source_path`, JSON `{source_path, content_hash}` (ADR-115) | `api/app/core/events/` and `api/app/schemas/embedding/document_events.py`; the health probe is in `api/app/core/health.py` | none | none |
+| Kafka to the `ingest` consumer | the same events, read in consumer group `KAFKA_INGEST_GROUP_ID`, offsets committed after each event; the file comes from `CORPUS_DIR`, mounted read-only (ADR-118) | `api/app/core/events/` (`EventConsumer`), `api/app/services/embedding/document_consumer.py`, `api/app/services/embedding/chunking.py` | none | none |
 
 ## Environments
 | Env | URL | Database | Who may touch it |

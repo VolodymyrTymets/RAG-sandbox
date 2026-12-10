@@ -28,13 +28,13 @@ I1 of the scope breakdown ("Issues").
 package cannot share a name.
 
 ## Acceptance criteria
-- [ ] AC1 Every module sits where the table says; no other module is left at the top level of the three packages.
-- [ ] AC2 The app, the arq worker and the `ingest` consumer start from the rebuilt image.
-- [ ] AC3 The existing tests pass; the only test changes are old module paths (imports, patch targets, logger names,
+- [x] AC1 Every module sits where the table says; no other module is left at the top level of the three packages.
+- [x] AC2 The app, the arq worker and the `ingest` consumer start from the rebuilt image.
+- [x] AC3 The existing tests pass; the only test changes are old module paths (imports, patch targets, logger names,
       comments, sample input strings), plus the new layout test; no expected value or assertion changes.
-- [ ] AC4 `api/openapi.json` is byte-identical after re-export, and no Alembic revision is added.
-- [ ] AC5 `.claude/rules/api-project-structure.md` describes the layout and where a new module goes.
-- [ ] AC6 `from app.models import X` still works for every model.
+- [x] AC4 `api/openapi.json` is byte-identical after re-export, and no Alembic revision is added.
+- [x] AC5 `.claude/rules/api-project-structure.md` describes the layout and where a new module goes.
+- [x] AC6 `from app.models import X` still works for every model.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |
