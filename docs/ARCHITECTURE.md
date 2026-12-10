@@ -19,10 +19,10 @@ Postgres is authoritative for accounts, roles, profiles, uploaded files (file by
 ## Boundaries and contracts
 | Boundary | Format | Source of truth | Generated output (never hand-edited) | Regeneration command |
 |----------|--------|-----------------|--------------------------------------|----------------------|
-| client to API | REST, JSON, `/api/v1`; called from the Next.js server through `API_URL`, never from the browser (ADR-116) | routers and Pydantic schemas | `api/openapi.json` | `uv --directory api run python -m app.cli --export-openapi` |
+| client to API | REST, JSON, `/api/v1`, and one server-sent-events stream, `POST /chat/stream` (ADR-117); called from the Next.js server through `API_URL`, never from the browser (ADR-116) | routers and Pydantic schemas | `api/openapi.json` | `uv --directory api run python -m app.cli --export-openapi` |
 | API to worker | arq jobs over Redis | `api/app/core/queue.py` | none | none |
 | API to database | SQLAlchemy async (asyncpg); vectors through `pgvector` (ADR-112) | `api/app/models/` and `api/migrations/` | none | none |
-| API to Ollama | HTTP, `host.docker.internal:11434` | `OLLAMA_*` settings and `api/app/core/llm.py` (ADR-108, ADR-110) | none | none |
+| API to Ollama | HTTP, `host.docker.internal:11434`; the chat model is streamed token by token, the embeddings one question at a time | `OLLAMA_*` settings and `api/app/core/llm.py` (ADR-108, ADR-110, ADR-117) | none | none |
 | API to Kafka | Kafka protocol, `KAFKA_BOOTSTRAP_SERVERS`; topic `document.added`, key `source_path`, JSON `{source_path, content_hash}` (ADR-115) | `api/app/core/events/` and `api/app/schemas/document_events.py`; the health probe is in `api/app/core/health.py` | none | none |
 | Kafka to the `ingest` consumer | the same events, read in consumer group `KAFKA_INGEST_GROUP_ID`, offsets committed after each event; the file comes from `CORPUS_DIR`, mounted read-only (ADR-118) | `api/app/core/events/` (`EventConsumer`), `api/app/services/document_consumer.py`, `api/app/services/chunking.py` | none | none |
 
@@ -46,8 +46,11 @@ The API container waits for Postgres, runs migrations and seeds, then serves. Th
 ### 4. Ingestion
 `python -m app.cli --publish-corpus` (on the host) sends one `document.added` event per corpus file. The `ingest` service (`--consume-documents`) reads them from the earliest offset: it checks that the file's sha256 is the one in the event, cuts it at `#` to `####` headings and then by length (`CHUNK_SIZE` 1000, `CHUNK_OVERLAP` 200 characters), logs the chunk count, and commits the offset. A bad event or file is logged by path, skipped and committed. A chunk keeps its source file, its `chunk_index` and its heading path; 3.4 will embed and store them. A stop (SIGTERM) ends it with status 0, a dead broker with status 1 and a restart (ADR-118).
 
+### 5. Chat
+`POST /api/v1/chat/stream` (a signed-in account, ADR-117): `RetrievalService` embeds the question with bge-m3 and reads the nearest `RETRIEVAL_TOP_K` live chunks from Postgres on its own short session; `ChatService` builds the prompt and streams qwen3:8b's tokens; the route sends them as `token` events, then `done` (or one `error` if the model fails after the start; a failure before it is a 503). With no chunk the answer is "not found in the docs" and the model is not called. Nothing is stored yet (4.4).
+
 ## Planned, not built yet
-From the scope breakdown: embedding and storing the chunks in the same consumer (3.4; the producer RAG-3.2 and the chunking consumer RAG-3.3 are built), LangChain retrieval, SSE chat, Ragas and Langfuse evaluation, Neo4j for GraphRAG only. None of these is in the code today; the `vector` extension, the `documents`, `chunks` and chat tables, a Kafka broker and the LangChain Ollama clients (`api/app/core/llm.py`, not used by a route yet) are in place.
+From the scope breakdown: embedding and storing the chunks in the same consumer (3.4; the producer RAG-3.2 and the chunking consumer RAG-3.3 are built), sources and storage for the chat (4.3, 4.4), a relevance threshold (4.5), the chat page (4.6), Ragas and Langfuse evaluation, Neo4j for GraphRAG only. None of these is in the code today; the `vector` extension, the `documents`, `chunks` and chat tables, a Kafka broker and the LangChain Ollama clients (`api/app/core/llm.py`) and the streaming chat route (RAG-4.2, which finds nothing until 3.3 to 3.4 fill `chunks`) are in place.
 
 ## External integrations
 None outside this machine at runtime. At setup only, `fetch-corpus.sh` fetches the pinned NestJS docs from github.com with `git` (ADR-114). Ollama runs on the host (ADR-108). LangSmith is installed with LangChain and must stay off: the app refuses to start otherwise.

@@ -1,0 +1,58 @@
+"""The baseline chat prompt. Task: RAG-4.2."""
+
+import pytest
+from langchain_core.messages import HumanMessage, SystemMessage
+
+from app.services.chat_prompt import NOT_FOUND_TEXT, build_messages
+from app.services.retrieval import RetrievedChunk
+
+
+def chunk(number: int, headings: tuple[str, ...] = ()) -> RetrievedChunk:
+    return RetrievedChunk(
+        chunk_id=f"c{number}",
+        source_path=f"guards/file{number}.md",
+        headings=headings,
+        content=f"text of chunk {number}",
+    )
+
+
+def test_the_question_is_the_last_message_and_a_human_one() -> None:
+    messages = build_messages("What is a guard?", [chunk(1)])
+
+    assert [type(message) for message in messages] == [SystemMessage, HumanMessage]
+    assert messages[-1].content == "What is a guard?"
+
+
+def test_the_system_message_tells_the_model_to_use_only_the_context() -> None:
+    system = str(build_messages("q", [chunk(1)])[0].content)
+
+    assert "Use only the context" in system
+    assert f"reply exactly: {NOT_FOUND_TEXT}" in system
+
+
+@pytest.mark.parametrize(
+    ("chunks", "expected"),
+    [
+        pytest.param(
+            [chunk(1)],
+            "[1] guards/file1.md\ntext of chunk 1",
+            id="one chunk, no headings",
+        ),
+        pytest.param(
+            [chunk(1, ("Guards", "Binding guards"))],
+            "[1] guards/file1.md > Guards > Binding guards\ntext of chunk 1",
+            id="heading path shown",
+        ),
+        pytest.param(
+            [chunk(1), chunk(2)],
+            "[1] guards/file1.md\ntext of chunk 1\n\n[2] guards/file2.md\ntext of chunk 2",
+            id="chunks numbered in the given order",
+        ),
+    ],
+)
+def test_the_context_lists_each_chunk_with_its_place(
+    chunks: list[RetrievedChunk], expected: str
+) -> None:
+    system = str(build_messages("q", chunks)[0].content)
+
+    assert system.endswith(f"Context:\n{expected}")

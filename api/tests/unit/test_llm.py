@@ -33,6 +33,11 @@ def test_the_chat_model_takes_its_server_and_model_from_the_settings() -> None:
     assert (chat.base_url, chat.model) == ("http://llm.test:1", "llm-model")
 
 
+def test_the_chat_model_has_reasoning_off() -> None:
+    # qwen3 would otherwise stream its thinking before the answer (ADR-117).
+    assert create_chat_model(SETTINGS).reasoning is False
+
+
 def test_the_embeddings_take_their_server_and_model_from_the_settings() -> None:
     embeddings = create_embeddings(SETTINGS)
 

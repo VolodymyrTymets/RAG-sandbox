@@ -25,10 +25,12 @@ from app.models import AccountRoleType
 from app.services.account import AccountService
 from app.services.account_profile import AccountProfileService
 from app.services.account_role import AccountRoleService
+from app.services.chat import ChatService
 from app.services.file_assert import FileAssertService
 from app.services.files import FilesService
 from app.services.health import HealthService
 from app.services.password_auth import PasswordAuthService
+from app.services.retrieval import RetrievalService
 from app.services.tokens import TokenService
 
 REFRESH_HEADER_NAME = "x-refresh-token"
@@ -58,6 +60,25 @@ def get_health_service(
 ) -> HealthService:
     """The `HealthService` with one probe per dependency; it takes the engine, not a session (ADR-110)."""
     return HealthService(build_probes(request.app.state.engine, settings))
+
+
+def get_chat_service(
+    request: Request, settings: Annotated[Settings, Depends(app_settings)]
+) -> ChatService:
+    """The `ChatService` over the app's models (RAG-4.2, ADR-117).
+
+    It takes the session factory, not a request session: the chat streams for as long as the model generates, and a
+    request session stays open until the stream ends. So this provider does not depend on `get_session` either.
+    """
+    factory = request.app.state.session_factory
+    if factory is None:
+        raise RuntimeError("DATABASE_URL is not set, so the chat has no database")
+    retrieval = RetrievalService(
+        factory, request.app.state.embeddings, settings.vector_dimension
+    )
+    return ChatService(
+        retrieval, request.app.state.chat_model, settings.retrieval_top_k
+    )
 
 
 def get_account_service(
