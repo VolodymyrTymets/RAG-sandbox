@@ -20,6 +20,8 @@
 | Message | `ChatMessage` (table `chat_messages`) | one turn of a chat session: a question or its answer, ordered by `seq` | a Kafka message |
 | Source | `ChatMessageSource` (table `chat_message_sources`) | one chunk an answer was built from, with its rank; an answer with none is a "not found in the docs" answer | the file of a document |
 | Chat stream | `POST /api/v1/chat/stream`, events `token`, `done`, `error` | the answer to one question, sent as server-sent events while the model generates it; `token` carries a piece of text, `done` ends a complete answer, `error` ends a failed one | a stored `ChatMessage`: the stream stores nothing yet |
+| Search | `POST /api/v1/search`, `routers/search.py` | the chunks nearest to one question, returned as they are, with their distance; the chat model is not asked | the answer of the chat stream |
+| Distance | `RetrievedChunk.distance` | cosine distance between the question's and a chunk's embedding: 0 is the same direction, larger is a weaker match | a relevance score, or a threshold (none until 4.5) |
 | Session cookies | `rag_access`, `rag_refresh` | the two httpOnly cookies the web client sets after sign-in, holding the access and the refresh token | the database session, or `ChatSession` |
 | Golden dataset (planned) | none yet | reviewed questions with expected answers and source chunks | |
 | Baseline (planned) | none yet | run 0, the simple RAG with frozen settings | |

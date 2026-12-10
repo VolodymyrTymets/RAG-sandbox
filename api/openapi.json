@@ -385,6 +385,90 @@
         "title": "LivenessResponse",
         "type": "object"
       },
+      "SearchRequest": {
+        "properties": {
+          "question": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "top_k": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many chunks to return; the `RETRIEVAL_TOP_K` setting when left out.",
+            "title": "Top K"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "SearchRequest",
+        "type": "object"
+      },
+      "SearchResponse": {
+        "properties": {
+          "results": {
+            "description": "Nearest first.",
+            "items": {
+              "$ref": "#/components/schemas/SearchResult"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "title": "SearchResponse",
+        "type": "object"
+      },
+      "SearchResult": {
+        "description": "One chunk found for the question.",
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "distance": {
+            "description": "Cosine distance to the question: 0 is the same direction, a larger value is a weaker match.",
+            "title": "Distance",
+            "type": "number"
+          },
+          "headings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Headings",
+            "type": "array"
+          },
+          "source_path": {
+            "title": "Source Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "source_path",
+          "headings",
+          "content",
+          "distance"
+        ],
+        "title": "SearchResult",
+        "type": "object"
+      },
       "SignInInput": {
         "additionalProperties": false,
         "properties": {
@@ -1258,6 +1342,83 @@
           "health"
         ]
       }
+    },
+    "/api/v1/search": {
+      "post": {
+        "description": "The nearest chunks, nearest first. An empty list means nothing is ingested; there is no relevance threshold.",
+        "operationId": "search_api_v1_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No valid access token"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Ollama or Postgres is down"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Search",
+        "tags": [
+          "search"
+        ]
+      }
     }
   },
   "tags": [
@@ -1288,6 +1449,10 @@
     {
       "description": "State of the service and its dependencies.",
       "name": "health"
+    },
+    {
+      "description": "Find the chunks of the docs nearest to a question.",
+      "name": "search"
     }
   ]
 }

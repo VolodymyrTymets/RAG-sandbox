@@ -19,7 +19,7 @@ Postgres is authoritative for accounts, roles, profiles, uploaded files (file by
 ## Boundaries and contracts
 | Boundary | Format | Source of truth | Generated output (never hand-edited) | Regeneration command |
 |----------|--------|-----------------|--------------------------------------|----------------------|
-| client to API | REST, JSON, `/api/v1`, and one server-sent-events stream, `POST /chat/stream` (ADR-117); called from the Next.js server through `API_URL`, never from the browser (ADR-116) | routers and Pydantic schemas | `api/openapi.json` | `uv --directory api run python -m app.cli --export-openapi` |
+| client to API | REST, JSON, `/api/v1` (with `POST /search`, RAG-3.6), and one server-sent-events stream, `POST /chat/stream` (ADR-117); called from the Next.js server through `API_URL`, never from the browser (ADR-116) | routers and Pydantic schemas | `api/openapi.json` | `uv --directory api run python -m app.cli --export-openapi` |
 | API to worker | arq jobs over Redis | `api/app/core/queue.py` | none | none |
 | API to database | SQLAlchemy async (asyncpg); vectors through `pgvector` (ADR-112) | `api/app/models/` and `api/migrations/` | none | none |
 | API to Ollama | HTTP, `host.docker.internal:11434`; the chat model is streamed token by token; the embeddings are one question at a time for the chat and in batches for ingestion | `OLLAMA_*` settings and `api/app/core/llm.py` (ADR-108, ADR-110, ADR-117) | none | none |
@@ -49,8 +49,11 @@ The API container waits for Postgres, runs migrations and seeds, then serves. Th
 ### 5. Chat
 `POST /api/v1/chat/stream` (a signed-in account, ADR-117): `RetrievalService` embeds the question with bge-m3 and reads the nearest `RETRIEVAL_TOP_K` live chunks from Postgres on its own short session; `ChatService` builds the prompt and streams qwen3:8b's tokens; the route sends them as `token` events, then `done` (or one `error` if the model fails after the start; a failure before it is a 503). With no chunk the answer is "not found in the docs" and the model is not called. Nothing is stored yet (4.4).
 
+### 6. Search
+`POST /api/v1/search` (any signed-in account) is the retrieval step of the chat on its own: the same `RetrievalService`, up to `top_k` (1 to 20, default `RETRIEVAL_TOP_K`) chunks with their file, heading path, text and cosine distance, nearest first. No chat model, no threshold (4.5). It hands out stored text to every account, which is right for the public docs only: revisit with admin uploads (7.1).
+
 ## Planned, not built yet
-From the scope breakdown: a search endpoint (3.6), sources and storage for the chat (4.3, 4.4), a relevance threshold (4.5), the chat page (4.6), Ragas and Langfuse evaluation, Neo4j for GraphRAG only. None of these is in the code today; the `vector` extension, the `documents`, `chunks` and chat tables, a Kafka broker and the LangChain Ollama clients (`api/app/core/llm.py`) and the streaming chat route (RAG-4.2) are in place.
+From the scope breakdown: sources and storage for the chat (4.3, 4.4), a relevance threshold (4.5), the chat page (4.6), Ragas and Langfuse evaluation, Neo4j for GraphRAG only. None of these is in the code today; the `vector` extension, the `documents`, `chunks` and chat tables, a Kafka broker and the LangChain Ollama clients (`api/app/core/llm.py`) and the streaming chat route (RAG-4.2) are in place.
 
 ## External integrations
 None outside this machine at runtime. At setup only, `fetch-corpus.sh` fetches the pinned NestJS docs from github.com with `git` (ADR-114). Ollama runs on the host (ADR-108). LangSmith is installed with LangChain and must stay off: the app refuses to start otherwise.
