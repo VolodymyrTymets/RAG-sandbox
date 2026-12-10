@@ -176,3 +176,6 @@ The scope breakdown gives no value for size and overlap, hence open question 3 o
 - Found in the self-review and fixed: an event whose `source_path` holds a NUL byte passed `DocumentAdded` and raised an uncaught `ValueError` in the file
   system call, so the process ended before the commit and `restart: on-failure` read the same event again for ever. It is now skipped and committed
   (`its path is not valid`), with the failing test first. The other malformed shapes tried (over-long name, bytes that are not UTF-8, a directory) were already handled.
+- PR review: `app/core/events.py` became the package `app/core/events/` and `app/cli.py` the package `app/cli/` (one module per command,
+  `--export-openapi` included). A move only: no definition changed but `OPENAPI_PATH` (one folder deeper) and `main`. Callers of
+  `app.core.events` are unchanged; tests of the commands import from the new modules.

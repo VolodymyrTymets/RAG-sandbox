@@ -1,0 +1,39 @@
+"""`python -m app.cli --export-openapi` (task 4.1, ADR-0020)."""
+
+import sys
+from pathlib import Path
+
+from fastapi import FastAPI
+from pydantic_settings import SettingsConfigDict
+
+from app.config import Settings
+from app.core.openapi import is_current, render
+from app.main import create_app
+
+# The committed contract at the repo root (ADR-0003); generated, never hand-edited.
+OPENAPI_PATH = Path(__file__).resolve().parents[2] / "openapi.json"
+EXPORT_COMMAND = "uv run python -m app.cli --export-openapi"
+
+
+class ContractSettings(Settings):
+    """Settings that ignore `.env`; init arguments still win over the environment."""
+
+    model_config = SettingsConfigDict(env_file=None)
+
+
+def contract_app() -> FastAPI:
+    """The app the contract is taken from. Fixed settings: the file must not depend on a developer's
+    `.env` or environment."""
+    return create_app(ContractSettings(app_env="local", database_url=None))
+
+
+def export_openapi(path: Path = OPENAPI_PATH, *, check: bool = False) -> int:
+    """Write the OpenAPI contract to `path`, or with `check` only compare it. Returns the exit status."""
+    app = contract_app()
+    if check:
+        if is_current(app, path):
+            return 0
+        sys.stderr.write(f"{path.name} is stale: run `{EXPORT_COMMAND}`\n")
+        return 1
+    path.write_text(render(app), encoding="utf-8")
+    return 0

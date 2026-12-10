@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 from utils.events import FakeEventConsumer
 
-from app import cli
-from app.cli import consume_until_stopped, main, run_document_consumer
+from app.cli import consume_documents, main
+from app.cli.consume_documents import consume_until_stopped, run_document_consumer
 from app.config import Settings
 from app.core.events import ConsumedEvent
 
@@ -179,7 +179,7 @@ def test_main_builds_the_consumer_from_the_settings(
     seen: list[str] = []
     # `configure_logging` replaces the root logger's handlers: recorded here, so the test run keeps its own.
     levels: list[str] = []
-    monkeypatch.setattr(cli, "configure_logging", levels.append)
+    monkeypatch.setattr(consume_documents, "configure_logging", levels.append)
     monkeypatch.setenv("LOG_LEVEL", "WARNING")
 
     def factory(settings: Settings) -> FakeEventConsumer:
