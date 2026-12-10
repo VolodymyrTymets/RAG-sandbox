@@ -1,4 +1,4 @@
-"""Stored chats over HTTP: ask, then read back. Task: RAG-4.4 (ADR-123).
+"""Stored chats over HTTP: ask, then read back. Task: RAG-4.4 (ADR-124).
 
 Postgres, the auth and the history service are the real ones; the retriever (embeddings) and the model are faked, as at
 every test of the chat. The retrieved chunk is a real row, because a stored source points at it.

@@ -24,7 +24,7 @@ for the two lists. Tables: ADR-113, unchanged. Branch: `feat/RAG-4.4-chat-histor
   "distinct file and heading path, order kept" step becomes a function both uses call),
   `api/tests/integration/db/test_db_chat_history_service.py` (new), `api/tests/unit/test_chat_sources.py` (change).
 - layer: service. `ChatHistoryService(session_factory)` owns one short session per call and commits itself, a stated
-  departure from "services flush, routes commit" (as `SqlDocumentStore`; ADR-123).
+  departure from "services flush, routes commit" (as `SqlDocumentStore`; ADR-124).
   - `require_session(account_id, session_id | None)`: 404 for a session that is not a live session of this account.
   - `record_turn(account_id, session_id | None, question, answer, chunk_ids) -> session_id`: one transaction. A new
     session gets `title = question[:80]`. For an old one `updated_at` is set **first**, which locks the row, so
@@ -48,7 +48,7 @@ for the two lists. Tables: ADR-113, unchanged. Branch: `feat/RAG-4.4-chat-histor
   on the service's own short session so the stream holds none), `api/app/routers/chat.py` (change),
   `api/tests/utils/chat.py` (change: `FakeHistory`), `api/tests/integration/http/test_http_chat_stream.py` (change).
 - layer: schema, provider, router. `retrieved_turn` depends on `live_account` and calls `require_session` before `retrieve`. The two read routes of
-  R3 depend on `live_account` too. `POST /search` stays token-only (maintainer's decision, ADR-123). After the last token:
+  R3 depend on `live_account` too. `POST /search` stays token-only (maintainer's decision, ADR-124). After the last token:
   `record_turn` (chunk ids only when `service.sources(...)` is not empty), then `sources`, then `done`;
   an `AppError` from it (503, or 404 if the session is gone) yields `error` with that code and returns.
 - test: existing assertions extended with `session_id` (none removed or loosened); new: 404 starts no stream and
@@ -84,17 +84,17 @@ for the two lists. Tables: ADR-113, unchanged. Branch: `feat/RAG-4.4-chat-histor
 - [x] docs/ARCHITECTURE.md: data truth (the chat tables are written), boundary row, flows 5 and 6, "Planned"
 - [x] docs/DOMAIN_GLOSSARY.md: "Chat stream" now stores; "Chat session" gains its title and owner rule
 - [x] docs/RUNBOOK.md: `session_id` and the two GET routes
-- [x] docs/decisions/ADR-123: turn saved whole after the answer; session made implicitly, id in `done`; own short
+- [x] docs/decisions/ADR-124: turn saved whole after the answer; session made implicitly, id in `done`; own short
       sessions; owner only, 404; history not in the prompt; sources outlive re-ingestion. Chat routes reject a deleted account, `/search` does not. It names what it replaces in
       ADR-117 (`done` was `{}`, the chat was stateless), and the exception to `api-conventions.md` rule 4. Rejected: save the question
       first, a create-session route, the id in a first event, a request session held through the stream.
-- [x] docs/decisions/ADR-117: an "Amended by ADR-123" note; the same in ADR-113 (readers and the `deleted` flag)
+- [x] docs/decisions/ADR-117: an "Amended by ADR-124" note; the same in ADR-113 (readers and the `deleted` flag)
 - [ ] Scope breakdown doc: set 4.4 status once the PR is merged (by the maintainer or on request)
 
 ## Risks
 | Risk | Impact | Cheapest way to find out early |
 |------|--------|-------------------------------|
-| 4.5 is being built in another worktree and will touch the same chat files and may take ADR-123 | merge conflict, number clash | check `git log main..VolodymyrTymets/4.5` before the PR; renumber the ADR, rebase on whatever merges first |
+| 4.5 is being built in another worktree and will touch the same chat files and take ADR-123 (it did, so this decision is ADR-124) | merge conflict, number clash | check `git log main..VolodymyrTymets/4.5` before the PR; renumber the ADR, rebase on whatever merges first |
 | Saving delays `sources` and `done` | slightly later end of stream | R5 timings |
 | A client that loses the connection after the save but before `done` never learns the session id | an orphan-looking chat | it still shows in the sessions list |
 

@@ -1,4 +1,4 @@
-"""ChatHistoryService on a real Postgres. Task: RAG-4.4 (ADR-123).
+"""ChatHistoryService on a real Postgres. Task: RAG-4.4 (ADR-124).
 
 Each test has its own database (`unseeded_session_factory`), because the service commits and reads what is committed.
 """

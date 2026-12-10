@@ -1,4 +1,4 @@
-"""The request and the events of `POST /chat/stream`. Tasks: RAG-4.2 (ADR-117), RAG-4.3 (ADR-122), RAG-4.4 (ADR-123)."""
+"""The request and the events of `POST /chat/stream`. Tasks: RAG-4.2 (ADR-117), RAG-4.3 (ADR-122), RAG-4.4 (ADR-124)."""
 
 from typing import Annotated
 

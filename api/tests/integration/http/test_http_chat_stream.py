@@ -12,6 +12,7 @@ from collections.abc import AsyncIterator
 import httpx
 import pytest
 from fastapi import FastAPI
+from sqlalchemy.exc import DataError
 from utils.chat import CHUNK, NEW_SESSION_ID, FakeHistory, FakeModel, FakeRetriever
 from utils.client import running_client
 from utils.jwt import ACCESS_KEY, REFRESH_KEY
@@ -369,6 +370,11 @@ async def test_a_deleted_account_is_a_401_and_the_question_is_never_embedded() -
     [
         pytest.param(ServiceUnavailableError(), "SERVICE_UNAVAILABLE", id="database"),
         pytest.param(NotFoundError(), "NOT_FOUND", id="chat gone"),
+        pytest.param(
+            DataError("insert", {}, Exception("refused")),
+            "INTERNAL_SERVER_ERROR",
+            id="the database refuses the data",
+        ),
     ],
 )
 async def test_a_turn_that_cannot_be_stored_ends_with_an_error_and_no_done(

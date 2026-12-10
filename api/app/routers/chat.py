@@ -5,10 +5,11 @@ stream is sent, while an exception inside the generator would only break the con
 failure it can report, the model being down, as an `error` event. A complete answer is followed by its sources, then
 `done` (ADR-122): only the whole answer says whether it used any.
 
-The turn is stored before `sources` and `done` (ADR-123), so a stream that ends with `done` has been saved, and one
+The turn is stored before `sources` and `done` (ADR-124), so a stream that ends with `done` has been saved, and one
 that ends with `error` or is abandoned has stored nothing.
 """
 
+import logging
 from collections.abc import AsyncIterable
 from contextlib import aclosing
 from dataclasses import dataclass
@@ -16,6 +17,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path
 from fastapi.sse import EventSourceResponse, ServerSentEvent
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.errors import (
     AppError,
@@ -39,6 +41,8 @@ from app.schemas.chat.history import ChatMessageItem, ChatSessionItem
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history import ChatHistoryService
 from app.services.chat.retrieval import RetrievedChunk
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -115,6 +119,14 @@ async def stream_chat(
     except AppError as error:
         # The database went away, or the chat did, while the model was answering.
         yield ServerSentEvent(event="error", data=ErrorEvent(code=error.code))
+        return
+    except SQLAlchemyError as error:
+        # A bug, not a lost connection. The 200 is sent, so an event is the only way left to say the turn is not stored.
+        # The class only: the text of a database error can carry the question or the answer (D8).
+        logger.error("storing the turn failed: %s", type(error).__name__)
+        yield ServerSentEvent(
+            event="error", data=ErrorEvent(code=ErrorCode.INTERNAL_SERVER_ERROR)
+        )
         return
     sources = [SourceItem.model_validate(entry) for entry in entries]
     yield ServerSentEvent(event="sources", data=SourcesEvent(sources=sources))

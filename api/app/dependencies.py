@@ -5,7 +5,7 @@ loading the account (and rejecting a deleted one) is done by the route that need
 (task 5.3, ADR-0022); the refresh-hash check is `TokenService.rotate`, which `POST /auth/refresh` calls with `refresh_credentials` (task 7.4). Task 5.2 adds `require_roles`, the role layer of rule P7.
 Issue I.9 adds the service providers (ADR-0025): a route never builds a service, it takes `Depends(get_x_service)`, so a test can
 swap one through `dependency_overrides` and a request shares one session (`get_session` is cached per request).
-The chat routes reject a deleted account here, in `live_account` (RAG-4.4, ADR-123): their history is personal data.
+The chat routes reject a deleted account here, in `live_account` (RAG-4.4, ADR-124): their history is personal data.
 """
 
 from collections.abc import Awaitable, Callable

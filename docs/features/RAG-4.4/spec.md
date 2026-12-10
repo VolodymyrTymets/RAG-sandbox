@@ -11,7 +11,7 @@ It is also what query rewriting (6.4) needs.
 
 ## Scope
 - in: `POST /api/v1/chat/stream` stores each complete turn; an optional `session_id` continues a chat;
-  `GET /api/v1/chat/sessions` and `GET /api/v1/chat/sessions/{session_id}/messages`; ADR-123; docs; `api/openapi.json`.
+  `GET /api/v1/chat/sessions` and `GET /api/v1/chat/sessions/{session_id}/messages`; ADR-124; docs; `api/openapi.json`.
 - **out (explicit):** the chat page (4.6: no change to `client/`); earlier messages in the prompt (the prompt stays
   frozen, P2; 6.4); renaming or deleting a chat; reading another account's chat (admin included); storing a failed or
   abandoned answer; a relevance threshold (4.5); retrieval scores, prompt or model names in the tables.
@@ -29,7 +29,8 @@ It is also what query rewriting (6.4) needs.
 - [x] AC6 An answer "not found in the docs" is stored with no source rows. Otherwise one row per chunk given to the
       model, `rank` 1 for the nearest.
 - [x] AC7 A stream that ends with `error`, or that the client leaves, stores nothing. If storing fails, the stream ends
-      with `error` (`SERVICE_UNAVAILABLE`, or `NOT_FOUND` if the chat is gone by then), without `sources` or `done`.
+      with `error` (`SERVICE_UNAVAILABLE`, `NOT_FOUND` if the chat is gone by then, `INTERNAL_SERVER_ERROR` for another
+      database error), without `sources` or `done`.
 - [x] AC8 No token, or a deleted account: 401. The question, answer and title appear in no log line (D8).
 - [x] AC9 Prompt, `RETRIEVAL_TOP_K` and model options are unchanged (P2).
 

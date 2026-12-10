@@ -1,4 +1,4 @@
-# ADR-123 — Store each finished chat turn, and read chats back by their owner
+# ADR-124 — Store each finished chat turn, and read chats back by their owner
 
 - **Date:** 2026-12-10
 - **Status:** accepted
@@ -12,7 +12,8 @@ connection while the model generates (ADR-117), and access tokens are checked by
 ## Decision
 - **A turn is stored whole, after the answer.** Question, answer and sources are one transaction, run after the last `token` and before
   `sources` and `done`. A stream that ends with `error`, or that the client leaves, stores nothing. If storing fails, the stream ends with
-  `error` (`SERVICE_UNAVAILABLE`, or `NOT_FOUND` if the chat is gone).
+  `error` (`SERVICE_UNAVAILABLE`, `NOT_FOUND` if the chat is gone, or `INTERNAL_SERVER_ERROR` for any other database error,
+  which is logged by its class only).
 - **A chat is made by its first turn.** The request has an optional `session_id`; `done` carries the id of the chat the turn is in. The chat's
   title is the first 80 characters of the first question.
 - **One row per chunk given to the model** (`rank` 1 nearest), none for a "not found in the docs" answer (ADR-122).

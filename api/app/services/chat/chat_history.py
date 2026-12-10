@@ -1,4 +1,4 @@
-"""Stored chats: save a finished turn and read chats back. Task: RAG-4.4 (ADR-123).
+"""Stored chats: save a finished turn and read chats back. Task: RAG-4.4 (ADR-124).
 
 The service owns a short session per call and commits itself. This departs from "services flush, routes commit": the chat
 route streams for as long as the model generates, and a request session would hold a pooled connection that long, as in
@@ -197,7 +197,7 @@ async def _count[*Ts](session: AsyncSession, statement: Select[*Ts]) -> int:
 async def _sources_of(
     session: AsyncSession, message_ids: Sequence[str]
 ) -> dict[str, list[SourceEntry]]:
-    # WHY: no `deleted` filter on chunks and documents, unlike every other query (RAG-4.4, ADR-123): a stored answer
+    # WHY: no `deleted` filter on chunks and documents, unlike every other query (RAG-4.4, ADR-124): a stored answer
     # records what it was built from, and re-ingesting a file soft-deletes the old chunks (ADR-121).
     statement = (
         select(
