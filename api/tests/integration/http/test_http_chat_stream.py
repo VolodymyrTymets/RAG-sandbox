@@ -20,7 +20,7 @@ from utils.server import serving
 from app.config import Settings
 from app.core.errors import ServiceUnavailableError
 from app.core.security import TokenType, issue_token
-from app.dependencies import get_chat_service
+from app.dependencies import get_chat_service, get_retrieval_service
 from app.main import create_app
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
@@ -49,7 +49,7 @@ def auth_header() -> dict[str, str]:
 
 def make_app(retriever: FakeRetriever, model: FakeModel) -> FastAPI:
     app = create_app(make_settings())
-    chat = ChatService(retriever, model, top_k=5)
+    chat = ChatService(retriever, model, top_k=5, max_distance=0.55)
     app.dependency_overrides[get_chat_service] = lambda: chat
     return app
 
@@ -124,6 +124,26 @@ async def test_no_chunk_gives_the_not_found_text_and_done_without_calling_the_mo
 ):
     model = FakeModel(["must not be used"])
     app = make_app(FakeRetriever([]), model)
+
+    response = await post(app, json=QUESTION, headers=auth_header())
+
+    assert parse_events(response.text) == [
+        ("token", {"text": NOT_FOUND_TEXT}),
+        ("sources", {"sources": []}),
+        ("done", {}),
+    ]
+    assert model.calls == []
+
+
+async def test_the_distance_limit_of_the_settings_refuses_without_calling_the_model() -> (
+    None
+):
+    # The real `get_chat_service`, so the setting is proven to reach the service; only the search is faked.
+    settings = make_settings().model_copy(update={"retrieval_max_distance": 0.2})
+    app = create_app(settings)
+    app.dependency_overrides[get_retrieval_service] = lambda: FakeRetriever([CHUNK])
+    model = FakeModel(["must not be used"])
+    app.state.chat_model = model
 
     response = await post(app, json=QUESTION, headers=auth_header())
 

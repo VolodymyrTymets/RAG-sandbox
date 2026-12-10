@@ -30,13 +30,33 @@ class ChatModel(Protocol):
 
 
 class ChatService:
-    def __init__(self, retriever: Retriever, model: ChatModel, top_k: int) -> None:
+    def __init__(
+        self,
+        retriever: Retriever,
+        model: ChatModel,
+        top_k: int,
+        max_distance: float,
+    ) -> None:
         self._retriever = retriever
         self._model = model
         self._top_k = top_k
+        self._max_distance = max_distance
 
     async def retrieve(self, question: str) -> list[RetrievedChunk]:
-        return await self._retriever.search(question, self._top_k)
+        """The chunks to answer from; none when even the nearest is farther than `max_distance` (ADR-123).
+
+        Only the nearest one is judged: the chunks of an answered question are not trimmed, so the context stays the
+        `top_k` of the baseline.
+        """
+        chunks = await self._retriever.search(question, self._top_k)
+        if chunks and chunks[0].distance > self._max_distance:
+            logger.info(
+                "nothing relevant: the nearest chunk is at %.3f, the limit is %.3f",
+                chunks[0].distance,
+                self._max_distance,
+            )
+            return []
+        return chunks
 
     def sources(
         self, answer: str, chunks: Sequence[RetrievedChunk]
@@ -50,7 +70,7 @@ class ChatService:
         """The answer in pieces, as the model produces them.
 
         With no chunk there is nothing to answer from, so the fixed "not found" text is the whole answer and the model is
-        not called (non-negotiable P3; a weak match is 4.5). A dependency that is down raises `ServiceUnavailableError`;
+        not called (non-negotiable P3). A dependency that is down raises `ServiceUnavailableError`;
         the log names the class of the error, never the question or the text.
         """
         if not chunks:

@@ -85,7 +85,10 @@ def get_chat_service(
 ) -> ChatService:
     """The `ChatService` over the app's chat model and the retrieval service (RAG-4.2, ADR-117)."""
     return ChatService(
-        retrieval, request.app.state.chat_model, settings.retrieval_top_k
+        retrieval,
+        request.app.state.chat_model,
+        settings.retrieval_top_k,
+        settings.retrieval_max_distance,
     )
 
 
