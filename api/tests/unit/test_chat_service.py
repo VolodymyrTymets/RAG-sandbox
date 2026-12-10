@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from collections.abc import AsyncGenerator
+from dataclasses import replace
 
 import httpx
 import pytest
@@ -12,12 +13,15 @@ from app.core.errors import ServiceUnavailableError
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 from app.services.chat.chat_sources import SourceEntry
+from app.services.chat.retrieval import RetrievedChunk
 
 QUESTION = "a question that must stay out of the logs"
 
 
 def service(model: FakeModel, retriever: FakeRetriever | None = None) -> ChatService:
-    return ChatService(retriever or FakeRetriever([CHUNK]), model, top_k=3)
+    return ChatService(
+        retriever or FakeRetriever([CHUNK]), model, top_k=3, max_distance=0.5
+    )
 
 
 async def collect(stream: AsyncGenerator[str]) -> list[str]:
@@ -30,6 +34,42 @@ async def test_retrieve_asks_for_the_configured_number_of_chunks() -> None:
     chunks = await service(FakeModel([]), retriever).retrieve(QUESTION)
 
     assert (chunks, retriever.calls) == ([CHUNK], [(QUESTION, 3)])
+
+
+def chunk_at(distance: float) -> RetrievedChunk:
+    return replace(CHUNK, chunk_id=f"c-{distance}", distance=distance)
+
+
+@pytest.mark.parametrize(
+    ("distances", "kept"),
+    [
+        pytest.param([0.51, 0.6], 0, id="nearest beyond the limit"),
+        pytest.param([0.5], 1, id="exactly the limit"),
+        pytest.param([0.2, 0.9], 2, id="a far second one stays"),
+        pytest.param([], 0, id="no chunk"),
+    ],
+)
+async def test_only_the_nearest_chunk_decides_whether_anything_is_relevant(
+    distances: list[float], kept: int
+) -> None:
+    chunks = [chunk_at(distance) for distance in distances]
+
+    found = await service(FakeModel([]), FakeRetriever(chunks)).retrieve(QUESTION)
+
+    assert found == chunks[:kept]
+
+
+async def test_refusing_by_distance_logs_the_distance_and_no_text(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    retriever = FakeRetriever([chunk_at(0.75)])
+
+    with caplog.at_level(logging.DEBUG):
+        await service(FakeModel([]), retriever).retrieve(QUESTION)
+
+    assert "0.750" in caplog.text
+    assert QUESTION not in caplog.text
+    assert CHUNK.content not in caplog.text
 
 
 async def test_the_pieces_come_out_in_order_and_empty_ones_are_skipped() -> None:
