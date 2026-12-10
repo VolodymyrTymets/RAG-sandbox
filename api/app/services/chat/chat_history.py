@@ -56,6 +56,10 @@ class ChatHistoryService:
 
     @asynccontextmanager
     async def _database(self) -> AsyncIterator[AsyncSession]:
+        # WHY: a session of its own per call, not the request's (`get_session`) as in `AccountService`. A request session
+        # lives until the response ends, and `POST /chat/stream` ends only when the model has finished. The checks it
+        # runs before the answer would open a transaction that holds a pooled connection all that time, so a few chats
+        # could use up the pool. The two read routes do not need this; they share it so one service holds all history.
         try:
             async with self._session_factory() as session:
                 yield session
