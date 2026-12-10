@@ -80,15 +80,15 @@ for the two lists. Tables: ADR-113, unchanged. Branch: `feat/RAG-4.4-chat-histor
 - gate: `ruff check`, `ruff format --check`, `mypy`, full `pytest`. Without Docker or Ollama: "Not verified", not done.
 
 ## Docs to update in this PR
-- [ ] docs/features/RAG-4.4/spec.md (acceptance criteria checked off)
-- [ ] docs/ARCHITECTURE.md: data truth (the chat tables are written), boundary row, flows 5 and 6, "Planned"
-- [ ] docs/DOMAIN_GLOSSARY.md: "Chat stream" now stores; "Chat session" gains its title and owner rule
-- [ ] docs/RUNBOOK.md: `session_id` and the two GET routes
-- [ ] docs/decisions/ADR-123: turn saved whole after the answer; session made implicitly, id in `done`; own short
+- [x] docs/features/RAG-4.4/spec.md (acceptance criteria checked off)
+- [x] docs/ARCHITECTURE.md: data truth (the chat tables are written), boundary row, flows 5 and 6, "Planned"
+- [x] docs/DOMAIN_GLOSSARY.md: "Chat stream" now stores; "Chat session" gains its title and owner rule
+- [x] docs/RUNBOOK.md: `session_id` and the two GET routes
+- [x] docs/decisions/ADR-123: turn saved whole after the answer; session made implicitly, id in `done`; own short
       sessions; owner only, 404; history not in the prompt; sources outlive re-ingestion. Chat routes reject a deleted account, `/search` does not. It names what it replaces in
       ADR-117 (`done` was `{}`, the chat was stateless), and the exception to `api-conventions.md` rule 4. Rejected: save the question
       first, a create-session route, the id in a first event, a request session held through the stream.
-- [ ] docs/decisions/ADR-117: an "Amended by ADR-123" note; the same in ADR-113 (readers and the `deleted` flag)
+- [x] docs/decisions/ADR-117: an "Amended by ADR-123" note; the same in ADR-113 (readers and the `deleted` flag)
 - [ ] Scope breakdown doc: set 4.4 status once the PR is merged (by the maintainer or on request)
 
 ## Risks

@@ -17,21 +17,21 @@ It is also what query rewriting (6.4) needs.
   abandoned answer; a relevance threshold (4.5); retrieval scores, prompt or model names in the tables.
 
 ## Acceptance criteria
-- [ ] AC1 Given no `session_id`, when an answer completes, then a new session of the caller holds the question and the
+- [x] AC1 Given no `session_id`, when an answer completes, then a new session of the caller holds the question and the
       answer, and `done` carries `{"session_id"}`.
-- [ ] AC2 Given the `session_id` of one's own session, then the turn is added to it, after the earlier ones.
-- [ ] AC3 Given turns were stored, when the messages of the session are read, then they come back oldest first with
+- [x] AC2 Given the `session_id` of one's own session, then the turn is added to it, after the earlier ones.
+- [x] AC3 Given turns were stored, when the messages of the session are read, then they come back oldest first with
       `role`, `content` and, for an answer, its sources: the same list the `sources` event showed.
-- [ ] AC4 The sessions list holds only the caller's sessions, most recently used first, with a title taken from the
+- [x] AC4 The sessions list holds only the caller's sessions, most recently used first, with a title taken from the
       first question.
-- [ ] AC5 A `session_id` that is unknown, soft-deleted or another account's is a 404 `NOT_FOUND` on both routes that
+- [x] AC5 A `session_id` that is unknown, soft-deleted or another account's is a 404 `NOT_FOUND` on both routes that
       take one; no stream starts, nothing is embedded and nothing is written.
-- [ ] AC6 An answer "not found in the docs" is stored with no source rows. Otherwise one row per chunk given to the
+- [x] AC6 An answer "not found in the docs" is stored with no source rows. Otherwise one row per chunk given to the
       model, `rank` 1 for the nearest.
-- [ ] AC7 A stream that ends with `error`, or that the client leaves, stores nothing. If storing fails, the stream ends
+- [x] AC7 A stream that ends with `error`, or that the client leaves, stores nothing. If storing fails, the stream ends
       with `error` (`SERVICE_UNAVAILABLE`, or `NOT_FOUND` if the chat is gone by then), without `sources` or `done`.
-- [ ] AC8 No token, or a deleted account: 401. The question, answer and title appear in no log line (D8).
-- [ ] AC9 Prompt, `RETRIEVAL_TOP_K` and model options are unchanged (P2).
+- [x] AC8 No token, or a deleted account: 401. The question, answer and title appear in no log line (D8).
+- [x] AC9 Prompt, `RETRIEVAL_TOP_K` and model options are unchanged (P2).
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

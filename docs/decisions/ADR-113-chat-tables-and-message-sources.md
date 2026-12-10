@@ -1,7 +1,7 @@
 # ADR-113 — Chat tables, message sources in a join table, and message order by an identity column
 
 - **Date:** 2026-12-08
-- **Status:** accepted
+- **Status:** accepted; amended by ADR-123 (the stored sources of an answer are read even when their chunks are soft-deleted)
 - **Deciders:** maintainer
 - **Ticket:** RAG-2.3
 
