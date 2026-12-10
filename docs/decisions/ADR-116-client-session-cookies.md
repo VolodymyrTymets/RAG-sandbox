@@ -1,7 +1,7 @@
 # ADR-116 — Keep the session in httpOnly cookies set by Next.js Server Actions
 
 - **Date:** 2026-12-09
-- **Status:** accepted
+- **Status:** accepted; amended by ADR-126 (the session is now renewed, and the access cookie lives 14 minutes)
 - **Deciders:** maintainer
 - **Ticket:** RAG-4.1
 

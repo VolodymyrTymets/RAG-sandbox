@@ -2,53 +2,72 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { signOut } from "@/app/actions/auth";
-import { apiFetch, ApiUnreachableError } from "@/lib/api";
-import { parseAccount, UNEXPECTED_MESSAGE, UNREACHABLE_MESSAGE } from "@/lib/auth-response";
-import { getAccessToken } from "@/lib/session";
+import { ChatView } from "@/app/chat/chat-view";
+import { loadChat } from "@/app/chat/load-chat";
+import { UNEXPECTED_MESSAGE, UNREACHABLE_MESSAGE } from "@/lib/auth-response";
+import { getAccessToken, hasRefreshToken } from "@/lib/session";
 
-// The real session check: the API accepts the access token or it does not (the proxy only saw a cookie).
-async function Account() {
-  const token = await getAccessToken();
-  if (token === null) {
-    redirect("/session/expired");
-  }
-  let response: Response;
-  try {
-    response = await apiFetch("/account", { headers: { authorization: `Bearer ${token}` } });
-  } catch (error: unknown) {
-    if (error instanceof ApiUnreachableError) {
-      return <p role="alert" className="text-red-600">{UNREACHABLE_MESSAGE}</p>;
-    }
-    throw error;
-  }
-  if (response.status === 401) {
-    redirect("/session/expired");
-  }
-  const account = response.ok ? parseAccount(await response.json().catch(() => null)) : null;
-  if (account === null) {
-    console.error("Account read got an unexpected answer", response.status);
-    return <p role="alert" className="text-red-600">{UNEXPECTED_MESSAGE}</p>;
-  }
-  return (
-    <p>
-      Signed in as <strong>{account.name ?? account.email ?? "an account without a profile"}</strong>
-      {account.name !== null && account.email !== null ? ` (${account.email})` : null}
-    </p>
-  );
-}
+// Typed by hand, as on the sign-in page: a stale .next/dev/types does not know this route.
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-export default function Home() {
+function Problem({ message }: { message: string }) {
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 px-4 py-16">
-      <h1 className="text-2xl font-semibold">RAG sandbox</h1>
-      <Suspense fallback={<p>Loading…</p>}>
-        <Account />
-      </Suspense>
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4">
+      <p role="alert" className="text-[#f4b4b4]">
+        {message}
+      </p>
       <form action={signOut}>
-        <button type="submit" className="rounded border border-zinc-400 px-4 py-2">
+        <button type="submit" className="rounded-lg border border-[#2a323d] px-4 py-2">
           Sign out
         </button>
       </form>
-    </main>
+    </div>
+  );
+}
+
+// The real session check: the API accepts the access token or it does not (the proxy only saw a cookie).
+async function Chat({ searchParams }: { searchParams: SearchParams }) {
+  const token = await getAccessToken();
+  if (token === null) {
+    // A refresh token with no access token means the proxy could not reach the API to renew it: keep the session.
+    if (await hasRefreshToken()) {
+      return <Problem message={UNREACHABLE_MESSAGE} />;
+    }
+    redirect("/session/expired");
+  }
+  const value = (await searchParams).chat;
+  const load = await loadChat(token, typeof value === "string" ? value : null);
+  switch (load.kind) {
+    case "expired":
+      redirect("/session/expired");
+    case "unreachable":
+      return <Problem message={UNREACHABLE_MESSAGE} />;
+    case "unexpected":
+      return <Problem message={UNEXPECTED_MESSAGE} />;
+    case "ok":
+      return (
+        <ChatView
+          // A new key per load, so nothing typed or answered before a navigation survives it, whoever was signed in then.
+          key={crypto.randomUUID()}
+          userName={load.account.name ?? load.account.email ?? "an account without a profile"}
+          initialChats={load.chats}
+          initialChat={load.open}
+          missing={load.missing}
+        />
+      );
+    default: {
+      const unknown: never = load;
+      throw new Error(`Unknown chat load: ${JSON.stringify(unknown)}`);
+    }
+  }
+}
+
+export default function Home({ searchParams }: { searchParams: SearchParams }) {
+  return (
+    <div className="chat flex h-dvh flex-col bg-[#0e1116] text-[15px] text-[#e4e8ee]">
+      <Suspense fallback={<p className="p-6">Loading…</p>}>
+        <Chat searchParams={searchParams} />
+      </Suspense>
+    </div>
   );
 }

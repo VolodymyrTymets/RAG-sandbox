@@ -24,3 +24,48 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* The chat page keeps the dark colours of its design whatever the system setting is (RAG-4.6). */
+.chat {
+  color-scheme: dark;
+}
+
+/* An answer's Markdown: Tailwind's reset takes the list markers and the spacing away. */
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.answer ul {
+  list-style: disc;
+  padding-left: 20px;
+}
+
+.answer ol {
+  list-style: decimal;
+  padding-left: 20px;
+}
+
+.answer h1,
+.answer h2,
+.answer h3,
+.answer h4 {
+  font-weight: 600;
+}
+
+.answer code {
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 13px;
+}
+
+.answer pre {
+  background: #12171d;
+  border: 1px solid #2a323d;
+  border-radius: 8px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  overflow-wrap: normal;
+}

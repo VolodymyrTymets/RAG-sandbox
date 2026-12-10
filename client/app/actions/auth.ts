@@ -12,7 +12,7 @@ import {
   type FieldErrors,
   type TokenPair,
 } from "@/lib/auth-response";
-import { clearSession, getAccessToken, setSession } from "@/lib/session";
+import { clearSession, getAccessToken, hasRefreshToken, setSession } from "@/lib/session";
 
 export type SignInState = {
   readonly message?: string;
@@ -77,7 +77,8 @@ export async function signIn(_previous: SignInState, formData: FormData): Promis
 // Always ends the session here, even when the API cannot be told: the cookies are the only thing the browser holds.
 export async function signOut(): Promise<void> {
   const token = await getAccessToken();
-  let told = true;
+  // A refresh token with no access token means it could not be renewed just now, so the API cannot be told.
+  let told = token !== null || !(await hasRefreshToken());
   if (token !== null) {
     try {
       const response = await apiFetch("/auth/sign-out", {
