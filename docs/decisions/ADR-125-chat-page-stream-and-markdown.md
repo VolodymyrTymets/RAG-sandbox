@@ -14,7 +14,8 @@ itself. qwen3:8b answers in Markdown, and the client had nothing that renders it
   with `cache-control: no-cache, no-transform` so nothing compresses or holds tokens back. It forwards the request's abort
   signal, so leaving the page stops the model.
 - **It accepts only its own page:** the `Origin` host must equal `Host` (403). `SameSite=Lax` is not enough here, because
-  another app on another port of `localhost` is the same site. Of an API refusal only the status is passed on.
+  another app on another port of `localhost` is the same site. `proxy.ts` makes the same check before it renews a session
+  for `/api/*`, so such a page cannot spend the refresh token either. Of an API refusal only the status is passed on.
 - **The browser reads the stream with `fetch`** and the parser in `client/lib/chat-stream.ts`; the state of an answer is a
   reducer in `client/lib/chat-state.ts`. Both are pure and tested with `node:test`.
 - **A chat is a query parameter of `/`** (`?chat=<id>`). After the first answer of a new chat the address is changed with the

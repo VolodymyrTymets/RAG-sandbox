@@ -8,7 +8,15 @@ export const REFRESH_COOKIE = "rag_refresh";
 export const ACCESS_MAX_AGE_SECONDS = 14 * 60;
 export const REFRESH_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 
-export function cookieOptions(maxAge: number) {
+export type SessionCookieOptions = {
+  readonly httpOnly: true;
+  readonly sameSite: "lax";
+  readonly secure: boolean;
+  readonly path: "/";
+  readonly maxAge: number;
+};
+
+export function cookieOptions(maxAge: number): SessionCookieOptions {
   return {
     httpOnly: true,
     sameSite: "lax",
@@ -16,5 +24,5 @@ export function cookieOptions(maxAge: number) {
     secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge,
-  } as const;
+  };
 }

@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { AnswerMarkdown } from "@/app/chat/answer-markdown";
 import { FAILURE_MESSAGES, type Answer, type Message } from "@/lib/chat-state";
 import type { Source } from "@/lib/chat-stream";
@@ -12,6 +14,15 @@ function AnswerBlock({ answer }: { answer: Answer }) {
       {answer.status === "failed" ? (
         <p role="alert" className="rounded-lg border border-[#5c2b2b] bg-[#231416] px-3 py-2 text-[13px] text-[#f4b4b4]">
           {FAILURE_MESSAGES[answer.failure]} This question and answer were not saved.
+          {answer.failure === "not-found" ? (
+            // Sending again would name the same missing chat.
+            <>
+              {" "}
+              <Link href="/" prefetch={false} className="underline">
+                Start a new chat
+              </Link>
+            </>
+          ) : null}
         </p>
       ) : null}
       {answer.status === "complete" && answer.sources.length > 0 ? (

@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 
 import { apiFetch } from "@/lib/api";
 import type { TokenPair } from "@/lib/auth-response";
+import { isOwnOrigin } from "@/lib/chat-request";
 import {
   ACCESS_COOKIE,
   ACCESS_MAX_AGE_SECONDS,
@@ -12,9 +13,16 @@ import {
 } from "@/lib/cookie-names";
 import { createRefresher } from "@/lib/refresh";
 
+// An API that accepts the connection and never answers must not hold every page of the session with it.
+const REFRESH_TIMEOUT_MS = 10_000;
+
 // The one place the session is renewed, so no page, action or route has to (ADR-126).
 const refresh = createRefresher(async (refreshToken) => {
-  const response = await apiFetch("/auth/refresh", { method: "POST", headers: { "x-refresh-token": refreshToken } });
+  const response = await apiFetch("/auth/refresh", {
+    method: "POST",
+    headers: { "x-refresh-token": refreshToken },
+    signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+  });
   const body: unknown = await response.json().catch(() => null);
   return { status: response.status, body };
 });
@@ -45,6 +53,10 @@ function renewed(request: NextRequest, tokens: TokenPair): NextResponse {
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
   const isApi = pathname.startsWith("/api/");
+  // Before anything is renewed: a page of another origin must not be able to spend the single-use refresh token.
+  if (isApi && !isOwnOrigin(request.headers.get("origin"), request.headers.get("host"))) {
+    return new NextResponse(null, { status: 403 });
+  }
   const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
   // A sign-in being submitted replaces the session, so the old one is left alone.
   const signingIn = pathname === "/sign-in" && request.method !== "GET";

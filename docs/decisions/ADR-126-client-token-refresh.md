@@ -18,7 +18,7 @@ arrive with the same expired session.
 - **Calls with one refresh token share one request,** and a success is reused for 10 seconds, for requests that left the
   browser before it had the new cookies (`client/lib/refresh.ts`).
 - **Three outcomes:** renewed; refused (401), which deletes both cookies; unavailable (anything else), which keeps them, so
-  an API that is down does not sign anyone out.
+  an API that is down does not sign anyone out. The call is given up after 10 seconds and counts as unavailable.
 
 The shared refresh is module-level state, an exception to `ts-core.md` rule 8 approved with the plan. The Next.js 16 guide
 says of the proxy: "you should not attempt relying on shared modules or globals". It was therefore checked before anything
@@ -37,6 +37,8 @@ all ten got the same new pair. Nothing else has been checked.
 - Positive: no page, action or route knows about renewal.
 - Accepted cost: within the 10 seconds, whoever holds the old refresh token and reaches the web server gets the new pair.
 - Accepted cost: the guarantee holds for one server process.
+- Accepted cost: if the API rotates the token and its answer takes more than 10 seconds, the new pair is lost and the next
+  request signs the user out.
 - Follow-ups: none planned.
 
 ## Revisit when

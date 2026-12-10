@@ -17,6 +17,8 @@ const TITLE_LENGTH = 80;
 // Closer to the end than this, the thread follows the answer as it grows; further up, the reader is left alone.
 const FOLLOW_DISTANCE = 120;
 
+const titleOf = (question: string): string => Array.from(question).slice(0, TITLE_LENGTH).join("");
+
 type Props = {
   readonly userName: string;
   readonly initialChats: readonly ChatSummary[];
@@ -41,7 +43,11 @@ export function ChatView({ userName, initialChats, initialChat, missing }: Props
   const question = draft.trim();
   const length = Array.from(question).length;
   const tooLong = length > MAX_QUESTION_LENGTH;
-  const title = chats.find((chat) => chat.id === state.sessionId)?.title ?? "New chat";
+  // A chat older than the listed ones is named from its first question, as the API names it.
+  const firstQuestion = state.sessionId === null ? undefined : state.messages.find((message) => message.role === "user");
+  const title =
+    chats.find((chat) => chat.id === state.sessionId)?.title ??
+    (firstQuestion === undefined ? "New chat" : titleOf(firstQuestion.content));
 
   useEffect(() => {
     if (following.current && thread.current !== null) {
@@ -58,7 +64,7 @@ export function ChatView({ userName, initialChats, initialChat, missing }: Props
     window.history.replaceState(null, "", `/?chat=${encodeURIComponent(sessionId)}`);
     setChats((current) => {
       const known = current.find((chat) => chat.id === sessionId);
-      const chat = known ?? { id: sessionId, title: Array.from(asked).slice(0, TITLE_LENGTH).join("") };
+      const chat = known ?? { id: sessionId, title: titleOf(asked) };
       return [chat, ...current.filter((other) => other.id !== sessionId)];
     });
   }
@@ -81,6 +87,9 @@ export function ChatView({ userName, initialChats, initialChat, missing }: Props
         signal: controller.signal,
       });
       if (response.status === 401) {
+        // Ended first: Cache Components keeps this view, and Back must not show an answer that streams for ever.
+        dispatch({ type: "failed", failure: "server" });
+        giveBack();
         router.push("/session/expired");
         return;
       }
