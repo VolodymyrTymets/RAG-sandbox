@@ -11,6 +11,7 @@ from utils.chat import CHUNK, FakeModel, FakeRetriever
 from app.core.errors import ServiceUnavailableError
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
+from app.services.chat.chat_sources import SourceEntry
 
 QUESTION = "a question that must stay out of the logs"
 
@@ -100,6 +101,12 @@ async def test_an_unexpected_model_error_is_not_turned_into_a_503() -> None:
 
     with pytest.raises(KeyError):
         await collect(service(model).stream_answer(QUESTION, [CHUNK]))
+
+
+def test_the_sources_of_an_answer_come_from_the_chunks_it_was_given() -> None:
+    entries = service(FakeModel([])).sources("A guard decides.", [CHUNK])
+
+    assert entries == [SourceEntry("guards.md", ("Guards",))]
 
 
 async def test_a_model_that_says_nothing_ends_as_not_found_not_as_a_blank_answer() -> (

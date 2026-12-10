@@ -914,7 +914,7 @@
     },
     "/api/v1/chat/stream": {
       "post": {
-        "description": "Answer a question from the docs. Events: `token` (many), then `done`; or `token`s and one `error`.",
+        "description": "Answer a question from the docs. Events: `token` (many), `sources`, `done`; or `token`s and one `error`.",
         "operationId": "stream_chat_api_v1_chat_stream_post",
         "requestBody": {
           "content": {

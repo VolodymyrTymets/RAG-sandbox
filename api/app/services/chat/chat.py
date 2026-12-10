@@ -5,7 +5,7 @@ runs inside the stream and needs no database, so nothing is held while the model
 """
 
 import logging
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from typing import Protocol
 
 from langchain_core.messages import AIMessageChunk, BaseMessage
@@ -13,6 +13,7 @@ from langchain_core.messages import AIMessageChunk, BaseMessage
 from app.core.errors import ServiceUnavailableError
 from app.core.health import DEPENDENCY_ERRORS
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT, build_messages
+from app.services.chat.chat_sources import SourceEntry, list_sources
 from app.services.chat.retrieval import RetrievedChunk
 
 logger = logging.getLogger(__name__)
@@ -36,6 +37,12 @@ class ChatService:
 
     async def retrieve(self, question: str) -> list[RetrievedChunk]:
         return await self._retriever.search(question, self._top_k)
+
+    def sources(
+        self, answer: str, chunks: Sequence[RetrievedChunk]
+    ) -> list[SourceEntry]:
+        """What the finished `answer` lists as its sources (ADR-122)."""
+        return list_sources(answer, chunks)
 
     async def stream_answer(
         self, question: str, chunks: list[RetrievedChunk]

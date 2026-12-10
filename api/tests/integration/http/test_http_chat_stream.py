@@ -24,6 +24,7 @@ from app.dependencies import get_chat_service
 from app.main import create_app
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
+from app.services.chat.retrieval import RetrievedChunk
 
 PATH = "/api/v1/chat/stream"
 QUESTION = {"question": "What is a guard?"}
@@ -31,6 +32,8 @@ QUESTION = {"question": "What is a guard?"}
 ACCOUNT_ID = "33333333-3333-4333-8333-333333333333"
 
 Event = tuple[str, dict[str, object]]
+# What the `sources` event lists for `CHUNK` alone.
+CHUNK_SOURCE = {"source_path": "guards.md", "headings": ["Guards"]}
 
 
 # Built inside a function, not at import: the autouse fixture isolates the environment only for the test itself,
@@ -66,7 +69,7 @@ async def post(
         return await client.post(PATH, json=json, headers=headers)
 
 
-async def test_the_answer_is_streamed_as_token_events_then_done() -> None:
+async def test_the_answer_is_streamed_as_token_events_then_sources_then_done() -> None:
     app = make_app(FakeRetriever([CHUNK]), FakeModel(["A guard", " decides"]))
 
     response = await post(app, json=QUESTION, headers=auth_header())
@@ -76,6 +79,7 @@ async def test_the_answer_is_streamed_as_token_events_then_done() -> None:
     assert parse_events(response.text) == [
         ("token", {"text": "A guard"}),
         ("token", {"text": " decides"}),
+        ("sources", {"sources": [CHUNK_SOURCE]}),
         ("done", {}),
     ]
 
@@ -125,9 +129,52 @@ async def test_no_chunk_gives_the_not_found_text_and_done_without_calling_the_mo
 
     assert parse_events(response.text) == [
         ("token", {"text": NOT_FOUND_TEXT}),
+        ("sources", {"sources": []}),
         ("done", {}),
     ]
     assert model.calls == []
+
+
+async def test_the_sources_are_each_file_and_section_once_nearest_first() -> None:
+    chunks = [
+        CHUNK,
+        RetrievedChunk("c2", "pipes.md", ("Pipes",), "Pipes transform.", 0.3),
+        RetrievedChunk("c3", "guards.md", ("Guards",), "More on guards.", 0.4),
+    ]
+    app = make_app(FakeRetriever(chunks), FakeModel(["ok"]))
+
+    response = await post(app, json=QUESTION, headers=auth_header())
+
+    assert parse_events(response.text)[-2] == (
+        "sources",
+        {"sources": [CHUNK_SOURCE, {"source_path": "pipes.md", "headings": ["Pipes"]}]},
+    )
+
+
+async def test_a_model_that_replies_not_found_gets_no_sources() -> None:
+    # Split over two tokens: the rule reads the whole answer, not one piece.
+    app = make_app(FakeRetriever([CHUNK]), FakeModel(["Not found in ", "the docs."]))
+
+    response = await post(app, json=QUESTION, headers=auth_header())
+
+    assert parse_events(response.text)[-2:] == [
+        ("sources", {"sources": []}),
+        ("done", {}),
+    ]
+
+
+async def test_a_model_that_says_nothing_gets_the_not_found_text_and_no_sources() -> (
+    None
+):
+    app = make_app(FakeRetriever([CHUNK]), FakeModel([]))
+
+    response = await post(app, json=QUESTION, headers=auth_header())
+
+    assert parse_events(response.text) == [
+        ("token", {"text": NOT_FOUND_TEXT}),
+        ("sources", {"sources": []}),
+        ("done", {}),
+    ]
 
 
 async def test_a_model_that_fails_after_the_first_token_ends_with_an_error_event_and_no_done() -> (
