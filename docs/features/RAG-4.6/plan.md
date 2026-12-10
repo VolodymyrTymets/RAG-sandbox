@@ -82,7 +82,8 @@ Branch: `feat/RAG-4.6-chat-page`. One ticket, one draft PR.
   raw HTML plugin, links `rel="noreferrer"`), `client/app/globals.css` (change: the chat colours and answer styles),
   `client/package.json` and lockfile (dependency).
 - layer: page and components.
-- behaviour: AC1 to AC7. Opening a chat and "New chat" are full page loads (`<a>`), so no state of another chat survives;
+- behaviour: AC1 to AC7. Opening a chat and "New chat" use `next/link` (changed during implementation: lint refuses a plain
+  `<a>`); each server render has its own key and the view aborts its running answer when it is hidden or unmounted;
   after the first `done` the address becomes `?chat=<id>` with `history.replaceState` and the chat joins the list without
   a reload. A 401 from the route goes to `/session/expired`. Mid-stream failure keeps the partial text, marked not saved,
   and puts the question back in the composer. A `?chat=<id>` the API answers 404 shows "That chat was not found." with a
@@ -100,7 +101,7 @@ Branch: `feat/RAG-4.6-chat-page`. One ticket, one draft PR.
   "http://example.invalid/y">` and `[x](javascript:alert(1))`; if it will not, insert one assistant `chat_messages` row
   with that text into a test chat of the local database. Screenshot, and a network list with no `example.invalid` request.
   Token check (AC11): `document.cookie` in the console shows neither cookie; both are listed as `HttpOnly`.
-- risk: React state kept by Cache Components across navigations (avoided by full loads; checked in the run).
+- risk: React state kept by Cache Components across navigations (a key per server render and an abort on hide; checked in the run).
 
 ### R5 — Documents (S)
 - files: `docs/decisions/ADR-125-chat-page-stream-and-markdown.md`, `ADR-126-client-token-refresh.md` (new),
