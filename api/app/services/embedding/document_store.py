@@ -1,4 +1,4 @@
-"""Writes an ingested file to `documents` and `chunks`. Task: RAG-3.4 (ADR-120).
+"""Writes an ingested file to `documents` and `chunks`. Tasks: RAG-3.4 (ADR-120), RAG-3.5 (ADR-121).
 
 It owns a short session per call and commits itself. This departs from "services flush, routes commit": the consumer is a
 long-running command with no route, and a session held while a file is embedded would hold a connection for nothing, as
@@ -6,9 +6,10 @@ in `RetrievalService`.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -43,9 +44,16 @@ class DocumentRejectedError(Exception):
         super().__init__(f"the database rejects its data (SQLSTATE {sqlstate})")
 
 
+@dataclass(frozen=True)
+class StoredFile:
+    content_hash: str
+    # Soft-deleted: no event revives or changes it (ADR-121).
+    deleted: bool
+
+
 class DocumentStore(Protocol):
-    async def stored_hash(self, source_path: str) -> str | None:
-        """The `content_hash` of the stored file, or None when the path is not stored."""
+    async def find(self, source_path: str) -> StoredFile | None:
+        """What is stored for the path, soft-deleted included, or None when the path is not stored."""
         ...
 
     async def save(
@@ -55,7 +63,10 @@ class DocumentStore(Protocol):
         drafts: Sequence[ChunkDraft],
         embeddings: Sequence[list[float]],
     ) -> None:
-        """Store the file and its chunks, all or nothing. `embeddings[i]` belongs to `drafts[i]`."""
+        """Store the file and its chunks, all or nothing. `embeddings[i]` belongs to `drafts[i]`.
+
+        A live document of this path is replaced: it keeps its id and its old chunks are soft-deleted.
+        """
         ...
 
     async def close(self) -> None: ...
@@ -68,17 +79,18 @@ class SqlDocumentStore:
         self._engine = engine
         self._session_factory = create_session_factory(engine)
 
-    async def stored_hash(self, source_path: str) -> str | None:
+    async def find(self, source_path: str) -> StoredFile | None:
         # WHY: no `deleted` filter, unlike every other query (RAG-3.4): the unique index on `source_path` covers
         # soft-deleted rows too (ADR-112), so filtering them out would make the insert fail on every restart.
-        statement = select(Document.content_hash).where(
+        statement = select(Document.content_hash, Document.deleted).where(
             Document.source_path == source_path
         )
         try:
             async with self._session_factory() as session:
-                return (await session.execute(statement)).scalar_one_or_none()
+                row = (await session.execute(statement)).one_or_none()
         except _DATABASE_DOWN as error:
             raise StoreUnavailableError(error) from error
+        return None if row is None else StoredFile(row.content_hash, row.deleted)
 
     async def save(
         self,
@@ -89,22 +101,45 @@ class SqlDocumentStore:
     ) -> None:
         # The chunker's headings do not say their level; the first one a file has is its title in the NestJS docs.
         title = next((draft.headings[0] for draft in drafts if draft.headings), None)
-        document = Document(
-            source_path=source_path, title=title, content_hash=content_hash
+        # A soft-deleted document is not selected, so saving over one hits the unique index on `source_path` (ADR-112)
+        # and raises: the consumer never asks for that, and it must not bring one back (ADR-121).
+        # Locked until the commit: a second writer of the same file (a rebalance, a consumer run by hand) waits, and
+        # then replaces this version. Without it, both would leave their chunks live.
+        live_document = (
+            select(Document)
+            .where(Document.source_path == source_path, Document.deleted.is_(False))
+            .with_for_update()
         )
-        document.chunks = [
-            Chunk(
-                chunk_index=draft.chunk_index,
-                content=draft.content,
-                embedding=embedding,
-                chunk_metadata={"headings": list(draft.headings)},
-            )
-            for draft, embedding in zip(drafts, embeddings, strict=True)
-        ]
         try:
-            # One transaction: a file is never half stored.
+            # One transaction: a file is never half stored, and never left between two versions.
             async with self._session_factory() as session, session.begin():
-                session.add(document)
+                document = (await session.execute(live_document)).scalar_one_or_none()
+                if document is None:
+                    document = Document(source_path=source_path)
+                    session.add(document)
+                else:
+                    # Flagged, not removed (convention 4): a chat answer may cite them (ADR-113).
+                    await session.execute(
+                        update(Chunk)
+                        .where(
+                            Chunk.document_id == document.id, Chunk.deleted.is_(False)
+                        )
+                        .values(deleted=True)
+                    )
+                document.title = title
+                document.content_hash = content_hash
+                # Gives a new document its id before the chunks point at it.
+                await session.flush()
+                session.add_all(
+                    Chunk(
+                        document_id=document.id,
+                        chunk_index=draft.chunk_index,
+                        content=draft.content,
+                        embedding=embedding,
+                        chunk_metadata={"headings": list(draft.headings)},
+                    )
+                    for draft, embedding in zip(drafts, embeddings, strict=True)
+                )
         except _DATABASE_DOWN as error:
             raise StoreUnavailableError(error) from error
         except DBAPIError as error:

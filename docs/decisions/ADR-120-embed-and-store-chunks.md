@@ -4,6 +4,8 @@
 - **Status:** accepted
 - **Deciders:** maintainer
 - **Ticket:** RAG-3.4
+- **Since RAG-3.5:** "a stored file is left alone" is superseded: a changed file has its chunks replaced
+  ([ADR-121](ADR-121-replace-chunks-of-a-changed-file.md)).
 
 ## Context
 RAG-3.3 chunks each corpus file and logs the count (ADR-118). `chunks.embedding` is NOT NULL (ADR-112), so a row can

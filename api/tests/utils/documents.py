@@ -1,12 +1,13 @@
 """Fakes of ingestion's two boundaries: the document store (`DocumentStore`, RAG-3.4) and the embedding model."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from langchain_core.embeddings import Embeddings
 from ollama import ResponseError
 
 from app.services.embedding.chunking import ChunkDraft
+from app.services.embedding.document_store import StoredFile
 
 
 @dataclass(frozen=True)
@@ -24,17 +25,22 @@ class FakeDocumentStore:
         *,
         read_error: Exception | None = None,
         save_error: Exception | None = None,
+        soft_deleted: Collection[str] = (),
     ) -> None:
         self._hashes = dict(stored or {})
+        self._soft_deleted = frozenset(soft_deleted)
         self._read_error = read_error
         self._save_error = save_error
         self._saved: list[SavedDocument] = []
         self._closed = False
 
-    async def stored_hash(self, source_path: str) -> str | None:
+    async def find(self, source_path: str) -> StoredFile | None:
         if self._read_error is not None:
             raise self._read_error
-        return self._hashes.get(source_path)
+        content_hash = self._hashes.get(source_path)
+        if content_hash is None:
+            return None
+        return StoredFile(content_hash, source_path in self._soft_deleted)
 
     async def save(
         self,

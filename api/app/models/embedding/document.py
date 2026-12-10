@@ -25,7 +25,7 @@ class Document(IdMixin, SoftDeleteMixin, Base):
     # Relative to the corpus folder, e.g. `techniques/caching.md`. Unique, so a file is one row (re-ingest, 3.5).
     source_path: Mapped[str] = mapped_column(Text)
     title: Mapped[str | None] = mapped_column(Text)
-    # sha256 hex of the file bytes. Ingestion skips a stored path whatever its hash; replacing a changed file is 3.5.
+    # sha256 hex of the file bytes. Ingestion skips a stored path with this hash and replaces its chunks on another one.
     content_hash: Mapped[str] = mapped_column(Text)
     # `metadata` is the table registry on a declarative class, so the attribute has another name.
     doc_metadata: Mapped[dict[str, Any]] = mapped_column(
