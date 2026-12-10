@@ -156,7 +156,7 @@ async def test_the_distance_limit_of_the_settings_refuses_without_calling_the_mo
     settings = make_settings().model_copy(update={"retrieval_max_distance": 0.2})
     app = create_app(settings)
     app.dependency_overrides[get_retrieval_service] = lambda: FakeRetriever([CHUNK])
-    app.dependency_overrides[get_chat_history_service] = FakeHistory
+    app.dependency_overrides[get_chat_history_service] = lambda: FakeHistory()
     model = FakeModel(["must not be used"])
     app.state.chat_model = model
 

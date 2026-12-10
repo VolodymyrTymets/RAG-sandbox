@@ -74,7 +74,10 @@ async def use_chat(app: FastAPI, engine: AsyncEngine) -> dict[str, object]:
     """Put a chat service with a fake model on `app`; returns the source entry its answers list."""
     chunk = await add_chunk(engine)
     service = ChatService(
-        FakeRetriever([chunk]), FakeModel(["A guard", " decides"]), top_k=5
+        FakeRetriever([chunk]),
+        FakeModel(["A guard", " decides"]),
+        top_k=5,
+        max_distance=0.55,
     )
     app.dependency_overrides[get_chat_service] = lambda: service
     return {**SOURCE, "source_path": chunk.source_path}
