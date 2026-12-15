@@ -76,7 +76,7 @@ mypy_path = "stubs"
 
 # WHY: RAG-5.4. ragas lives in the `eval` group, which `uv sync` and CI do not install (it needs scikit-network, with no Python 3.14
 # wheel for Linux, so the development image cannot build it). Without it mypy cannot find the module the eval helpers import; with it
-# installed (`uv run --group eval mypy`) the real types are used. Needs the maintainer's approval in the PR (B3).
+# installed (`uv run --group eval mypy`) the real types are used. Approved by Volodymyr in the PR, 2026-12-15 (B3).
 [[tool.mypy.overrides]]
 module = ["ragas", "ragas.*"]
 ignore_missing_imports = true
