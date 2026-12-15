@@ -61,6 +61,8 @@ class RetrievalReport:
 
 class RetrievalScorer:
     def __init__(self, searcher: Searcher, k: int = DEFAULT_K) -> None:
+        if k < 1:
+            raise ValueError(f"k must be at least 1, not {k}")
         self._searcher = searcher
         self._k = k
 

@@ -69,7 +69,7 @@ New pattern: a fourth test level, `eval`, and an eval run that ingests its own d
 - [ ] docs/decisions/ADR-128: the two definitions, top 5 only, first match counts, not-answerable cases not scored, raw retrieval (rejected: apply `RETRIEVAL_MAX_DISTANCE`, it mixes the chat's threshold into the retrieval score); settles ADR-127's open point
 - [ ] docs/decisions/ADR-129: the `eval` level, collected only when a command-line argument is a path into `tests/eval` (public hook `pytest_ignore_collect`), its own database with an ingestion in the test (an `eval` level against `api-conventions.md` rule 6, which lists three levels; rejected: the dev database, whose state and soft-deleted vectors the runbook warns about; a CLI command)
 - [ ] docs/RUNBOOK.md: "Scoring retrieval": prerequisites (Docker, Ollama with `bge-m3`, corpus), the command, the time it takes
-- [ ] E2: `.claude/rules/api-project-structure.md` calls `eval/` "drafting only"; `api-conventions.md` rule 6 and `testing-python.md` know no `eval` level; filed in the PR body with the `CLAUDE.md` command-map row `pytest tests/eval` (those paths need a human edit, C3)
+- [ ] E2: `.claude/rules/api-project-structure.md` calls `eval/` "drafting only"; `api-conventions.md` rule 6 and `testing-python.md` know no `eval` level; filed in the PR body with the `CLAUDE.md` command-map row `pytest tests/eval` (those paths need a human edit, C3: done in this PR at the maintainer's explicit request, commit e302757)
 
 ## Risks
 | Risk | Impact | Cheapest way to find out early |

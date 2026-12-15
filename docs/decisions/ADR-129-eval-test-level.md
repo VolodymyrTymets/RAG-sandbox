@@ -26,7 +26,7 @@ The retrieval scores (ADR-128) must run the same way on a laptop and later in a 
 ## Consequences
 - Positive: one command, comparable runs, ready for a CI job with Docker and Ollama.
 - Accepted cost: each run embeds the whole corpus (minutes). Memory (P4): one more Postgres container; bge-m3 is already on the host.
-- Conflict with `.claude/rules/api-conventions.md` rule 6 (three levels) and `testing-python.md`: those files are edited by a human in a follow-up (filed in the PR body).
+- Conflict with `.claude/rules/api-conventions.md` rule 6 (three levels) and `testing-python.md`: the rule files and the `CLAUDE.md` command map were updated in this PR at the maintainer's request (rules `api-conventions` 6, `api-project-structure`, `testing-python` 20).
 
 ## Revisit when
 A CI job runs it and the ingestion time is too long (then cache a dump of the ingested database).

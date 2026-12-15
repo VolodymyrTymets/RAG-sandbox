@@ -41,7 +41,8 @@ EVAL_ROOT = TESTS_ROOT / "eval"
 
 def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
     # The eval tests (ADR-129) start a database and ingest the corpus with a real model: only a path into tests/eval collects them.
-    if collection_path == EVAL_ROOT or EVAL_ROOT in collection_path.parents:
+    path = collection_path.resolve()
+    if path == EVAL_ROOT or EVAL_ROOT in path.parents:
         params = config.invocation_params
         if not eval_requested(params.args, params.dir, EVAL_ROOT):
             return True

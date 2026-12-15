@@ -7,7 +7,7 @@ minutes. It sets no quality floor (run 0 is 5.6); it fails only when the setup i
 import asyncio
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -15,12 +15,14 @@ import pytest
 from pydantic_settings import SettingsConfigDict
 from sqlalchemy import func, select
 from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncEngine
 from utils.ingestion import ingest_corpus
 
 from app.config import Settings
 from app.core.db import create_engine, create_session_factory
 from app.core.llm import create_embeddings, forbid_cloud_tracing
 from app.models import Chunk, Document
+from app.schemas.eval.golden_dataset import GoldenDataset
 from app.services.chat.retrieval import RetrievalService
 from app.services.embedding.corpus_publisher import CorpusPublisherService
 from app.services.eval.golden_dataset_file import GoldenDatasetFile
@@ -52,69 +54,83 @@ def eval_settings() -> Settings:
 
 
 @pytest.fixture(scope="module")
-def ingested_settings(eval_settings: Settings, module_database_url: str) -> Settings:
+def golden_dataset(eval_settings: Settings) -> GoldenDataset:
+    """The dataset, checked before any embedding is paid for: a run is comparable only on the reviewed dataset and the corpus it was drafted on (P2)."""
+    dataset = GoldenDatasetFile.load()
+    assert dataset.meta.reviewed is True, "the golden dataset is not reviewed (5.2)"
+    assert (
+        PassagePicker.corpus_digest(eval_settings.corpus_dir)
+        == dataset.meta.corpus_digest
+    ), (
+        "the corpus folder is not the one the dataset was drafted on: run ./fetch-corpus.sh, or draft and review a new dataset"
+    )
+    return dataset
+
+
+@pytest.fixture(scope="module")
+def ingested_settings(
+    eval_settings: Settings, golden_dataset: GoldenDataset, module_database_url: str
+) -> Settings:
     """`eval_settings` pointing at a fresh database of this module's own, with every file of the corpus ingested.
 
-    Never the `DATABASE_URL` of `api/.env`: that is the development database, with whatever it holds. A model or Postgres that is
-    down fails here (an error, not a skip). A sync fixture on purpose: an async module fixture would run on another loop than the test.
+    Never the `DATABASE_URL` of `api/.env`: that is the development database, with whatever it holds. It depends on `golden_dataset`,
+    so an unreviewed dataset or another corpus fails before the minutes of embedding. A model or Postgres that is down fails here
+    (an error, not a skip). A sync fixture on purpose: an async module fixture would run on another loop than the test.
     """
     settings = eval_settings.model_copy(update={"database_url": module_database_url})
     asyncio.run(ingest_corpus(settings, create_embeddings(settings)))
     return settings
 
 
+@pytest.fixture
+async def engine(
+    ingested_settings: Settings, module_database_url: str
+) -> AsyncIterator[AsyncEngine]:
+    """The engine of the search: the module's own database, never the development one of api/.env."""
+    created = create_engine(ingested_settings)
+    assert created is not None
+    try:
+        assert created.url.database == make_url(module_database_url).database
+        yield created
+    finally:
+        await created.dispose()
+
+
 async def test_the_search_finds_the_source_of_each_answerable_case(
     ingested_settings: Settings,
-    eval_settings: Settings,
-    module_database_url: str,
+    golden_dataset: GoldenDataset,
+    engine: AsyncEngine,
     record_property: Callable[[str, object], None],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    # Arrange: a run is comparable only on the reviewed dataset and the corpus it was drafted on (P2).
-    dataset = GoldenDatasetFile.load()
-    assert dataset.meta.reviewed is True, "the golden dataset is not reviewed (5.2)"
-    corpus_digest = PassagePicker.corpus_digest(ingested_settings.corpus_dir)
-    assert corpus_digest == dataset.meta.corpus_digest, (
-        "the corpus folder is not the one the dataset was drafted on: run ./fetch-corpus.sh, or draft and review a new dataset"
+    # Arrange
+    async with engine.connect() as connection:
+        documents = await connection.scalar(select(func.count(Document.id)))
+        chunks = await connection.scalar(select(func.count(Chunk.id)))
+    files = CorpusPublisherService.list_corpus(ingested_settings.corpus_dir)
+    assert documents == len(files), "the stored documents are not the corpus files"
+    assert chunks, "no chunk was stored"
+    searcher = RetrievalService(
+        create_session_factory(engine),
+        create_embeddings(ingested_settings),
+        ingested_settings.vector_dimension,
     )
-    engine = create_engine(ingested_settings)
-    assert engine is not None
-    try:
-        # The search must read the module's own database, never the development one of api/.env.
-        database = make_url(module_database_url).database
-        assert engine.url.database == database
-        assert eval_settings.database_url is None or (
-            make_url(eval_settings.database_url).database != database
-        )
-        async with engine.connect() as connection:
-            documents = await connection.scalar(select(func.count(Document.id)))
-            chunks = await connection.scalar(select(func.count(Chunk.id)))
-        files = CorpusPublisherService.list_corpus(ingested_settings.corpus_dir)
-        assert documents == len(files), "the stored documents are not the corpus files"
-        assert chunks, "no chunk was stored"
-        searcher = RetrievalService(
-            create_session_factory(engine),
-            create_embeddings(ingested_settings),
-            ingested_settings.vector_dimension,
-        )
 
-        # Act
-        report = await RetrievalScorer(searcher, DEFAULT_K).score(dataset)
-    finally:
-        await engine.dispose()
+    # Act
+    report = await RetrievalScorer(searcher, DEFAULT_K).score(golden_dataset)
 
-    # Assert: the setup is valid and the numbers are numbers; what they are is not judged here.
-    answerable = sum(1 for case in dataset.cases if case.answerable)
+    # Assert: the numbers are numbers; what they are is not judged here (no floor before run 0).
+    answerable = sum(1 for case in golden_dataset.cases if case.answerable)
     assert len(report.scores) == answerable
     assert 0.0 <= report.mrr <= report.recall <= 1.0
     header = [
         f"k={report.k} · chunk_size={ingested_settings.chunk_size} chunk_overlap={ingested_settings.chunk_overlap}",
         f"embedding model {ingested_settings.ollama_emb_model} at {urlparse(ingested_settings.ollama_emb).netloc}",
-        f"stored {documents} documents, {chunks} chunks · corpus digest {corpus_digest[:12]}",
+        f"stored {documents} documents, {chunks} chunks · corpus digest {golden_dataset.meta.corpus_digest[:12]}",
     ]
     with capsys.disabled():
         sys.stdout.write("\n" + RetrievalScorer.render(report, header))
-    record_property("recall_at_5", report.recall)
-    record_property("mrr_at_5", report.mrr)
+    record_property(f"recall_at_{report.k}", report.recall)
+    record_property(f"mrr_at_{report.k}", report.mrr)
     record_property("scored", len(report.scores))
     record_property("left_out", report.left_out)

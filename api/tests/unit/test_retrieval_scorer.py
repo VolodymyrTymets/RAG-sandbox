@@ -170,3 +170,8 @@ async def test_the_report_gives_the_header_both_scores_and_each_miss_with_its_qu
 )
 def test_contains_excerpt(content: str, expected: bool) -> None:
     assert RetrievalScorer.contains_excerpt(content, EXCERPT) is expected
+
+
+def test_a_depth_below_one_is_refused() -> None:
+    with pytest.raises(ValueError, match="k must be at least 1"):
+        RetrievalScorer(FakeSearcher({}), 0)
