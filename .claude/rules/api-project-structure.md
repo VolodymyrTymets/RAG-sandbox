@@ -15,7 +15,7 @@ paths:
 | `files/` | uploaded files and their checks |
 | `embedding/` | ingestion of the corpus: documents, chunks, chunking, the `document.added` event, and storing embeddings |
 | `chat/` | chat sessions and messages, retrieval, prompt, answering |
-| `eval/` | evaluation: the golden dataset (schema, file, drafting, review) the retrieval scores (`RetrievalScorer`) and the answer scores (`AnswerScorer`, `ChatAnswerer`; Ragas is only in test code, ADR-130). No model yet |
+| `eval/` | evaluation: the golden dataset (schema, file, drafting, review), the retrieval scores (`RetrievalScorer`) and the answer scores (`AnswerScorer`, `ChatAnswerer`; Ragas is only in test code, ADR-130). No model yet |
 
 1. **A new module goes in its feature's folder**, named after what it does: `app/services/chat/retrieval.py`.
 2. **Only cross-cutting modules stay at the top of a package:** `services/health.py`, `schemas/health.py`,
