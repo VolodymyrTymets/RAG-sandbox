@@ -1,0 +1,120 @@
+"""Recall@5 and MRR@5 of the search on the golden dataset, on a corpus ingested with the real embedding model. Task: RAG-5.3 (ADR-128, ADR-129).
+
+Run with `uv --directory api run pytest tests/eval`: it needs Docker, Ollama with the embedding model, and the corpus folder, and it takes
+minutes. It sets no quality floor (run 0 is 5.6); it fails only when the setup is not the one the scores are comparable on.
+"""
+
+import asyncio
+import os
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from urllib.parse import urlparse
+
+import pytest
+from pydantic_settings import SettingsConfigDict
+from sqlalchemy import func, select
+from sqlalchemy.engine import make_url
+from utils.ingestion import ingest_corpus
+
+from app.config import Settings
+from app.core.db import create_engine, create_session_factory
+from app.core.llm import create_embeddings, forbid_cloud_tracing
+from app.models import Chunk, Document
+from app.services.chat.retrieval import RetrievalService
+from app.services.embedding.corpus_publisher import CorpusPublisherService
+from app.services.eval.golden_dataset_file import GoldenDatasetFile
+from app.services.eval.passage_picker import PassagePicker
+from app.services.eval.retrieval_scorer import DEFAULT_K, RetrievalScorer
+
+# api/, where the `.env` of the app lives.
+API_ROOT = Path(__file__).resolve().parents[2]
+
+
+class AppSettings(Settings):
+    # The same settings as the app, with the `.env` named by an absolute path: the working directory is not api/ in a test body.
+    model_config = SettingsConfigDict(
+        env_file=API_ROOT / ".env", extra="ignore", hide_input_in_errors=True
+    )
+
+
+@pytest.fixture(scope="module")
+def eval_settings() -> Settings:
+    """The settings the app runs with: `api/.env` by absolute path, and the process environment over it.
+
+    Built once per module, before the autouse `isolated_settings_env` of `tests/conftest.py` empties the environment and changes
+    into a temporary directory for each test body. A `Settings()` made inside a test would not see `api/.env` or a variable given
+    on the command line, and a score measured under other settings than the app's would look fine and mean nothing (P2).
+    """
+    # Before any LangChain client exists: the embedding model is handed the text of the whole corpus (rule P1).
+    forbid_cloud_tracing(os.environ)
+    return AppSettings()
+
+
+@pytest.fixture(scope="module")
+def ingested_settings(eval_settings: Settings, module_database_url: str) -> Settings:
+    """`eval_settings` pointing at a fresh database of this module's own, with every file of the corpus ingested.
+
+    Never the `DATABASE_URL` of `api/.env`: that is the development database, with whatever it holds. A model or Postgres that is
+    down fails here (an error, not a skip). A sync fixture on purpose: an async module fixture would run on another loop than the test.
+    """
+    settings = eval_settings.model_copy(update={"database_url": module_database_url})
+    asyncio.run(ingest_corpus(settings, create_embeddings(settings)))
+    return settings
+
+
+async def test_the_search_finds_the_source_of_each_answerable_case(
+    ingested_settings: Settings,
+    eval_settings: Settings,
+    module_database_url: str,
+    record_property: Callable[[str, object], None],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Arrange: a run is comparable only on the reviewed dataset and the corpus it was drafted on (P2).
+    dataset = GoldenDatasetFile.load()
+    assert dataset.meta.reviewed is True, "the golden dataset is not reviewed (5.2)"
+    corpus_digest = PassagePicker.corpus_digest(ingested_settings.corpus_dir)
+    assert corpus_digest == dataset.meta.corpus_digest, (
+        "the corpus folder is not the one the dataset was drafted on: run ./fetch-corpus.sh, or draft and review a new dataset"
+    )
+    engine = create_engine(ingested_settings)
+    assert engine is not None
+    try:
+        # The search must read the module's own database, never the development one of api/.env.
+        database = make_url(module_database_url).database
+        assert engine.url.database == database
+        assert eval_settings.database_url is None or (
+            make_url(eval_settings.database_url).database != database
+        )
+        async with engine.connect() as connection:
+            documents = await connection.scalar(select(func.count(Document.id)))
+            chunks = await connection.scalar(select(func.count(Chunk.id)))
+        files = CorpusPublisherService.list_corpus(ingested_settings.corpus_dir)
+        assert documents == len(files), "the stored documents are not the corpus files"
+        assert chunks, "no chunk was stored"
+        searcher = RetrievalService(
+            create_session_factory(engine),
+            create_embeddings(ingested_settings),
+            ingested_settings.vector_dimension,
+        )
+
+        # Act
+        report = await RetrievalScorer(searcher, DEFAULT_K).score(dataset)
+    finally:
+        await engine.dispose()
+
+    # Assert: the setup is valid and the numbers are numbers; what they are is not judged here.
+    answerable = sum(1 for case in dataset.cases if case.answerable)
+    assert len(report.scores) == answerable
+    assert 0.0 <= report.mrr <= report.recall <= 1.0
+    header = [
+        f"k={report.k} · chunk_size={ingested_settings.chunk_size} chunk_overlap={ingested_settings.chunk_overlap}",
+        f"embedding model {ingested_settings.ollama_emb_model} at {urlparse(ingested_settings.ollama_emb).netloc}",
+        f"stored {documents} documents, {chunks} chunks · corpus digest {corpus_digest[:12]}",
+    ]
+    with capsys.disabled():
+        sys.stdout.write("\n" + RetrievalScorer.render(report, header))
+    record_property("recall_at_5", report.recall)
+    record_property("mrr_at_5", report.mrr)
+    record_property("scored", len(report.scores))
+    record_property("left_out", report.left_out)
