@@ -50,8 +50,20 @@ PROGRESS_STEPS = 10
 
 
 @pytest.fixture(scope="module")
-def progress() -> Progress:
-    return Progress()
+def progress(request: pytest.FixtureRequest) -> Progress:
+    """Phases written to the terminal while the run goes on.
+
+    pytest captures what a fixture writes and shows it only after a failure, so a passing or running test would be silent: each
+    line is written with the capture suspended, as `capsys.disabled()` does for a test.
+    """
+    capture = request.config.pluginmanager.getplugin("capturemanager")
+
+    def write(line: str) -> None:
+        with capture.global_and_fixture_disabled():
+            sys.stderr.write(line)
+            sys.stderr.flush()
+
+    return Progress(write)
 
 
 @pytest.fixture(scope="module")
