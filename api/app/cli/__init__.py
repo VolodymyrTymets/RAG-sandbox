@@ -58,13 +58,13 @@ def main(
     parser.add_argument(
         "--out",
         type=Path,
-        default=GOLDEN_DATASET_PATH,
+        default=None,
         help="the dataset file to write",
     )
     parser.add_argument(
         "--seed",
         type=int,
-        default=draft_golden_dataset.DEFAULT_SEED,
+        default=None,
         help="picks the passages",
     )
     parser.add_argument(
@@ -72,13 +72,17 @@ def main(
     )
     parser.add_argument("--path", type=Path, default=export_openapi.OPENAPI_PATH)
     options = parser.parse_args(argv)
+    if not options.draft_golden_dataset and (
+        options.out is not None or options.seed is not None or options.force
+    ):
+        parser.error("--out, --seed and --force only go with --draft-golden-dataset")
     if options.draft_golden_dataset:
         if options.check:
             parser.error("--check only goes with --export-openapi")
         return draft_golden_dataset.draft_golden_dataset(
             Settings(),
-            options.out,
-            options.seed,
+            GOLDEN_DATASET_PATH if options.out is None else options.out,
+            draft_golden_dataset.DEFAULT_SEED if options.seed is None else options.seed,
             force=options.force,
             model_factory=models_factory,
         )

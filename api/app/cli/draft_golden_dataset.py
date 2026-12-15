@@ -66,6 +66,8 @@ def draft_golden_dataset(
         digest = corpus_digest(settings.corpus_dir)
         cases = DatasetDrafter(model_factory(settings)).draft(passages)
     except (
+        OSError,
+        UnicodeDecodeError,
         CorpusMissingError,
         NotEnoughPassagesError,
         DraftModelUnavailableError,

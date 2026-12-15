@@ -147,3 +147,17 @@ def test_nothing_the_model_wrote_or_read_is_logged(
 )
 def test_copying_means_eight_words_in_a_row(question: str, expected: bool) -> None:
     assert copies_passage(question, PASSAGE.content) is expected
+
+
+def test_a_reply_the_case_schema_refuses_is_retried_and_never_quoted() -> None:
+    nul = DraftReply(
+        question="What is a SECRETNUL\x00 provider?", answer="x", kind="factual"
+    )
+    model = FakeModel([nul, GOOD_DRAFT])
+
+    case = DatasetDrafter(
+        provider_of(model, FakeModel([GOOD_QUESTION]))
+    ).draft_answerable(PASSAGE, "q001")
+
+    assert case.expected_answer == "A provider."
+    assert "SECRETNUL" not in model.prompts[1]

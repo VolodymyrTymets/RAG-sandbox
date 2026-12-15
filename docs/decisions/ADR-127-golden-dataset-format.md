@@ -16,7 +16,7 @@ multi-line span of a file is usually not found in its chunk (the analyze gate me
 - **Case:** `id` (`q001`...), `kind` (`factual`, `how-to`, `concept`, `out-of-docs`, `off-topic`), `question`, `answerable`, `expected_answer`, `sources`.
   An answerable case has exactly one source; a not-answerable case has none and expects the chat's `NOT_FOUND_TEXT` ("not found in the docs").
 - **Source:** `source_path`, `headings`, and `excerpt`: ONE unindented prose line of 80 to 300 characters that is in the file and in the chunk it was picked
-  from. **Matching rule for 5.3:** a retrieved chunk is right when its text contains the excerpt (after trimming the trailing spaces the chunker adds to a line).
+  from. **Matching rule for 5.3:** a retrieved chunk is right when it has the same `source_path` and its text contains the excerpt (after trimming the trailing spaces the chunker adds to a line). The 200-character overlap can put one excerpt in two neighbouring chunks (3 of the 40 today: q007, q013, q018); 5.3 must decide how to count that (the first match counts for MRR) and write it down.
 - **Meta:** schema version, chat model, seed, prompt version, corpus digest (sha256 of the sorted `path:sha256` lines), `reviewed`.
 - **Drafting:** `python -m app.cli --draft-golden-dataset`, the local `qwen3:8b` at temperature 0, 40 passages from 40 files chosen by a seeded hash order, plus 6 fixed
   topics for questions the docs cannot answer (3 `out-of-docs`, 3 `off-topic`). It refuses to replace an existing file without `--force`.
@@ -34,6 +34,7 @@ multi-line span of a file is usually not found in its chunk (the analyze gate me
 ## Consequences
 - Positive: one file, validated by a schema, comparable across chunking changes; the draft says how it was made.
 - Accepted cost: an 8B model writes some weak questions (for example one that does not stand alone). 5.2 reviews all 46 by hand; `reviewed` stays false until then.
+- Accepted cost: the excerpt is the first eligible line of the chunk, and the model is shown the whole chunk, so a question may be about another part of the chunk (q031 is). Under today's chunking this scores the same; if chunking changes the excerpt may no longer sit with the answer. 5.2 checks that each excerpt supports its answer.
 - Accepted cost: one passage and one source per question, so no multi-file questions.
 - Accepted cost: the drafting wording is not bit-identical between runs; the picked passages are.
 - Memory (P4): no new service or model.

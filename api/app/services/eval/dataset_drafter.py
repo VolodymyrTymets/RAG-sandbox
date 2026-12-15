@@ -131,25 +131,30 @@ class DatasetDrafter:
         for _try in range(MAX_TRIES):
             try:
                 reply = DraftReply.model_validate(self._invoke(self._answerable, asked))
-            except ValidationError, ValueError:
+            except ValueError:
+                # `ValidationError` is a `ValueError`. Its text would carry the model's reply, so only a fixed reason is kept (D8).
                 reason = "the reply did not match the schema"
             else:
                 rejected = _rejection(reply, passage)
                 if rejected is None:
-                    return GoldenCase(
-                        id=case_id,
-                        kind=reply.kind,
-                        question=reply.question,
-                        answerable=True,
-                        expected_answer=reply.answer,
-                        sources=[
-                            GoldenSource(
-                                source_path=passage.source_path,
-                                headings=list(passage.headings),
-                                excerpt=passage.excerpt,
-                            )
-                        ],
-                    )
+                    try:
+                        return GoldenCase(
+                            id=case_id,
+                            kind=reply.kind,
+                            question=reply.question,
+                            answerable=True,
+                            expected_answer=reply.answer,
+                            sources=[
+                                GoldenSource(
+                                    source_path=passage.source_path,
+                                    headings=list(passage.headings),
+                                    excerpt=passage.excerpt,
+                                )
+                            ],
+                        )
+                    except ValidationError:
+                        # For example a NUL character in the reply. The error text would quote it, so it is not kept.
+                        rejected = "the draft did not fit the case schema"
                 reason = rejected
             # Temperature is 0, so the same prompt would give the same reply: the retry says what was wrong.
             asked = f"{prompt}\nYour last attempt was rejected because {reason}. Write a different question, in other words.\n"
@@ -166,18 +171,22 @@ class DatasetDrafter:
                 reply = QuestionReply.model_validate(
                     self._invoke(self._question, prompt)
                 )
-            except ValidationError, ValueError:
+            except ValueError:
                 continue
             question = reply.question.strip()
             if question and len(question) <= 2000:
-                return GoldenCase(
-                    id=case_id,
-                    kind=kind,
-                    question=question,
-                    answerable=False,
-                    expected_answer=NOT_FOUND_TEXT,
-                    sources=[],
-                )
+                try:
+                    return GoldenCase(
+                        id=case_id,
+                        kind=kind,
+                        question=question,
+                        answerable=False,
+                        expected_answer=NOT_FOUND_TEXT,
+                        sources=[],
+                    )
+                except ValidationError:
+                    # As above: the error text would quote the model's reply.
+                    continue
         raise DraftRejectedError(
             f"no usable question after {MAX_TRIES} tries for a {kind} topic"
         )

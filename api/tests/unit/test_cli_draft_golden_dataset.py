@@ -186,3 +186,9 @@ def test_main_passes_the_flags_on(
 def test_check_does_not_go_with_drafting() -> None:
     with pytest.raises(SystemExit):
         main(["--draft-golden-dataset", "--check"])
+
+
+@pytest.mark.parametrize("flag", [["--out", "x.json"], ["--seed", "1"], ["--force"]])
+def test_the_drafting_flags_are_refused_with_another_command(flag: list[str]) -> None:
+    with pytest.raises(SystemExit):
+        main(["--export-openapi", *flag])

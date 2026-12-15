@@ -1,6 +1,7 @@
 """The committed golden dataset file (RAG-5.1): it loads, and it has the shape the drafting command promises. Needs no corpus."""
 
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
+from app.services.eval.dataset_drafter import PROMPT_VERSION
 from app.services.eval.golden_dataset_file import (
     GOLDEN_DATASET_PATH,
     load_golden_dataset,
@@ -35,4 +36,7 @@ def test_the_meta_names_how_it_was_drafted() -> None:
     meta = load_golden_dataset(GOLDEN_DATASET_PATH).meta
 
     assert (meta.chat_model, meta.schema_version) == ("qwen3:8b", 1)
-    assert meta.prompt_version and meta.corpus_digest
+    assert meta.prompt_version == PROMPT_VERSION
+    assert len(meta.corpus_digest) == 64
+    # 5.2 sets it to true when the hand review is done; this test changes then.
+    assert meta.reviewed is False
