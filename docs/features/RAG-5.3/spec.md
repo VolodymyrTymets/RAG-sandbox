@@ -23,7 +23,7 @@ The runner is a pytest eval test, not a CLI command (decision of the maintainer 
 - [x] AC6 A plain `pytest`, `pytest tests`, `-m db`, `-m "not e2e"` and `-m "not db and not redis"` do not collect it. Only a command-line path into `tests/eval` does.
 - [ ] AC7 It sets no quality floor, writes no file, calls no chat model, and refuses to start when a cloud tracing variable is on (P1).
 - [x] AC8 The review command (5.2) finds sources by the same function and behaves as before (its tests are unchanged and pass).
-- [ ] AC9 The scores are also recorded as test properties, so a JUnit report carries them.
+- [x] AC9 The scores are also recorded as test properties, so a JUnit report carries them.
 - [x] AC10 Two runs on the same corpus and settings print the same numbers.
 
 ## Edge cases

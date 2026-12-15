@@ -56,8 +56,10 @@ The message does not print the address (ADR-120), so the proof that the variable
 ## AC10: a second run
 `uv --directory api run pytest tests/eval -q` again on the same machine and settings: exit 0, 1 passed in 525.58s (8m45s). The lines `stored ... documents, ... chunks`, `scored`, `recall@5`, `MRR@5` and the eight misses are identical to the first run (`diff` of the extracted lines printed no difference): 193 documents, 6489 chunks, recall@5 = 0.8000, MRR@5 = 0.6875.
 
+## After the self-review fixes: a third run, with JUnit
+The dataset checks now run before the ingestion, the engine is a fixture, and the property names follow `k`. `uv --directory api run pytest tests/eval -q --junitxml=<file>` exit 0, 1 passed in 522.17ss: same documents, chunks, scores and misses as the first run. The JUnit file holds `recall_at_5` = 0.8, `mrr_at_5` = 0.6875, `scored` = 40, `left_out` = 6 (AC9). Full suite after the fixes: `uv --directory api run pytest` 1543 passed; `ruff check`, `ruff format --check` and `mypy` clean.
+
 ## Not verified
-- The `/review-pr` self-review had not run when the PR was opened.
-- AC9 (the scores in a JUnit report) and the cloud-tracing half of AC7: the code is there (`record_property`, `forbid_cloud_tracing` in the module fixture) but neither was exercised, so both boxes stay unticked.
+- The cloud-tracing half of AC7: `forbid_cloud_tracing` is called in the module fixture but no run had `LANGSMITH_TRACING` set, so AC7 stays unticked.
 - Not run in a GitHub Action (the workflow file is out of scope, T4); the Postgres-down case of the eval test was not run for real (Docker was up).
 - A `-m` value given as a separate argument that happens to be a path into `tests/eval` would collect the test (it errs towards running it).
