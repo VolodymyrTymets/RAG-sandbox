@@ -38,23 +38,27 @@ class CorpusFile:
     path: Path
 
 
+def list_corpus_files(corpus_dir: Path) -> list[CorpusFile]:
+    """The Markdown files under `corpus_dir`, sorted by path. Symlinks are skipped: the fetch script writes none."""
+    if not corpus_dir.is_dir():
+        raise CorpusMissingError(f"no corpus folder at {corpus_dir}: {FETCH_HINT}")
+    files = [
+        CorpusFile(path.relative_to(corpus_dir).as_posix(), path)
+        for path in corpus_dir.rglob("*.md")
+        if path.is_file() and not path.is_symlink()
+    ]
+    if not files:
+        raise CorpusMissingError(f"no Markdown file in {corpus_dir}: {FETCH_HINT}")
+    return sorted(files, key=lambda file: file.source_path)
+
+
 class CorpusPublisherService:
     def __init__(self, publisher: EventPublisher, topic: str) -> None:
         self._publisher = publisher
         self._topic = topic
 
     def list_corpus(self, corpus_dir: Path) -> list[CorpusFile]:
-        """The Markdown files under `corpus_dir`, sorted by path. Symlinks are skipped: the fetch script writes none."""
-        if not corpus_dir.is_dir():
-            raise CorpusMissingError(f"no corpus folder at {corpus_dir}: {FETCH_HINT}")
-        files = [
-            CorpusFile(path.relative_to(corpus_dir).as_posix(), path)
-            for path in corpus_dir.rglob("*.md")
-            if path.is_file() and not path.is_symlink()
-        ]
-        if not files:
-            raise CorpusMissingError(f"no Markdown file in {corpus_dir}: {FETCH_HINT}")
-        return sorted(files, key=lambda file: file.source_path)
+        return list_corpus_files(corpus_dir)
 
     async def publish(self, corpus_dir: Path) -> int:
         """Make sure the topic exists, then send one event per file, waiting for each acknowledgement. Returns the count."""
