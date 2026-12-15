@@ -38,5 +38,5 @@ def test_the_meta_names_how_it_was_drafted() -> None:
     assert (meta.chat_model, meta.schema_version) == ("qwen3:8b", 1)
     assert meta.prompt_version == PROMPT_VERSION
     assert len(meta.corpus_digest) == 64
-    # 5.2 sets it to true when the hand review is done; this test changes then.
-    assert meta.reviewed is False
+    # WHY: RAG-5.2 hand review is done (all 46 cases kept), so the file is marked reviewed. The counts above stay exact (P2).
+    assert meta.reviewed is True
