@@ -34,6 +34,12 @@
 | MRR@5 | `RetrievalReport.mrr` | the mean over answerable cases of 1 / rank, 0 for a case with no rank (ADR-128) | a score of the chat's answers (5.4) |
 | Precision@5 | `RetrievalReport.precision` | the mean over answerable cases of (right chunks among the 5 retrieved / 5); capped near 0.2 because a case has one source (ADR-128) | recall@5, which asks only whether one right chunk is there |
 | Eval test | `api/tests/eval/`, `pytest tests/eval` | a test of the `eval` level that ingests the corpus into its own database with the real embedding model and prints the retrieval scores (recall@5, MRR@5, precision@5); collected only on its path, sets no floor (ADR-129) | a unit or integration test |
+| Faithfulness | `AnswerMarks.faithfulness` | Ragas: the share of the claims in an answer that the retrieved chunks support, 0 to 1 (ADR-130) | recall@5, which is about the search, not the answer |
+| Answer relevancy | `AnswerMarks.answer_relevancy` | Ragas: how well the answer fits the question, measured by the cosine similarity of the question to questions the judge writes from the answer, 0 to 1 (ADR-130) | a correct answer: a true answer to another question scores low |
+| Context precision | `AnswerMarks.context_precision` | Ragas, with the expected answer as reference: whether the chunks given to the model are useful for it, weighted so that useful ones ranked first score higher, 0 to 1 (ADR-130) | precision@5, which asks whether a chunk holds the labelled excerpt |
+| Judge | `AnswerJudge`, `RagasJudge` | the local model (`qwen3:8b`, temperature 0) that gives an answer its three marks; the same model that wrote the answer | the chat model answering a user |
+| Refused case | `Answer.refused`, `AnswerReport.refused` | an answerable question the chat answers with "not found in the docs"; it is not judged, is left out of the three means, and is counted and listed (ADR-130) | a not-answerable case, which is never asked |
+| Eval group | dependency group `eval` in `api/pyproject.toml` | the uv group that holds Ragas; not in `default-groups`, so `uv sync`, CI and the images skip it; `uv run --group eval` adds it | the `dev` group |
 | Baseline (planned) | none yet | run 0, the simple RAG with frozen settings | |
 
 ## Status/enum vocabularies

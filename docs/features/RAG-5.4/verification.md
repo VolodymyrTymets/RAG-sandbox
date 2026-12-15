@@ -42,3 +42,67 @@ With the group (`--group eval`): `mypy` Success: no issues found in 269 source f
 Image size, `docker build --target development api`: baseline `rag-sandbox-api:latest` (built from `main`) 635MB; this branch 636MB (it builds again, and ragas is not in it).
 Network: the unit suite with `socket.connect` logged (with ragas installed, before the move): `pytest exit 0 | connect hosts: ['127.0.0.1']`.
 mypy needs `ignore_missing_imports` for `ragas.*` because CI does not install the group; it carries a `WHY:` and is for the maintainer to approve in the PR (B3). Ragas' exception constructors are untyped, so the tests raise the class, not an instance.
+
+## R3 — Answer scorer
+`uv --directory api run pytest tests/unit/test_answer_scorer.py tests/unit/test_eval_preflight.py` : 22 passed (the means over judged cases only, a refused case not judged and listed, a mark the judge cannot give counted and not 0, a metric with no mark is `n/a`, a run with no mark at all raises, not-answerable cases never asked, the order, the progress callback; `ChatAnswerer` over the real `ChatService` with a fake retriever and model).
+
+## R4 — The real runs (2026-12-15, commit `471d14f`)
+Docker 29.6.2, Ollama on `localhost:11434` with `qwen3:8b` and `bge-m3`, corpus digest `74f4474ddc44`.
+
+### Run 1: `uv --directory api run --group eval pytest tests/eval -q --junitxml=run1.xml`
+```
+k=5 · chunk_size=1000 chunk_overlap=200
+embedding model bge-m3 at localhost:11434
+stored 193 documents, 6489 chunks · corpus digest 74f4474ddc44
+scored 40 answerable cases (6 not answerable left out)
+recall@5 = 0.8000 (32/40)
+MRR@5    = 0.6875
+precision@5 = 0.1600
+not found in the top 5: q005 q017 q020 q022 q028 q030 q039 q040   (the same eight as run 4)
+
+[eval + 521.0s] ollama: qwen3:8b is available at localhost:11434
+[eval + 521.0s] answers: asking and judging 40 cases
+...
+[eval +3750.3s] answers: 40/40 cases asked and judged
+chat model qwen3:8b at localhost:11434, default temperature · top_k=5 max_distance=0.55
+judge qwen3:8b at temperature 0 · answer relevancy embeddings bge-m3 · ragas 0.4.4
+asked 40 answerable cases (6 not answerable left out): 37 judged, 3 refused
+faithfulness = 0.9340 (37/37 scored)
+answer relevancy = 0.9842 (37/37 scored)
+context precision = 0.8636 (37/37 scored)
+refused (not judged): q017, q022, q028   (all three were also retrieval misses)
+
+9 passed, 30 warnings in 3766.91s (1:02:46)      exit 0
+```
+The JUnit file carries `faithfulness`, `answer_relevancy`, `context_precision`, `answers_judged` (37), `answers_refused` (3), `scored`, `left_out`. The retrieval numbers equal run 4 of `EVALUATION.md` (AC9). Pace: about 80 to 110 s per case, not the 35 to 40 s of the spike (real answers, five long chunks as context). The scoring part took 53 minutes, over the 45 minutes the plan named as a stop line; the run was let finish at the maintainer's word.
+
+### Failure modes
+- Cloud tracing: `LANGSMITH_TRACING=true uv --directory api run --group eval pytest tests/eval/test_eval_retrieval.py -q -x` : `CloudTracingError: unset LANGSMITH_TRACING: cloud tracing is not allowed`, 1 error in 2.12s (AC5).
+- Dead chat host: `OLLAMA_LLM=http://localhost:1`: the retrieval test passed after the ingestion; the answer test errored at setup with `AssertionError: Ollama at localhost:1 is not answering (ConnectError): start it, or fix the address in api/.env`. `1 passed, 1 error in 519.49s (0:08:39)`, exit 1. It is not "in seconds": the ingestion comes first, as the plan's note says.
+- Dead judge host only (a one-off edit of the judge's `base_url`, restored with `git checkout`, `git status` clean after): the answer test **failed** after the first answer, with `httpx.ConnectError: All connection attempts failed`; no "n/a" report. `1 failed, 1 passed in 616.88s (0:10:16)`, exit 1. **That message does not name the host**: the host appears only in the edited source line of the traceback. In real use the chat and judge share `OLLAMA_LLM`, so the preflight names it first; a judge on a host of its own would need its own preflight (no such setting exists).
+- Collection (AC8), `pytest --collect-only -q`, with `-m db`, with `-m "not e2e"` and with `tests`: each lists 0 items under `tests/eval`.
+
+### The rest of the gate
+```
+uv --directory api run ruff check .           All checks passed!
+uv --directory api run ruff format --check .  275 files already formatted
+uv --directory api run mypy                   Success: no issues found in 271 source files
+uv --directory api run pytest -m "not db and not redis" -q    1199 passed, 369 deselected
+uv --directory api run pytest -q              1568 passed in 99.34s (0:01:39)   (no eval item collected)
+```
+
+### Run 2 (spread between two runs, same commit `471d14f`)
+`uv --directory api run --group eval pytest tests/eval -q --junitxml=run2.xml`: `9 passed, 30 warnings in 3539.07s (0:58:59)`, exit 0.
+
+| | Run 1 | Run 2 | Difference |
+|---|-------|-------|------------|
+| recall@5, MRR@5, precision@5 | 0.8000, 0.6875, 0.1600 | same | none; same 8 misses |
+| judged / refused | 37 / 3 (q017, q022, q028) | 37 / 3 (same) | none |
+| faithfulness | 0.9340 | 0.9228 | -0.0112 |
+| answer relevancy | 0.9842 | 0.9831 | -0.0011 |
+| context precision | 0.8636 | 0.8636 | 0.0000 |
+
+All marks were given in both runs (37/37 each). The answers are sampled at the default temperature, so faithfulness and relevancy move a little from run to run; context precision did not move, because the retrieved chunks and their order do not change. The spread seen from two runs is about 0.01 on faithfulness. Two runs are not a confidence interval.
+
+### Eval path without `--group eval`
+After `uv --directory api sync --locked` (ragas removed), `uv --directory api run pytest tests/eval -q -x` stops at collection: `ModuleNotFoundError: No module named 'ragas'` (from `tests/utils/eval/ragas_judge.py:14`), `1 error in 0.05s`. This is the message the RUNBOOK gives.
