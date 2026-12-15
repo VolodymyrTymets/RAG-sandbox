@@ -34,13 +34,18 @@ async def test_every_file_of_the_corpus_is_stored_with_its_chunks(
     settings = Settings(database_url=unseeded_database_url, corpus_dir=corpus)
     embeddings = FakeEmbeddings([1.0] + [0.0] * (settings.vector_dimension - 1))
 
+    done: list[tuple[int, int]] = []
+
     # Act
-    summary = await ingest_corpus(settings, embeddings)
+    summary = await ingest_corpus(
+        settings, embeddings, lambda n, of: done.append((n, of))
+    )
 
     # Assert
     documents, chunks = await counts(settings)
     assert (summary.files, summary.skipped, documents) == (2, 0, 2)
     assert chunks == summary.chunks > 0
+    assert done == [(1, 2), (2, 2)]
 
 
 async def test_ingesting_the_same_corpus_again_stores_nothing_twice(

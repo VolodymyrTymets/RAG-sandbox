@@ -5,6 +5,7 @@ index the eval test scores is built by the code the app runs.
 """
 
 import hashlib
+from collections.abc import Callable
 
 from langchain_core.embeddings import Embeddings
 
@@ -22,8 +23,32 @@ from app.services.embedding.document_store import SqlDocumentStore
 from utils.events import FakeEventConsumer
 
 
-async def ingest_corpus(settings: Settings, embeddings: Embeddings) -> ConsumeSummary:
-    """Stores every Markdown file of `settings.corpus_dir` in the database of `settings.database_url`."""
+class _CountingConsumer(FakeEventConsumer):
+    """A `FakeEventConsumer` that says how many events are committed, so a long ingestion can show its progress."""
+
+    def __init__(
+        self, events: list[ConsumedEvent], on_committed: Callable[[int, int], None]
+    ) -> None:
+        super().__init__(events)
+        self._total = len(events)
+        self._count = 0
+        self._on_committed = on_committed
+
+    async def commit(self, event: ConsumedEvent) -> None:
+        await super().commit(event)
+        self._count += 1
+        self._on_committed(self._count, self._total)
+
+
+async def ingest_corpus(
+    settings: Settings,
+    embeddings: Embeddings,
+    on_file: Callable[[int, int], None] | None = None,
+) -> ConsumeSummary:
+    """Stores every Markdown file of `settings.corpus_dir` in the database of `settings.database_url`.
+
+    `on_file(done, total)` is called after each file is stored and committed.
+    """
     events = [
         ConsumedEvent(
             "document.added",
@@ -41,7 +66,7 @@ async def ingest_corpus(settings: Settings, embeddings: Embeddings) -> ConsumeSu
             CorpusPublisherService.list_corpus(settings.corpus_dir)
         )
     ]
-    consumer = FakeEventConsumer(events)
+    consumer = _CountingConsumer(events, on_file or (lambda done, total: None))
     engine = create_engine(settings)
     assert engine is not None, "ingest_corpus needs a DATABASE_URL"
     store = SqlDocumentStore(engine)

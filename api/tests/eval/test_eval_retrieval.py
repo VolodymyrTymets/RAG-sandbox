@@ -13,10 +13,11 @@ from urllib.parse import urlparse
 
 import pytest
 from pydantic_settings import SettingsConfigDict
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine
 from utils.eval.ingestion import ingest_corpus
+from utils.eval.progress import Progress
 
 from app.config import Settings
 from app.core.db import create_engine, create_session_factory
@@ -44,8 +45,17 @@ class AppSettings(Settings):
     )
 
 
+# The ingestion says how far it is about every tenth of the corpus: minutes of silence look like a hang.
+PROGRESS_STEPS = 10
+
+
 @pytest.fixture(scope="module")
-def eval_settings() -> Settings:
+def progress() -> Progress:
+    return Progress()
+
+
+@pytest.fixture(scope="module")
+def eval_settings(progress: Progress) -> Settings:
     """The settings the app runs with: `api/.env` by absolute path, and the process environment over it.
 
     Built once per module, before the autouse `isolated_settings_env` of `tests/conftest.py` empties the environment and changes
@@ -54,11 +64,15 @@ def eval_settings() -> Settings:
     """
     # Before any LangChain client exists: the embedding model is handed the text of the whole corpus (rule P1).
     forbid_cloud_tracing(os.environ)
-    return AppSettings()
+    settings = AppSettings()
+    progress.phase(
+        f"settings: chunk {settings.chunk_size}/{settings.chunk_overlap}, embeddings {settings.ollama_emb_model} at {urlparse(settings.ollama_emb).netloc}"
+    )
+    return settings
 
 
 @pytest.fixture(scope="module")
-def golden_dataset(eval_settings: Settings) -> GoldenDataset:
+def golden_dataset(eval_settings: Settings, progress: Progress) -> GoldenDataset:
     """The dataset, checked before any embedding is paid for: a run is comparable only on the reviewed dataset and the corpus it was drafted on (P2)."""
     dataset = GoldenDatasetFile.load()
     assert dataset.meta.reviewed is True, "the golden dataset is not reviewed (5.2)"
@@ -68,12 +82,30 @@ def golden_dataset(eval_settings: Settings) -> GoldenDataset:
     ), (
         "the corpus folder is not the one the dataset was drafted on: run ./fetch-corpus.sh, or draft and review a new dataset"
     )
+    progress.phase(
+        f"dataset: {len(dataset.cases)} cases, reviewed, corpus digest matches"
+    )
     return dataset
+
+
+async def connect(settings: Settings) -> str:
+    """Opens a connection to the database of `settings` and returns what to say about it: name and address, never the password."""
+    engine = create_engine(settings)
+    assert engine is not None
+    try:
+        async with engine.connect() as connection:
+            await connection.execute(text("select 1"))
+        return f"{engine.url.database} on {engine.url.host}:{engine.url.port}"
+    finally:
+        await engine.dispose()
 
 
 @pytest.fixture(scope="module")
 def ingested_settings(
-    eval_settings: Settings, golden_dataset: GoldenDataset, module_database_url: str
+    eval_settings: Settings,
+    golden_dataset: GoldenDataset,
+    module_database_url: str,
+    progress: Progress,
 ) -> Settings:
     """`eval_settings` pointing at a fresh database of this module's own, with every file of the corpus ingested.
 
@@ -82,7 +114,17 @@ def ingested_settings(
     (an error, not a skip). A sync fixture on purpose: an async module fixture would run on another loop than the test.
     """
     settings = eval_settings.model_copy(update={"database_url": module_database_url})
-    asyncio.run(ingest_corpus(settings, create_embeddings(settings)))
+    progress.phase(f"database: connected to {asyncio.run(connect(settings))}")
+    total = len(CorpusPublisherService.list_corpus(settings.corpus_dir))
+    step = max(1, total // PROGRESS_STEPS)
+    progress.phase(f"ingestion: started, {total} files")
+
+    def on_file(done: int, of: int) -> None:
+        if done % step == 0 or done == of:
+            progress.phase(f"ingestion: {done}/{of} files")
+
+    summary = asyncio.run(ingest_corpus(settings, create_embeddings(settings), on_file))
+    progress.phase(f"ingestion: done, {summary.chunks} chunks stored")
     return settings
 
 
@@ -106,6 +148,7 @@ async def test_the_search_finds_the_source_of_each_answerable_case(
     engine: AsyncEngine,
     record_property: Callable[[str, object], None],
     capsys: pytest.CaptureFixture[str],
+    progress: Progress,
 ) -> None:
     # Arrange
     async with engine.connect() as connection:
@@ -121,7 +164,9 @@ async def test_the_search_finds_the_source_of_each_answerable_case(
     )
 
     # Act
+    progress.phase(f"search: scoring {len(golden_dataset.cases)} cases (k={DEFAULT_K})")
     report = await RetrievalScorer(searcher, DEFAULT_K).score(golden_dataset)
+    progress.phase("search: done, writing the report")
 
     # Assert: the numbers are numbers; what they are is not judged here (no floor before run 0).
     answerable = sum(1 for case in golden_dataset.cases if case.answerable)
