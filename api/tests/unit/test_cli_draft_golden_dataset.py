@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from utils.drafting import (
+from utils.eval.drafting import (
     GOOD_QUESTION,
     REFUSED,
     FakeModel,

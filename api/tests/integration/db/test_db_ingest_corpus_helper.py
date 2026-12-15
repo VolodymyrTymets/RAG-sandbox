@@ -4,8 +4,8 @@ from pathlib import Path
 
 from sqlalchemy import func, select
 from utils.documents import FakeEmbeddings
-from utils.ingestion import ingest_corpus
-from utils.reviewing import FILE_TEXT, corpus_with
+from utils.eval.ingestion import ingest_corpus
+from utils.eval.reviewing import FILE_TEXT, corpus_with
 
 from app.config import Settings
 from app.core.db import create_engine

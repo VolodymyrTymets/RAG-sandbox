@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from utils.reviewing import (
+from utils.eval.reviewing import (
     EXCERPT,
     answerable,
     corpus_with,
@@ -15,6 +15,7 @@ from app.schemas.eval.golden_dataset import GoldenCase
 from app.services.chat.retrieval import RetrievedChunk
 from app.services.eval.retrieval_scorer import (
     NothingToScoreError,
+    RetrievalReporter,
     RetrievalScorer,
 )
 
@@ -147,7 +148,7 @@ async def test_the_report_gives_the_header_both_scores_and_each_miss_with_its_qu
     dataset = dataset_of(corpus, case("q001"), case("q002"), off_topic("q003"))
     report = await RetrievalScorer(searcher, 5).score(dataset)
 
-    text = RetrievalScorer.render(report, ["k=5 · bge-m3"])
+    text = RetrievalReporter.render(report, ["k=5 · bge-m3"])
 
     assert text.splitlines() == [
         "k=5 · bge-m3",

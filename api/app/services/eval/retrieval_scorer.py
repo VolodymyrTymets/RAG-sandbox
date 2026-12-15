@@ -1,4 +1,4 @@
-"""Scores the search against the golden dataset: recall@k and MRR@k. Task: RAG-5.3 (ADR-128).
+"""Scores the search against the golden dataset (`RetrievalScorer`) and writes the report (`RetrievalReporter`): recall@k and MRR@k. Task: RAG-5.3 (ADR-128).
 
 It scores raw retrieval, the chunks `RetrievalService.search` returns, without the chat's `RETRIEVAL_MAX_DISTANCE` (ADR-123). A retrieved
 chunk is right when it has the case's `source_path` and its text contains the excerpt (the matching rule of ADR-127). It holds no
@@ -72,7 +72,7 @@ class RetrievalScorer:
         return excerpt in "\n".join(line.rstrip() for line in content.splitlines())
 
     @staticmethod
-    def rank_of(chunks: Sequence[RetrievedChunk], source: GoldenSource) -> int | None:
+    def _rank_of(chunks: Sequence[RetrievedChunk], source: GoldenSource) -> int | None:
         """The position, from 1, of the first chunk that is right. The first counts when an excerpt sits in two neighbours (ADR-128)."""
         for position, chunk in enumerate(chunks, start=1):
             if chunk.source_path == source.source_path and (
@@ -90,12 +90,14 @@ class RetrievalScorer:
         for case in answerable:
             chunks = await self._searcher.search(case.question, self._k)
             scores.append(
-                CaseScore(case, self.rank_of(chunks[: self._k], case.sources[0]))
+                CaseScore(case, self._rank_of(chunks[: self._k], case.sources[0]))
             )
         return RetrievalReport(
             self._k, tuple(scores), len(dataset.cases) - len(answerable)
         )
 
+
+class RetrievalReporter:
     @staticmethod
     def render(report: RetrievalReport, header: Sequence[str] = ()) -> str:
         """The report as text: the settings it was measured under, the two scores, and every miss with its question."""

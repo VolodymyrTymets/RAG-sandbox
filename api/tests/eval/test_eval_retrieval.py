@@ -16,7 +16,7 @@ from pydantic_settings import SettingsConfigDict
 from sqlalchemy import func, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine
-from utils.ingestion import ingest_corpus
+from utils.eval.ingestion import ingest_corpus
 
 from app.config import Settings
 from app.core.db import create_engine, create_session_factory
@@ -27,7 +27,11 @@ from app.services.chat.retrieval import RetrievalService
 from app.services.embedding.corpus_publisher import CorpusPublisherService
 from app.services.eval.golden_dataset_file import GoldenDatasetFile
 from app.services.eval.passage_picker import PassagePicker
-from app.services.eval.retrieval_scorer import DEFAULT_K, RetrievalScorer
+from app.services.eval.retrieval_scorer import (
+    DEFAULT_K,
+    RetrievalReporter,
+    RetrievalScorer,
+)
 
 # api/, where the `.env` of the app lives.
 API_ROOT = Path(__file__).resolve().parents[2]
@@ -129,7 +133,7 @@ async def test_the_search_finds_the_source_of_each_answerable_case(
         f"stored {documents} documents, {chunks} chunks · corpus digest {golden_dataset.meta.corpus_digest[:12]}",
     ]
     with capsys.disabled():
-        sys.stdout.write("\n" + RetrievalScorer.render(report, header))
+        sys.stdout.write("\n" + RetrievalReporter.render(report, header))
     record_property(f"recall_at_{report.k}", report.recall)
     record_property(f"mrr_at_{report.k}", report.mrr)
     record_property("scored", len(report.scores))

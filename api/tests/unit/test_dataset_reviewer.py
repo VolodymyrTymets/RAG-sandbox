@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from utils.reviewing import (
+from utils.eval.reviewing import (
     EXCERPT,
     FILE_TEXT,
     FILLER,
