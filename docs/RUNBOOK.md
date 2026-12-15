@@ -55,6 +55,13 @@ curl -s localhost:3001/api/v1/search -H "authorization: Bearer $TOKEN" \
 ```
 `results` holds the nearest chunks, nearest first, each with `source_path`, `headings`, `content` and `distance` (cosine, 0 is closest). `top_k` is optional (1 to 20). Search has no distance limit, so an off-topic question returns chunks too, with larger distances. The chat does: when the nearest chunk is farther than `RETRIEVAL_MAX_DISTANCE` (0.55) it answers "not found in the docs" without the model and logs `nothing relevant: the nearest chunk is at …` (ADR-123). If a question the docs cover is refused, check its distance here first.
 
+## Drafting the golden dataset
+Needs Ollama on the host with `qwen3:8b` pulled and the corpus folder (`./fetch-corpus.sh`); no Postgres, Kafka or API. About 3 to 4 minutes.
+```bash
+uv --directory api run python -m app.cli --draft-golden-dataset
+```
+It writes `api/eval/golden_dataset.json` (40 answerable and 6 not-answerable cases, `reviewed: false`) and prints the counts. It refuses to replace an existing file: pass `--force` on purpose (P2), or `--out PATH` to write elsewhere. `--seed N` picks other passages. A model server that is down, a missing corpus or three unusable replies for one passage is one line on stderr, exit 1, and no file. The drafts are reviewed by hand in 5.2.
+
 ## Ports and a second checkout
 `./set-ports.sh <BASE>` sets client BASE, API BASE+1, Postgres BASE+2, Redis BASE+3, Kafka BASE+4 (for example `3000` here, `4000` in a second checkout). It writes `.env`, `api/.env`, `client/.env` (`API_URL` for a client run on the host, on the new API port) and, if the development env file exists, its `CORS_ORIGINS` line. `client/.env.development` keeps `http://api:3001`: the container port never changes. Restart the stack afterwards.
 

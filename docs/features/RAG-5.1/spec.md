@@ -20,18 +20,18 @@ versioned dataset, never changed silently). Done when (scope breakdown): "Datase
   a new dependency, a chat or search API change.
 
 ## Acceptance criteria
-- [ ] AC1 Given the ingested-or-not corpus folder and Ollama up, when the command runs, then `api/eval/golden_dataset.json` exists with
+- [x] AC1 Given the ingested-or-not corpus folder and Ollama up, when the command runs, then `api/eval/golden_dataset.json` exists with
       40 answerable and 6 not-answerable cases, and the command prints the counts and exits 0.
-- [ ] AC2 Every answerable case has a non-empty question, expected answer and 1 source whose `excerpt` is one unindented line of 80 to 300 characters found verbatim in both its file
+- [x] AC2 Every answerable case has a non-empty question, expected answer and 1 source whose `excerpt` is one unindented line of 80 to 300 characters found verbatim in both its file
       in the corpus and the chunk it was picked from, and whose `source_path` exists there; the 40 sources come from 40 different files.
-- [ ] AC3 Every not-answerable case has no source and the expected answer is the chat's `NOT_FOUND_TEXT`.
-- [ ] AC4 The file carries its meta: schema version, model name, seed, prompt version, corpus digest (sha256 over the sorted
+- [x] AC3 Every not-answerable case has no source and the expected answer is the chat's `NOT_FOUND_TEXT`.
+- [x] AC4 The file carries its meta: schema version, model name, seed, prompt version, corpus digest (sha256 over the sorted
       path + file hash pairs), `reviewed: false`.
-- [ ] AC5 With the same seed and corpus the same passages are picked (the model's wording may differ; stated in the file).
-- [ ] AC6 If the output file exists the command refuses and exits 1, unless `--force`; nothing is written on any failure (P2).
-- [ ] AC7 Ollama down, a missing corpus, or a model reply that is not valid after 3 tries for a passage: one line on stderr, exit 1, no file.
-- [ ] AC8 Nothing goes outside this machine and no question or passage is logged (P1, D8).
-- [ ] AC9 A unit test loads the committed file with the schema (counts, unique ids, source rules) and needs no corpus or Ollama.
+- [x] AC5 With the same seed and corpus the same passages are picked (the model's wording may differ; stated in the file).
+- [x] AC6 If the output file exists the command refuses and exits 1, unless `--force`; nothing is written on any failure (P2).
+- [x] AC7 Ollama down, a missing corpus, or a model reply that is not valid after 3 tries for a passage: one line on stderr, exit 1, no file.
+- [x] AC8 Nothing goes outside this machine and no question or passage is logged (P1, D8).
+- [x] AC9 A unit test loads the committed file with the schema (counts, unique ids, source rules) and needs no corpus or Ollama.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |
