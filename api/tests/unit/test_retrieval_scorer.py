@@ -67,6 +67,8 @@ async def test_recall_and_mrr_are_the_mean_of_hits_and_of_reciprocal_ranks(
     assert [score.rank for score in report.scores] == [1, 3, None]
     assert report.recall == pytest.approx(2 / 3)
     assert report.mrr == pytest.approx((1 + 1 / 3 + 0) / 3)
+    # One right chunk of five for two cases, none for the third.
+    assert report.precision == pytest.approx((1 / 5 + 1 / 5 + 0) / 3)
 
 
 async def test_the_same_text_in_another_file_is_a_miss(corpus: Path) -> None:
@@ -86,7 +88,7 @@ async def test_the_first_of_two_neighbours_holding_the_excerpt_counts(
 
     report = await RetrievalScorer(searcher).score(dataset_of(corpus, case("q001")))
 
-    assert report.scores[0].rank == 2
+    assert (report.scores[0].rank, report.scores[0].right) == (2, 2)
 
 
 async def test_trailing_spaces_the_chunker_adds_do_not_hide_the_excerpt(
@@ -155,6 +157,7 @@ async def test_the_report_gives_the_header_both_scores_and_each_miss_with_its_qu
         "scored 2 answerable cases (1 not answerable left out)",
         "recall@5 = 0.5000 (1/2)",
         "MRR@5    = 0.5000",
+        "precision@5 = 0.1000",
         "not found in the top 5:",
         "  q002 (concept): question q002",
     ]
@@ -176,3 +179,24 @@ def test_contains_excerpt(content: str, expected: bool) -> None:
 def test_a_depth_below_one_is_refused() -> None:
     with pytest.raises(ValueError, match="k must be at least 1"):
         RetrievalScorer(FakeSearcher({}), 0)
+
+
+async def test_precision_counts_every_right_chunk_over_k_and_a_short_list_counts_its_gaps(
+    corpus: Path,
+) -> None:
+    # Arrange: two right chunks of five for one case, one right chunk of a list of two for the other.
+    other = chunk("unrelated text")
+    searcher = FakeSearcher(
+        {
+            "question q001": [chunk(RIGHT), other, chunk(RIGHT), other, other],
+            "question q002": [chunk(RIGHT), other],
+        }
+    )
+
+    # Act
+    report = await RetrievalScorer(searcher, 5).score(
+        dataset_of(corpus, case("q001"), case("q002"))
+    )
+
+    # Assert
+    assert report.precision == pytest.approx((2 / 5 + 1 / 5) / 2)

@@ -21,7 +21,7 @@ class Searcher(Protocol):
 
 
 class NothingToScoreError(RuntimeError):
-    """The dataset has no answerable case, so recall and MRR are undefined (a mean of nothing is not 0)."""
+    """The dataset has no answerable case, so recall, MRR and precision are undefined (a mean of nothing is not 0)."""
 
 
 @dataclass(frozen=True)
@@ -29,6 +29,8 @@ class CaseScore:
     case: GoldenCase
     # The 1-based position of the first right chunk among the `k` retrieved, or None.
     rank: int | None
+    # How many of the `k` retrieved chunks are right: 0 or 1 in practice, 2 when an excerpt sits in two neighbours (ADR-127).
+    right: int
 
     @property
     def reciprocal_rank(self) -> float:
@@ -55,6 +57,11 @@ class RetrievalReport:
         return sum(score.reciprocal_rank for score in self.scores) / len(self.scores)
 
     @property
+    def precision(self) -> float:
+        """The mean over cases of (right chunks / k). A list shorter than k counts its missing places as not right (ADR-128)."""
+        return sum(score.right for score in self.scores) / (self.k * len(self.scores))
+
+    @property
     def misses(self) -> tuple[CaseScore, ...]:
         return tuple(score for score in self.scores if score.rank is None)
 
@@ -72,14 +79,21 @@ class RetrievalScorer:
         return excerpt in "\n".join(line.rstrip() for line in content.splitlines())
 
     @staticmethod
-    def _rank_of(chunks: Sequence[RetrievedChunk], source: GoldenSource) -> int | None:
-        """The position, from 1, of the first chunk that is right. The first counts when an excerpt sits in two neighbours (ADR-128)."""
-        for position, chunk in enumerate(chunks, start=1):
-            if chunk.source_path == source.source_path and (
-                RetrievalScorer.contains_excerpt(chunk.content, source.excerpt)
-            ):
-                return position
-        return None
+    def _is_right(chunk: RetrievedChunk, source: GoldenSource) -> bool:
+        return chunk.source_path == source.source_path and (
+            RetrievalScorer.contains_excerpt(chunk.content, source.excerpt)
+        )
+
+    @staticmethod
+    def _score_case(case: GoldenCase, chunks: Sequence[RetrievedChunk]) -> CaseScore:
+        """The rank (position, from 1, of the first right chunk: the first counts when an excerpt sits in two neighbours, ADR-128) and the count of right chunks."""
+        source = case.sources[0]
+        right = [
+            position
+            for position, chunk in enumerate(chunks, start=1)
+            if RetrievalScorer._is_right(chunk, source)
+        ]
+        return CaseScore(case, right[0] if right else None, len(right))
 
     async def score(self, dataset: GoldenDataset) -> RetrievalReport:
         """Searches once per answerable case, one after the other, so the order and the load are the same every run."""
@@ -89,9 +103,7 @@ class RetrievalScorer:
         scores = []
         for case in answerable:
             chunks = await self._searcher.search(case.question, self._k)
-            scores.append(
-                CaseScore(case, self._rank_of(chunks[: self._k], case.sources[0]))
-            )
+            scores.append(self._score_case(case, chunks[: self._k]))
         return RetrievalReport(
             self._k, tuple(scores), len(dataset.cases) - len(answerable)
         )
@@ -100,7 +112,7 @@ class RetrievalScorer:
 class RetrievalReporter:
     @staticmethod
     def render(report: RetrievalReport, header: Sequence[str] = ()) -> str:
-        """The report as text: the settings it was measured under, the two scores, and every miss with its question."""
+        """The report as text: the settings it was measured under, the three scores, and every miss with its question."""
         k = report.k
         out = [*header]
         out.append(
@@ -110,6 +122,7 @@ class RetrievalReporter:
             f"recall@{k} = {report.recall:.4f} ({report.hits}/{len(report.scores)})"
         )
         out.append(f"MRR@{k}    = {report.mrr:.4f}")
+        out.append(f"precision@{k} = {report.precision:.4f}")
         if report.misses:
             out.append(f"not found in the top {k}:")
             out += [

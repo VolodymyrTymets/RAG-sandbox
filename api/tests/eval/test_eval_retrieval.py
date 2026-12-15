@@ -184,6 +184,7 @@ async def test_the_search_finds_the_source_of_each_answerable_case(
     answerable = sum(1 for case in golden_dataset.cases if case.answerable)
     assert len(report.scores) == answerable
     assert 0.0 <= report.mrr <= report.recall <= 1.0
+    assert 0.0 <= report.precision <= 1.0
     header = [
         f"k={report.k} · chunk_size={ingested_settings.chunk_size} chunk_overlap={ingested_settings.chunk_overlap}",
         f"embedding model {ingested_settings.ollama_emb_model} at {urlparse(ingested_settings.ollama_emb).netloc}",
@@ -193,5 +194,6 @@ async def test_the_search_finds_the_source_of_each_answerable_case(
         sys.stdout.write("\n" + RetrievalReporter.render(report, header))
     record_property(f"recall_at_{report.k}", report.recall)
     record_property(f"mrr_at_{report.k}", report.mrr)
+    record_property(f"precision_at_{report.k}", report.precision)
     record_property("scored", len(report.scores))
     record_property("left_out", report.left_out)
