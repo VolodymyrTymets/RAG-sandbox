@@ -10,6 +10,7 @@ from pathlib import Path
 
 from app.schemas.eval.golden_dataset import GoldenCase, GoldenDataset
 from app.services.embedding.chunking import MarkdownChunker
+from app.services.embedding.corpus_publisher import CorpusPublisherService
 from app.services.eval.passage_picker import PassagePicker
 
 # The passage shown for a source: its section of the file, cut so one sheet entry stays readable.
@@ -80,11 +81,12 @@ class DatasetReviewer:
             for draft in self._chunker.chunk(source_path, text)
         )
 
-    def _review_source(self, case: GoldenCase, corpus_dir: Path) -> CaseReview:
+    def _review_source(self, case: GoldenCase, known: dict[str, Path]) -> CaseReview:
         source = case.sources[0]
-        path = (corpus_dir / source.source_path).resolve()
-        # A hand edit must not point outside the corpus folder.
-        if not path.is_relative_to(corpus_dir.resolve()) or not path.is_file():
+        # The files ingestion knows, by the exact `documents.source_path` a retrieved chunk carries: a hand-edited path that only
+        # resolves to a file (`./p.md`, a symlink, outside the folder) would be a silent recall miss in 5.3.
+        path = known.get(source.source_path)
+        if path is None:
             return CaseReview(case, ("the source file is not in the corpus",), (), -1)
         try:
             text = path.read_text(encoding="utf-8")
@@ -105,8 +107,12 @@ class DatasetReviewer:
         return CaseReview(case, problems, tuple(passage), position)
 
     def check(self, dataset: GoldenDataset, corpus_dir: Path) -> ReviewReport:
+        known = {
+            file.source_path: file.path
+            for file in CorpusPublisherService.list_corpus(corpus_dir)
+        }
         reviews = tuple(
-            self._review_source(case, corpus_dir)
+            self._review_source(case, known)
             if case.answerable
             else CaseReview(case, (), (), -1)
             for case in dataset.cases

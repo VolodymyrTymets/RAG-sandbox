@@ -26,7 +26,7 @@ ADR-127 states that only a human flips `reviewed`; this task keeps that.
 - [x] AC5 A missing or invalid dataset file, or a missing corpus folder: one line on stderr, exit 1, nothing on stdout.
 - [x] AC6 No Ollama, no Postgres, no network is used (P1); the command needs only the two folders.
 - [x] AC7 After the human review: all 46-or-fewer cases are checked, the file loads with the schema, `meta.reviewed` is `true`, the sheet shows no PROBLEM and no WARNING, and `review.md` lists every change with a reason.
-- [x] AC8 Counts after review still allow 5.3 to run: at least 30 answerable and at least 3 not-answerable cases. The committed-file test of 5.1 (`test_golden_dataset_file.py`) has its exact counts and `reviewed is False` replaced as the plan lists, with human approval in the PR; the total count assertion becomes answerable plus not-answerable; every other assertion of it passes unchanged.
+- [x] AC8 The review kept all 46 cases, so the exact counts of 5.1 (40 answerable, 6 not answerable) stay pinned in `test_golden_dataset_file.py`; only `meta.reviewed is False` became `is True` (with `WHY: RAG-5.2 hand review`). Any later shrink needs its own approved change (P2).
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

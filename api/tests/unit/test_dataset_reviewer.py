@@ -55,6 +55,23 @@ def test_a_source_path_outside_the_corpus_folder_is_a_problem(tmp_path: Path) ->
     assert report.cases[0].problems == ("the source file is not in the corpus",)
 
 
+@pytest.mark.parametrize(
+    "source_path",
+    ["./p.md", "sub/../p.md", "link.md"],
+    ids=["dot", "dotdot", "symlink"],
+)
+def test_a_source_path_that_is_not_an_ingested_path_is_a_problem(
+    tmp_path: Path, source_path: str
+) -> None:
+    corpus = corpus_with(tmp_path, {"p.md": FILE_TEXT})
+    (corpus / "sub").mkdir()
+    (corpus / "link.md").symlink_to(corpus / "p.md")
+
+    report = reviewer().check(dataset_of(corpus, answerable(path=source_path)), corpus)
+
+    assert report.cases[0].problems == ("the source file is not in the corpus",)
+
+
 def test_an_excerpt_that_is_not_in_the_file_is_a_problem(tmp_path: Path) -> None:
     corpus = corpus_with(tmp_path, {"p.md": FILE_TEXT})
     edited = EXCERPT.replace("provider", "service")

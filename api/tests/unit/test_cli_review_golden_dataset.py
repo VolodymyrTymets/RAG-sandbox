@@ -1,6 +1,7 @@
 """`python -m app.cli --review-golden-dataset` (RAG-5.2): the sheet, the exit status, and every way it must refuse."""
 
 from pathlib import Path
+from typing import NoReturn
 
 import pytest
 from utils.reviewing import (
@@ -131,6 +132,27 @@ def test_main_runs_it_on_the_committed_dataset_with_the_corpus_folder(
     # command is wired, reads the committed file and prints a sheet.
     assert status == 1
     assert capsys.readouterr().out.startswith("WARNING:")
+
+
+def test_reviewing_builds_no_model_embedding_bus_or_consumer(
+    corpus: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def boom(_settings: Settings) -> NoReturn:
+        raise AssertionError("the review must not build a client")
+
+    monkeypatch.setenv("CORPUS_DIR", str(corpus))
+
+    # The committed draft does not match this tiny corpus, so the status is 1: what matters is that no factory was called.
+    status = main(
+        ["--review-golden-dataset"],
+        bus_factory=boom,
+        consumer_factory=boom,
+        store_factory=boom,
+        embeddings_factory=boom,
+        models_factory=boom,
+    )
+
+    assert status == 1
 
 
 def test_check_does_not_go_with_reviewing() -> None:
