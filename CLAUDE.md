@@ -15,6 +15,7 @@ to `.claude/rules/`, `docs/`, or a skill and leave a pointer.
 | build | `none` |
 | dev server | `docker compose up -d --build` (db, redis, kafka, api, worker, client; needs `api/.env.development`, see RUNBOOK) |
 | e2e | `uv --directory api run pytest -m e2e` (needs Docker) |
+| eval | `uv --directory api run pytest tests/eval` (needs Docker, Ollama with bge-m3 and the corpus; about 9 minutes; a plain `pytest` never collects it, ADR-129) |
 | typecheck (py) | `uv --directory api run mypy` |
 | format (py) | `uv --directory api run ruff format --check .` |
 | install (ts) | `pnpm --dir client install --frozen-lockfile` |
