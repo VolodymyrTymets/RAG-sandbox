@@ -15,7 +15,7 @@ Run on 2026-12-15 on the host, Ollama with `qwen3:8b`, corpus of 193 files (dige
 ## The real run
 - `uv --directory api run python -m app.cli --draft-golden-dataset` -> `drafted 40 answerable and 6 not-answerable cases to .../api/eval/golden_dataset.json`, exit 0, 3 min 22 s.
 - Ollama unreachable (`OLLAMA_LLM=http://localhost:1`): `the chat model cannot be reached: is Ollama running with the model pulled?`, exit 1, no file (AC7).
-- Second run to another path: same 40 files and excerpts, same corpus digest, and all 46 questions word for word equal (AC5). That equality is what this machine did at temperature 0, not a promise (the file says so).
+- Second run to another path: same 40 files and excerpts, same corpus digest, and all 46 questions word for word equal (AC5). A third run, after the refactor into static methods: same passages and the same 46 questions, but 2 of the 46 expected answers differ by a few words (for example "run" for "process"). So the passages are fixed by the seed and the model's wording is not, as the file's `note` says.
 - Two things found by running it, fixed before the final run: at temperature 0 a retry gave the same reply, so a retry now says why the last draft was refused; and the copied-question rule at 6 words in a row refused an honest question with a product name ("version 2 of the MCP TypeScript SDK"), so it is 8 words. This is a new check of this command, not a repo gate.
 
 ## Cases (5 of 46 as drafted, not reviewed)
