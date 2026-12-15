@@ -59,6 +59,9 @@ The message does not print the address (ADR-120), so the proof that the variable
 ## After the self-review fixes: a third run, with JUnit
 The dataset checks now run before the ingestion, the engine is a fixture, and the property names follow `k`. `uv --directory api run pytest tests/eval -q --junitxml=<file>` exit 0, 1 passed in 522.17ss: same documents, chunks, scores and misses as the first run. The JUnit file holds `recall_at_5` = 0.8, `mrr_at_5` = 0.6875, `scored` = 40, `left_out` = 6 (AC9). Full suite after the fixes: `uv --directory api run pytest` 1543 passed; `ruff check`, `ruff format --check` and `mypy` clean.
 
+## precision@5 added: a fourth run
+`uv --directory api run pytest tests/eval -q --junitxml=<file>` on `faa2473`: exit 0, 1 passed in 516.33s (8m36s). recall@5 = 0.8000, MRR@5 = 0.6875 (unchanged), precision@5 = 0.1600 = 32 right chunks / (40 cases x 5): no case had a second right chunk in its top 5. The JUnit file holds `precision_at_5` = 0.16 beside the other properties. The log of runs is `docs/EVALUATION.md`.
+
 ## Not verified
 - The cloud-tracing half of AC7: `forbid_cloud_tracing` is called in the module fixture but no run had `LANGSMITH_TRACING` set, so AC7 stays unticked.
 - Not run in a GitHub Action (the workflow file is out of scope, T4); the Postgres-down case of the eval test was not run for real (Docker was up).

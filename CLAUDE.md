@@ -106,6 +106,7 @@ Dependency manager: **uv (py, api/), pnpm (ts, client/)**. Runtime pinned by **a
 - Architecture: @docs/ARCHITECTURE.md
 - Product goals & priorities (tie-breaker for judgement calls): @docs/BUSINESS_MODEL.md
 - Domain terms: @docs/DOMAIN_GLOSSARY.md
+- Evaluation metrics and the log of eval runs: @docs/EVALUATION.md
 - Settled decisions: `docs/decisions/`
 - Agent tooling & MCP policy: @docs/AGENT_TOOLING.md
 - How to run things and what goes wrong: `docs/RUNBOOK.md` — read it when a command or the environment fails

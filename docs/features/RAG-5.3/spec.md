@@ -8,15 +8,15 @@ Goal 2, "measured search quality: every technique is compared with the baseline"
 The runner is a pytest eval test, not a CLI command (decision of the maintainer at plan approval), so a GitHub Action can run it later with one `pytest` call.
 
 ## Scope
-- in: an eval test, `uv --directory api run pytest tests/eval`, that starts its own pgvector container, ingests the corpus into it with the real embedding model through the existing ingestion service, asks the real search for the top 5 chunks of every answerable golden case, and prints recall@5 and MRR@5 with the settings they were measured under.
+- in: an eval test, `uv --directory api run pytest tests/eval`, that starts its own pgvector container, ingests the corpus into it with the real embedding model through the existing ingestion service, asks the real search for the top 5 chunks of every answerable golden case, and prints recall@5, MRR@5 and precision@5 with the settings they were measured under.
 - in: a new test level `eval` (`tests/eval/`), collected only when the command line names a path in it.
 - in: the rule for "a retrieved chunk is right" (ADR-127: same `source_path`, chunk contains the excerpt) in one place, shared with the review command (5.2).
 - in: how the 3 excerpts that sit in two neighbouring chunks are counted, written down in an ADR.
-- **out (explicit):** a CLI command, Ragas and answer scores (5.4), Langfuse (5.5), a results log or run 0 (5.6), a quality floor (a minimum score), the workflow file for GitHub Actions (T4), any change to retrieval, chunking, prompt, settings or the dataset, scoring the not-answerable cases, an HTTP route, a new dependency, a `k` other than 5.
+- **out (explicit):** a CLI command, Ragas and answer scores (5.4), Langfuse (5.5), a results log or run 0 (5.6), a quality floor (a minimum score), precision as a headline score (it is reported, ADR-128), the workflow file for GitHub Actions (T4), any change to retrieval, chunking, prompt, settings or the dataset, scoring the not-answerable cases, an HTTP route, a new dependency, a `k` other than 5.
 
 ## Acceptance criteria
-- [x] AC1 Given Docker, Ollama with `bge-m3` and the corpus folder, when `pytest tests/eval` runs, then it prints k, chunk size and overlap, embedding model, corpus digest, the number of scored cases, recall@5, MRR@5 and each missed case (id and question), and passes.
-- [x] AC2 A case is a hit at rank r (1 to 5) when the r-th chunk has the case's `source_path` and its text contains the excerpt (trailing spaces of each line trimmed). Recall@5 is hits / answerable cases; MRR@5 is the mean of 1/r, with 0 for a miss.
+- [x] AC1 Given Docker, Ollama with `bge-m3` and the corpus folder, when `pytest tests/eval` runs, then it prints k, chunk size and overlap, embedding model, corpus digest, the number of scored cases, recall@5, MRR@5, precision@5 and each missed case (id and question), and passes.
+- [x] AC2 A case is a hit at rank r (1 to 5) when the r-th chunk has the case's `source_path` and its text contains the excerpt (trailing spaces of each line trimmed). Recall@5 is hits / answerable cases; MRR@5 is the mean of 1/r, with 0 for a miss. Precision@5 is the mean over cases of (right chunks among the 5 / 5).
 - [x] AC3 When the excerpt is in two chunks of the top 5, the first one counts.
 - [x] AC4 The 6 not-answerable cases are not searched and not in either score; the report says how many were left out.
 - [x] AC5 The test fails (never skips) when: `meta.reviewed` is false, the corpus digest is not `meta.corpus_digest`, the corpus folder is missing, Docker or Ollama is unreachable, the stored documents are not the files of the corpus, or the dataset has no answerable case.
