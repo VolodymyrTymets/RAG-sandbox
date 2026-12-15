@@ -19,14 +19,14 @@ ADR-127 states that only a human flips `reviewed`; this task keeps that.
   any change to retrieval, chunking, prompt or settings, any API or client change.
 
 ## Acceptance criteria
-- [ ] AC1 Given the committed file and the corpus folder, when the command runs, then it prints one section per case (46 for the draft), exits 0, and writes nothing.
-- [ ] AC2 For each answerable case the sheet shows the passage of the source file around the excerpt, so the reader can check that the excerpt supports the answer.
-- [ ] AC3 A case whose `source_path` is missing from the corpus, or whose excerpt is not verbatim in that file or in any chunk of it (the 5.3 matching rule, ADR-127), is marked `PROBLEM` in the sheet and the command exits 1 after printing everything.
-- [ ] AC4 When the corpus digest differs from `meta.corpus_digest`, one `WARNING` line is printed at the top and the exit code is 1 (the dataset was drafted on another corpus).
-- [ ] AC5 A missing or invalid dataset file, or a missing corpus folder: one line on stderr, exit 1, nothing on stdout.
-- [ ] AC6 No Ollama, no Postgres, no network is used (P1); the command needs only the two folders.
-- [ ] AC7 After the human review: all 46-or-fewer cases are checked, the file loads with the schema, `meta.reviewed` is `true`, the sheet shows no PROBLEM and no WARNING, and `review.md` lists every change with a reason.
-- [ ] AC8 Counts after review still allow 5.3 to run: at least 30 answerable and at least 3 not-answerable cases. The committed-file test of 5.1 (`test_golden_dataset_file.py`) has its exact counts and `reviewed is False` replaced as the plan lists, with human approval in the PR; the total count assertion becomes answerable plus not-answerable; every other assertion of it passes unchanged.
+- [x] AC1 Given the committed file and the corpus folder, when the command runs, then it prints one section per case (46 for the draft), exits 0, and writes nothing.
+- [x] AC2 For each answerable case the sheet shows the passage of the source file around the excerpt, so the reader can check that the excerpt supports the answer.
+- [x] AC3 A case whose `source_path` is missing from the corpus, or whose excerpt is not verbatim in that file or in any chunk of it (the 5.3 matching rule, ADR-127), is marked `PROBLEM` in the sheet and the command exits 1 after printing everything.
+- [x] AC4 When the corpus digest differs from `meta.corpus_digest`, one `WARNING` line is printed at the top and the exit code is 1 (the dataset was drafted on another corpus).
+- [x] AC5 A missing or invalid dataset file, or a missing corpus folder: one line on stderr, exit 1, nothing on stdout.
+- [x] AC6 No Ollama, no Postgres, no network is used (P1); the command needs only the two folders.
+- [x] AC7 After the human review: all 46-or-fewer cases are checked, the file loads with the schema, `meta.reviewed` is `true`, the sheet shows no PROBLEM and no WARNING, and `review.md` lists every change with a reason.
+- [x] AC8 Counts after review still allow 5.3 to run: at least 30 answerable and at least 3 not-answerable cases. The committed-file test of 5.1 (`test_golden_dataset_file.py`) has its exact counts and `reviewed is False` replaced as the plan lists, with human approval in the PR; the total count assertion becomes answerable plus not-answerable; every other assertion of it passes unchanged.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

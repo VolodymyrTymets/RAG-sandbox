@@ -39,5 +39,8 @@ multi-line span of a file is usually not found in its chunk (the analyze gate me
 - Accepted cost: the drafting wording is not bit-identical between runs; the picked passages are.
 - Memory (P4): no new service or model.
 
+## Status note (RAG-5.2, 2026-12-15)
+The hand review kept all 46 drafted cases; `meta.reviewed` is `true`. The review sheet command (`--review-golden-dataset`) checks the matching rule above (excerpt in the file and in a chunk of it) on every source. No format change.
+
 ## Revisit when
 5.2 shows most drafts unusable, or Phase 6 needs questions that span several chunks.

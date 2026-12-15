@@ -25,9 +25,10 @@
 | Distance | `RetrievedChunk.distance` | cosine distance between the question's and a chunk's embedding: 0 is the same direction, larger is a weaker match. The chat answers "not found in the docs" when even the nearest chunk is beyond `RETRIEVAL_MAX_DISTANCE` (ADR-123); search shows every chunk | a relevance score |
 | Chat page | `/` in `client/`, `ChatView` | the signed-in page: the list of chat sessions, the open one and the box for a question | the chat stream, which is the API route |
 | Session cookies | `rag_access`, `rag_refresh` | the two httpOnly cookies the web client sets after sign-in, holding the access and the refresh token; both are replaced when the session is renewed (ADR-126) | the database session, or `ChatSession` |
-| Golden dataset | `api/eval/golden_dataset.json`, `GoldenDataset` | the fixed list of questions with expected answers that every evaluation run reads: 40 answerable and 6 not-answerable cases, drafted by the local model (RAG-5.1) and `reviewed: false` until the hand review of 5.2; one JSON file, never changed silently (P2, ADR-127) | the corpus, which is the docs text |
+| Golden dataset | `api/eval/golden_dataset.json`, `GoldenDataset` | the fixed list of questions with expected answers that every evaluation run reads: 40 answerable and 6 not-answerable cases, drafted by the local model (RAG-5.1) and `reviewed: true` since the hand review of 5.2; one JSON file, never changed silently (P2, ADR-127) | the corpus, which is the docs text |
 | Case | `GoldenCase` | one question of the golden dataset: its expected answer and, when the docs answer it, one source; a not-answerable case has none and expects "not found in the docs" | a Chunk |
 | Excerpt | `GoldenSource.excerpt` | one line of 80 to 300 characters of the source passage; a retrieved chunk is right when it contains it (ADR-127) | a chunk, or a Source of a chat answer |
+| Review sheet | `python -m app.cli --review-golden-dataset`, `DatasetReviewer` | the Markdown the command prints for the hand review: each case with its source passage and a `PROBLEM` line when its excerpt cannot be found the way 5.3 will look for it; printed, never stored | the golden dataset file, which is the stored input of the runs |
 | Baseline (planned) | none yet | run 0, the simple RAG with frozen settings | |
 
 ## Status/enum vocabularies

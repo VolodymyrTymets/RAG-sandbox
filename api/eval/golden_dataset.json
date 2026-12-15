@@ -5,7 +5,7 @@
     "seed": 20261215,
     "prompt_version": "v1",
     "corpus_digest": "74f4474ddc44a986eb6a221d0c299da50589647e2ff9b21c534ad874133e99fd",
-    "reviewed": false,
+    "reviewed": true,
     "note": "The passages are picked from the seed; the model's wording of a question or answer can differ between runs."
   },
   "cases": [
