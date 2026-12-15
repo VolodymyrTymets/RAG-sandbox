@@ -24,7 +24,8 @@ PROMPT_VERSION = "v1"
 UnanswerableKind = Literal["out-of-docs", "off-topic"]
 MAX_TRIES = 3
 # A question that repeats this many words of the passage in a row copies it, and retrieval would find it by wording alone.
-COPY_WORDS = 6
+# Six was tried first and refused honest questions that carry a product name ("version 2 of the MCP TypeScript SDK").
+COPY_WORDS = 8
 # Kept short: the question must read like a person's, and a long one hides the topic.
 _FORBIDDEN_WORDS = ("passage", "the text above", "the document above", "this excerpt")
 

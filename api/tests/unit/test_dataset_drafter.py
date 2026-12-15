@@ -68,7 +68,7 @@ def test_a_question_that_copies_the_passage_is_retried() -> None:
 
     assert case.expected_answer == "A provider."
     # At temperature 0 the same prompt gives the same reply, so the retry must say why the last one was refused.
-    assert "copied 6 or more words" in model.prompts[1]
+    assert "copied 8 or more words" in model.prompts[1]
     assert "copied" not in model.prompts[0]
 
 
@@ -140,10 +140,10 @@ def test_nothing_the_model_wrote_or_read_is_logged(
 @pytest.mark.parametrize(
     ("question", "expected"),
     [
-        ("who builds the graph of dependencies when it runs", True),
+        ("the injector builds the graph of dependencies when the application", True),
         ("What builds a dependency graph?", False),
         ("short one", False),
     ],
 )
-def test_copying_means_six_words_in_a_row(question: str, expected: bool) -> None:
+def test_copying_means_eight_words_in_a_row(question: str, expected: bool) -> None:
     assert copies_passage(question, PASSAGE.content) is expected
