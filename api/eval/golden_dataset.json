@@ -1,0 +1,735 @@
+{
+  "meta": {
+    "schema_version": 1,
+    "chat_model": "qwen3:8b",
+    "seed": 20261215,
+    "prompt_version": "v1",
+    "corpus_digest": "74f4474ddc44a986eb6a221d0c299da50589647e2ff9b21c534ad874133e99fd",
+    "reviewed": false,
+    "note": "The passages are picked from the seed; the model's wording of a question or answer can differ between runs."
+  },
+  "cases": [
+    {
+      "id": "q001",
+      "kind": "how-to",
+      "question": "How can a durable run be tested in a NestJS application using the workflows engine?",
+      "answerable": true,
+      "expected_answer": "A durable run is tested by running the workflows engine in a test environment with an in-memory store, using a ManualWorkflowClock and turning off the worker. The WorkflowWorker.drain() method is used to run instances that are due, allowing the test to control when the run progresses.",
+      "sources": [
+        {
+          "source_path": "ai/testing.md",
+          "headings": [
+            "Testing",
+            "Testing durable runs"
+          ],
+          "excerpt": "A durable run is tested with the workflows engine running in the test, on its in-memory store, with a `ManualWorkflowClock` and its worker turned off: `WorkflowWorker.drain()` runs the instances that are due, until none is left that can run, so the test decides when the run moves on:"
+        }
+      ]
+    },
+    {
+      "id": "q002",
+      "kind": "how-to",
+      "question": "How can you enable environment variable expansion in NestJS using the @nestjs/config package?",
+      "answerable": true,
+      "expected_answer": "You can enable environment variable expansion by setting the `expandVariables` property to `true` in the options object passed to `ConfigModule.forRoot()`. Alternatively, you can pass an object with options for `dotenv-expand`.",
+      "sources": [
+        {
+          "source_path": "application/configuration.md",
+          "headings": [
+            "Configuration",
+            "Expandable variables"
+          ],
+          "excerpt": "The `@nestjs/config` package supports environment variable expansion. With this technique, you can create nested environment variables, where one variable is referenced within the definition of another. For example:"
+        }
+      ]
+    },
+    {
+      "id": "q003",
+      "kind": "how-to",
+      "question": "How does the service handle updating a product's photo?",
+      "answerable": true,
+      "expected_answer": "The service records the new photo and deletes the previous one.",
+      "sources": [
+        {
+          "source_path": "application/file-storage.md",
+          "headings": [
+            "File storage",
+            "Upload product photos"
+          ],
+          "excerpt": "Products have this shape, and the application's `ProductsService` has `findOne(id)`, which throws `NotFoundException` for an unknown id, and `setPhoto(id, key)`:"
+        }
+      ]
+    },
+    {
+      "id": "q004",
+      "kind": "how-to",
+      "question": "How does the HTTP client in NestJS handle request configuration and response handling?",
+      "answerable": true,
+      "expected_answer": "The HTTP client in NestJS is built on the fetch API and includes features like base URLs, default headers, and JSON bodies. It returns Promises, so developers use await and try/catch to handle requests and failures.",
+      "sources": [
+        {
+          "source_path": "application/http-client.md",
+          "headings": [
+            "HTTP client"
+          ],
+          "excerpt": "The package has no dependencies besides `@nestjs/common` and `@nestjs/core`. Every method returns a Promise, so you `await` requests and handle failures with `try`/`catch`. If you prefer Observables, see [Working with RxJS](/application/http-client#working-with-rxjs)."
+        }
+      ]
+    },
+    {
+      "id": "q005",
+      "kind": "factual",
+      "question": "What happens when a response does not conform to its expected schema in a NestJS application?",
+      "answerable": true,
+      "expected_answer": "When a response does not match its schema, the server throws an error that lists the schema's issues, and the client receives a `500 Internal Server Error` response. The error message is also logged by the default exception filter.",
+      "sources": [
+        {
+          "source_path": "application/serialization.md",
+          "headings": [
+            "Serialization",
+            "Serialization errors"
+          ],
+          "excerpt": "A working example that uses Valibot is available [here](https://github.com/nestjs/nest/tree/master/sample/36-valibot-serializer)."
+        }
+      ]
+    },
+    {
+      "id": "q006",
+      "kind": "how-to",
+      "question": "How can a developer ensure a scheduled job runs only on one instance in a distributed setup?",
+      "answerable": true,
+      "expected_answer": "A developer can use the `@OnOneInstance()` decorator from `@nestjs/locks` in combination with `@Cron()`, `@Interval()`, or `@Timeout()` to ensure a job runs on only one instance at a time.",
+      "sources": [
+        {
+          "source_path": "application/task-scheduling.md",
+          "headings": [
+            "Task scheduling",
+            "Running on several instances"
+          ],
+          "excerpt": "The scheduler runs every job in every process of your application. With three instances behind a load balancer, a job scheduled with `@Cron('0 2 * * *')` runs three times a night: three invoice exports, three batches of reminder emails."
+        }
+      ]
+    },
+    {
+      "id": "q007",
+      "kind": "how-to",
+      "question": "How can a route in NestJS be made to match any path that starts with a specific prefix?",
+      "answerable": true,
+      "expected_answer": "In NestJS, you can use a wildcard in a route path by adding an asterisk (`*`) after the prefix. This allows the route to match any path that starts with the specified prefix, such as `abcd/` followed by any characters.",
+      "sources": [
+        {
+          "source_path": "controllers.md",
+          "headings": [
+            "Controllers",
+            "Route wildcards"
+          ],
+          "excerpt": "The `'abcd/*'` route path matches `abcd/`, `abcd/123`, `abcd/abc`, and so on. In string-based paths, the hyphen (`-`) and the dot (`.`) are interpreted literally."
+        }
+      ]
+    },
+    {
+      "id": "q008",
+      "kind": "concept",
+      "question": "How does MikroORM support the repository design pattern?",
+      "answerable": true,
+      "expected_answer": "MikroORM supports the repository design pattern by providing a repository for each entity, allowing developers to interact with the database in an object-oriented way.",
+      "sources": [
+        {
+          "source_path": "data/mikroorm.md",
+          "headings": [
+            "MikroORM",
+            "Repositories"
+          ],
+          "excerpt": "MikroORM supports the repository design pattern, so each entity has its own repository. See the [MikroORM repositories documentation](https://mikro-orm.io/docs/repositories) for details. To continue the example, define a `Photo` entity:"
+        }
+      ]
+    },
+    {
+      "id": "q009",
+      "kind": "how-to",
+      "question": "How can I make my NestJS application portable across different environments?",
+      "answerable": true,
+      "expected_answer": "You can make your NestJS application portable by using Docker. This involves creating a Dockerfile that defines the steps to build a container image, which can then be deployed across different platforms without changes.",
+      "sources": [
+        {
+          "source_path": "deployment.md",
+          "headings": [
+            "Deployment",
+            "Dockerizing your application"
+          ],
+          "excerpt": "To install Docker, follow the instructions on the [Docker website](https://www.docker.com/get-started). Once Docker is installed, create a `Dockerfile` in your NestJS project. It is a text file that contains the instructions Docker uses to build your container image."
+        }
+      ]
+    },
+    {
+      "id": "q010",
+      "kind": "concept",
+      "question": "What is the main difference between Cloudflare Workers and Nest in terms of their operation?",
+      "answerable": true,
+      "expected_answer": "Cloudflare Workers run small functions across Cloudflare's network, close to each user, with no server to keep running. Nest, on the other hand, organizes a backend, usually a long-running Node.js process.",
+      "sources": [
+        {
+          "source_path": "faq/cloudflare-workers.md",
+          "headings": [
+            "Cloudflare Workers"
+          ],
+          "excerpt": "Cloudflare Workers and Nest solve different problems, and many systems use both. Workers run small functions across Cloudflare's network, close to each user, with no server to keep running. Nest organizes a backend, usually a long-running Node.js process. This page helps you choose."
+        }
+      ]
+    },
+    {
+      "id": "q011",
+      "kind": "how-to",
+      "question": "How do you enable keep-alive connections in a NestJS application?",
+      "answerable": true,
+      "expected_answer": "To enable keep-alive connections, set the `forceCloseConnections` option to `true` when creating the NestJS application in the `main.ts` file.",
+      "sources": [
+        {
+          "source_path": "faq/keep-alive-connections.md",
+          "headings": [
+            "Keep alive connections",
+            "Usage"
+          ],
+          "excerpt": "In your `main.ts` file, enable the option when creating your NestJS application:"
+        }
+      ]
+    },
+    {
+      "id": "q012",
+      "kind": "how-to",
+      "question": "How do I register a parser for the text/plain content type in NestJS?",
+      "answerable": true,
+      "expected_answer": "To register a parser for the text/plain content type, use the `app.useBodyParser('text/plain')` method. Ensure you pass the correct application type to the `NestFactory.create()` call, such as `NestFastifyApplication` for Fastify applications.",
+      "sources": [
+        {
+          "source_path": "faq/raw-body.md",
+          "headings": [
+            "Raw body",
+            "Registering a different parser"
+          ],
+          "excerpt": "By default, only the `application/json` and `application/x-www-form-urlencoded` parsers are registered. To use a different parser, register it explicitly."
+        }
+      ]
+    },
+    {
+      "id": "q013",
+      "kind": "factual",
+      "question": "What Node.js versions are compatible with NestJS 11.x?",
+      "answerable": true,
+      "expected_answer": "NestJS 11.x requires Node.js version 20 or higher.",
+      "sources": [
+        {
+          "source_path": "faq/versions.md",
+          "headings": [
+            "Version compatibility",
+            "Compatibility table"
+          ],
+          "excerpt": "The **RxJS** column shows the `rxjs` peer dependency range of `@nestjs/core` and `@nestjs/common`, which is `^7.1.0` in all of these versions."
+        }
+      ]
+    },
+    {
+      "id": "q014",
+      "kind": "how-to",
+      "question": "How can NestJS resolve circular dependencies between providers?",
+      "answerable": true,
+      "expected_answer": "NestJS provides two ways to resolve circular dependencies between providers: using forward referencing or the ModuleRef class to retrieve a provider instance from the DI container.",
+      "sources": [
+        {
+          "source_path": "fundamentals/circular-dependency.md",
+          "headings": [
+            "Circular dependency"
+          ],
+          "excerpt": "A circular dependency occurs when two classes depend on each other. For example, class A needs class B, and class B also needs class A. Circular dependencies can arise in Nest between modules and between providers."
+        }
+      ]
+    },
+    {
+      "id": "q015",
+      "kind": "how-to",
+      "question": "How can a developer dynamically instantiate a custom class that hasn't been registered as a provider in NestJS?",
+      "answerable": true,
+      "expected_answer": "A developer can use the module reference's `create()` method to dynamically instantiate a custom class that wasn't previously registered as a provider. This allows for conditionally instantiating different classes outside of the framework container.",
+      "sources": [
+        {
+          "source_path": "fundamentals/module-reference.md",
+          "headings": [
+            "Module reference",
+            "Instantiating custom classes dynamically"
+          ],
+          "excerpt": "To dynamically instantiate a class that **wasn't previously registered** as a **provider**, use the module reference's `create()` method:"
+        }
+      ]
+    },
+    {
+      "id": "q016",
+      "kind": "how-to",
+      "question": "How can a developer modify the behavior of a GraphQL field when a custom directive is applied?",
+      "answerable": true,
+      "expected_answer": "A developer can modify the behavior of a GraphQL field by creating a transformer function that uses the `mapSchema` function to iterate through the schema and apply transformations. This function checks for the presence of a custom directive and updates the field's resolver accordingly.",
+      "sources": [
+        {
+          "source_path": "graphql/directives.md",
+          "headings": [
+            "Directives",
+            "Custom directives"
+          ],
+          "excerpt": "To define what happens when Apollo or Mercurius encounters your directive, create a transformer function. This function uses the `mapSchema` function to iterate through locations in your schema (field definitions, type definitions, etc.) and apply the corresponding transformations."
+        }
+      ]
+    },
+    {
+      "id": "q017",
+      "kind": "how-to",
+      "question": "How can you create a new type that includes only specific properties from an existing type in NestJS GraphQL?",
+      "answerable": true,
+      "expected_answer": "You can use the `PickType()` utility function from the `@nestjs/graphql` package to create a new type that includes only specific properties from an existing type. This is done by specifying the properties you want to include in an array.",
+      "sources": [
+        {
+          "source_path": "graphql/mapped-types.md",
+          "headings": [
+            "Mapped types",
+            "Pick"
+          ],
+          "excerpt": "The `PickType()` function constructs a new type (class) by picking a set of properties from an input type. For example, suppose we start with a type like:"
+        }
+      ]
+    },
+    {
+      "id": "q018",
+      "kind": "how-to",
+      "question": "How can you configure the definitionsFactory to generate enums as TypeScript union types?",
+      "answerable": true,
+      "expected_answer": "Set the `enumsAsTypes` option to `true` in the definitionsFactory configuration.",
+      "sources": [
+        {
+          "source_path": "graphql/quick-start.md",
+          "headings": [
+            "Harnessing the power of TypeScript & GraphQL",
+            "Schema first"
+          ],
+          "excerpt": "To generate an additional `__typename` field for every object type, enable the `emitTypenameField` option:"
+        }
+      ]
+    },
+    {
+      "id": "q019",
+      "kind": "how-to",
+      "question": "How can a developer generate a GraphQL SDL schema without running an application?",
+      "answerable": true,
+      "expected_answer": "A developer can use the `GraphQLSchemaBuilderModule` and `GraphQLSchemaFactory` from the `@nestjs/graphql` package to generate a GraphQL SDL schema manually. They can create an instance of the module, initialize it, and then use the factory to create the schema with the necessary resolvers.",
+      "sources": [
+        {
+          "source_path": "graphql/schema-generator.md",
+          "headings": [
+            "Generating SDL"
+          ],
+          "excerpt": "To generate a GraphQL SDL schema manually (i.e., without running an application, connecting to the database, hooking up resolvers, etc.), use the `GraphQLSchemaBuilderModule`:"
+        }
+      ]
+    },
+    {
+      "id": "q020",
+      "kind": "how-to",
+      "question": "How can a client-side application receive real-time updates from a NestJS server using Server-Sent Events?",
+      "answerable": true,
+      "expected_answer": "A client-side application can receive real-time updates by creating an instance of the `EventSource` class and passing the `/sse` route as a constructor argument. This establishes a persistent connection that receives events in `text/event-stream` format until it is closed with `EventSource.close()`.",
+      "sources": [
+        {
+          "source_path": "http/server-sent-events.md",
+          "headings": [
+            "Server-Sent Events",
+            "Usage"
+          ],
+          "excerpt": "With this in place, you can create an instance of the `EventSource` class in your client-side application, passing the `/sse` route (which matches the path passed to the `@Sse()` decorator above) as a constructor argument."
+        }
+      ]
+    },
+    {
+      "id": "q021",
+      "kind": "factual",
+      "question": "What packages need to be replaced when migrating to version 2 of the MCP TypeScript SDK in a NestJS application?",
+      "answerable": true,
+      "expected_answer": "The packages `@rekog/mcp-nest`, `@modelcontextprotocol/sdk`, `@modelcontextprotocol/core`, `@modelcontextprotocol/node`, `@rekog/mcp-nest-auth`, and `@nestjs/microservices` (if not needed) should be uninstalled. The new packages to install are `@nestjs/mcp`, `@modelcontextprotocol/server`, and `zod`.",
+      "sources": [
+        {
+          "source_path": "mcp/migration.md",
+          "headings": [
+            "Migration",
+            "Packages"
+          ],
+          "excerpt": "`@nestjs/mcp` is built on version 2 of the MCP TypeScript SDK, `@modelcontextprotocol/server`. Replace the packages:"
+        }
+      ]
+    },
+    {
+      "id": "q022",
+      "kind": "how-to",
+      "question": "How does the `@Resource()` decorator define a fixed URI for a resource in a NestJS application?",
+      "answerable": true,
+      "expected_answer": "The `@Resource()` decorator defines a fixed URI by specifying the `uri` property within its configuration object. This URI is used to identify the resource and is fixed, not dynamic. The method associated with the decorator, such as `catalog()`, returns the data for that resource.",
+      "sources": [
+        {
+          "source_path": "mcp/primitives.md",
+          "headings": [
+            "Primitives",
+            "Resources"
+          ],
+          "excerpt": "A resource is data the client reads, and shows the user or hands the model. `@Resource()` serves a fixed URI, `@ResourceTemplate()` every URI that matches an [RFC 6570](https://datatracker.ietf.org/doc/html/rfc6570) template, whose variables the method receives:"
+        }
+      ]
+    },
+    {
+      "id": "q023",
+      "kind": "how-to",
+      "question": "How can a developer enable gRPC reflection in their NestJS server?",
+      "answerable": true,
+      "expected_answer": "A developer can enable gRPC reflection by installing the @grpc/reflection package and hooking it into the gRPC server using the onLoadPackageDefinition option in the server options.",
+      "sources": [
+        {
+          "source_path": "microservices/grpc.md",
+          "headings": [
+            "gRPC",
+            "gRPC Reflection"
+          ],
+          "excerpt": "To add gRPC reflection support to your server, first install the implementation package:"
+        }
+      ]
+    },
+    {
+      "id": "q024",
+      "kind": "factual",
+      "question": "What exception should be thrown when a guard in a microservice returns false?",
+      "answerable": true,
+      "expected_answer": "When a guard in a microservice returns false, Nest throws an RpcException with the 'Forbidden resource' message.",
+      "sources": [
+        {
+          "source_path": "microservices/guards.md",
+          "headings": [
+            "Guards"
+          ],
+          "excerpt": "Microservice guards work the same way as [regular HTTP application guards](/guards). The only difference is that they should throw `RpcException` instead of `HttpException`. When a guard returns `false`, Nest throws an `RpcException` with the `Forbidden resource` message."
+        }
+      ]
+    },
+    {
+      "id": "q025",
+      "kind": "how-to",
+      "question": "How do you subscribe to the response topic in a Kafka-based request-response message pattern using NestJS?",
+      "answerable": true,
+      "expected_answer": "You use the `subscribeToResponseOf()` method provided by `ClientKafkaProxy`, passing the request's topic name as an argument. This method adds the derived reply topic to a collection of reply topics. It should be called before connecting if the `ClientKafkaProxy` instance is created asynchronously.",
+      "sources": [
+        {
+          "source_path": "microservices/kafka.md",
+          "headings": [
+            "Kafka",
+            "Message response subscription"
+          ],
+          "excerpt": "`ClientKafkaProxy` provides the `subscribeToResponseOf()` method, which takes a request's topic name as an argument and adds the derived reply topic name to a collection of reply topics. This method is required when implementing the message pattern."
+        }
+      ]
+    },
+    {
+      "id": "q026",
+      "kind": "how-to",
+      "question": "How can a developer create a NATS `ClientProxy` instance in NestJS?",
+      "answerable": true,
+      "expected_answer": "A developer can create a NATS `ClientProxy` instance by using the `ClientsModule` and its `register()` method, passing an options object with properties like `servers` and a `name` property as the injection token. They can also use `ClientProxyFactory` or the `@Client()` decorator.",
+      "sources": [
+        {
+          "source_path": "microservices/nats.md",
+          "headings": [
+            "NATS",
+            "Client"
+          ],
+          "excerpt": "As with other microservice transporters, you have <a href=\"/microservices/basics#client-producer-class\">several options</a> for creating a NATS `ClientProxy` instance."
+        }
+      ]
+    },
+    {
+      "id": "q027",
+      "kind": "concept",
+      "question": "How do pre-request hooks fit into the execution sequence of a NestJS microservice?",
+      "answerable": true,
+      "expected_answer": "Pre-request hooks run before all enhancers such as guards, interceptors, and pipes in the execution sequence of a NestJS microservice. They are executed in the order they are registered and are used to establish per-request context that is available to the rest of the pipeline.",
+      "sources": [
+        {
+          "source_path": "microservices/pre-request-hooks.md",
+          "headings": [
+            "Pre-request hooks"
+          ],
+          "excerpt": "Pre-request hooks are functions that run before all enhancers (guards, interceptors, and pipes) on every invocation of a pattern handler. They are the microservices equivalent of HTTP middleware: a place to establish per-request context that must be visible to guards and the rest of the pipeline."
+        }
+      ]
+    },
+    {
+      "id": "q028",
+      "kind": "how-to",
+      "question": "How can a developer access the underlying driver instance in NestJS when using RabbitMQ?",
+      "answerable": true,
+      "expected_answer": "A developer can access the underlying driver instance using the `unwrap()` method and specifying the expected driver type with a generic parameter.",
+      "sources": [
+        {
+          "source_path": "microservices/rabbitmq.md",
+          "headings": [
+            "RabbitMQ",
+            "Underlying driver access"
+          ],
+          "excerpt": "For more advanced use cases, you may need to access the underlying driver instance, for example, to close the connection manually or to use driver-specific methods. However, in most cases you **shouldn't need** to access the driver directly."
+        }
+      ]
+    },
+    {
+      "id": "q029",
+      "kind": "concept",
+      "question": "How does NestJS handle configuration files and environment variables when migrating from ASP.NET Core?",
+      "answerable": true,
+      "expected_answer": "NestJS uses the @nestjs/config package to read .env files and environment variables, with environment variables taking precedence over the files. It also supports validation at startup using methods like ValidateOnStart().",
+      "sources": [
+        {
+          "source_path": "migrating/aspnet-core.md",
+          "headings": [
+            "Coming from ASP.NET Core",
+            "Configuration and options"
+          ],
+          "excerpt": "ASP.NET Core reads `appsettings.json`, a file per environment such as `appsettings.Production.json`, and environment variables. `@nestjs/config` reads `.env` files and environment variables, with the environment winning over the files, and validates them at startup, like `ValidateOnStart()`:"
+        }
+      ]
+    },
+    {
+      "id": "q030",
+      "kind": "how-to",
+      "question": "When should a developer choose to migrate all routes at once during a Fastify to NestJS migration?",
+      "answerable": true,
+      "expected_answer": "A developer should migrate all routes at once when the application is small enough to review as a single change and tests can be used to pin the behavior.",
+      "sources": [
+        {
+          "source_path": "migrating/fastify.md",
+          "headings": [
+            "Migrating from Fastify",
+            "Choose an approach"
+          ],
+          "excerpt": "Move one route at a time when the application is large, when several people work on it, or when it can't wait. Move it all at once when it's small enough to review as one change and you can pin what it does with tests. That also suits a [coding agent](/migrating/fastify#give-it-to-a-coding-agent)."
+        }
+      ]
+    },
+    {
+      "id": "q031",
+      "kind": "how-to",
+      "question": "How can a developer retrieve the current trace ID in a traced context?",
+      "answerable": true,
+      "expected_answer": "A developer can use `currentTraceId()` to retrieve the current trace ID, which is a shorthand for `getAttribute(traceIdKey)`. This method returns `null` if not within a traced context.",
+      "sources": [
+        {
+          "source_path": "observability/manual-instrumentation.md",
+          "headings": [
+            "Manual instrumentation",
+            "Request-scoped attributes"
+          ],
+          "excerpt": "To type the store, pass its shape as `TracerService`'s first type argument. Keys and values are then checked against it, including nested paths:"
+        }
+      ]
+    },
+    {
+      "id": "q032",
+      "kind": "how-to",
+      "question": "How can a developer customize the behavior of the NestJS CLI plugin for Swagger?",
+      "answerable": true,
+      "expected_answer": "A developer can customize the behavior of the NestJS CLI plugin for Swagger by using the `options` property within the `compilerOptions` configuration. This allows specifying settings such as `classValidatorShim`, `introspectComments`, and others to control how the plugin operates.",
+      "sources": [
+        {
+          "source_path": "openapi/cli-plugin.md",
+          "headings": [
+            "CLI Plugin",
+            "Using the CLI plugin"
+          ],
+          "excerpt": "To enable the plugin, open `nest-cli.json` (if you use [Nest CLI](/cli/overview)) and add the following `plugins` configuration:"
+        }
+      ]
+    },
+    {
+      "id": "q033",
+      "kind": "factual",
+      "question": "How does a custom ValidationPipe behave initially in NestJS?",
+      "answerable": true,
+      "expected_answer": "A custom ValidationPipe initially behaves like an identity function, taking an input value and returning it unchanged.",
+      "sources": [
+        {
+          "source_path": "pipes.md",
+          "headings": [
+            "Pipes",
+            "Custom pipes"
+          ],
+          "excerpt": "As mentioned, you can build your own pipes. Although Nest provides robust built-in `ParseIntPipe` and `ValidationPipe` implementations, let's build simple versions of each from scratch to see how custom pipes are constructed."
+        }
+      ]
+    },
+    {
+      "id": "q034",
+      "kind": "factual",
+      "question": "What happens to events after they are committed using the commit method?",
+      "answerable": true,
+      "expected_answer": "The commit method clears the model's events as soon as they are handed to the event bus, ensuring events are not published twice.",
+      "sources": [
+        {
+          "source_path": "recipes/cqrs.md",
+          "headings": [
+            "CQRS",
+            "Events"
+          ],
+          "excerpt": "`commit()` clears the model's events as soon as it hands them to the event bus, without waiting for the publisher, so calling it again never publishes the same events twice. If an awaited `commit()` fails, roll back and run the command again with a freshly loaded model."
+        }
+      ]
+    },
+    {
+      "id": "q035",
+      "kind": "how-to",
+      "question": "How can a developer enable logging when using the CommandFactory in nest-commander?",
+      "answerable": true,
+      "expected_answer": "To enable logging with CommandFactory, a developer can pass a logger as the second argument to the run() method. This can be a custom NestJS logger or an array of log levels to keep, such as ['error'] for only error logs.",
+      "sources": [
+        {
+          "source_path": "recipes/nest-commander.md",
+          "headings": [
+            "Nest Commander",
+            "Running the Command"
+          ],
+          "excerpt": "In a NestJS application, you use the `NestFactory` to create a server and run it with `listen()`. Similarly, the `nest-commander` package exposes an API to run your command-line application: import the `CommandFactory`, call its static `run()` method, and pass in the root module of your application:"
+        }
+      ]
+    },
+    {
+      "id": "q036",
+      "kind": "how-to",
+      "question": "How do you generate TypeScript types from a Supabase schema?",
+      "answerable": true,
+      "expected_answer": "You can generate TypeScript types from a Supabase schema by running the command `npx supabase gen types typescript --local > src/supabase/database.types.ts` after each migration.",
+      "sources": [
+        {
+          "source_path": "recipes/supabase.md",
+          "headings": [
+            "Supabase",
+            "Query as the user, or as the server"
+          ],
+          "excerpt": "`@supabase/supabase-js` is a client for your database's REST API. Generate types from your schema, so that a query on a table or a column that doesn't exist fails to compile, and run this again after each migration:"
+        }
+      ]
+    },
+    {
+      "id": "q037",
+      "kind": "factual",
+      "question": "How does NestJS handle encryption compared to Node.js?",
+      "answerable": true,
+      "expected_answer": "NestJS does not provide an additional encryption package and relies on the built-in Node.js crypto module to avoid unnecessary abstractions.",
+      "sources": [
+        {
+          "source_path": "security/encryption-hashing.md",
+          "headings": [
+            "Encryption and Hashing",
+            "Encryption"
+          ],
+          "excerpt": "Node.js provides a built-in [crypto module](https://nodejs.org/api/crypto.html) that you can use to encrypt and decrypt strings, numbers, buffers, streams, and more. Nest does not provide an additional package on top of this module, to avoid introducing unnecessary abstractions."
+        }
+      ]
+    },
+    {
+      "id": "q038",
+      "kind": "factual",
+      "question": "What is the default value for the `Cross-Origin-Opener-Policy` header when using `useSecurityHeaders()`?",
+      "answerable": true,
+      "expected_answer": "The default value for the `Cross-Origin-Opener-Policy` header is `same-origin`.",
+      "sources": [
+        {
+          "source_path": "security/helmet.md",
+          "headings": [
+            "Security headers",
+            "Default headers"
+          ],
+          "excerpt": "Without options, `useSecurityHeaders()` sends the following headers, with the same values as Helmet 8:"
+        }
+      ]
+    },
+    {
+      "id": "q039",
+      "kind": "how-to",
+      "question": "How can a guard be applied to a WebSocket gateway in NestJS?",
+      "answerable": true,
+      "expected_answer": "A guard can be applied to a WebSocket gateway by using the `@UseGuards()` decorator on the gateway class or on individual methods. This allows for method-scoped or gateway-scoped guards to be used, similar to HTTP-based applications.",
+      "sources": [
+        {
+          "source_path": "websockets/guards.md",
+          "headings": [
+            "Guards",
+            "Binding guards"
+          ],
+          "excerpt": "The following example uses a method-scoped guard. As with HTTP-based applications, you can also use gateway-scoped guards (i.e., decorate the gateway class with `@UseGuards()`). Global guards registered with `app.useGlobalGuards()` or the `APP_GUARD` token apply to gateways as well."
+        }
+      ]
+    },
+    {
+      "id": "q040",
+      "kind": "how-to",
+      "question": "How can a developer apply a pipe to all WebSocket gateways in a NestJS application?",
+      "answerable": true,
+      "expected_answer": "A developer can apply a pipe to all WebSocket gateways by using the `app.useGlobalPipes()` method or by registering a global pipe with the `APP_PIPE` token.",
+      "sources": [
+        {
+          "source_path": "websockets/pipes.md",
+          "headings": [
+            "Pipes",
+            "Binding pipes"
+          ],
+          "excerpt": "The following example uses a manually instantiated method-scoped pipe. As with HTTP-based applications, you can also use gateway-scoped pipes (i.e., decorate the gateway class with `@UsePipes()`). Global pipes registered with `app.useGlobalPipes()` or the `APP_PIPE` token apply to gateways as well."
+        }
+      ]
+    },
+    {
+      "id": "q041",
+      "kind": "out-of-docs",
+      "question": "Can NestJS handle asynchronous request processing out of the box like Spring Boot's @Async annotation?",
+      "answerable": false,
+      "expected_answer": "not found in the docs",
+      "sources": []
+    },
+    {
+      "id": "q042",
+      "kind": "out-of-docs",
+      "question": "How do I update my billing information in the hosting provider's control panel?",
+      "answerable": false,
+      "expected_answer": "not found in the docs",
+      "sources": []
+    },
+    {
+      "id": "q043",
+      "kind": "out-of-docs",
+      "question": "How does NestJS handle the resolution of providers when multiple modules declare the same provider name?",
+      "answerable": false,
+      "expected_answer": "not found in the docs",
+      "sources": []
+    },
+    {
+      "id": "q044",
+      "kind": "off-topic",
+      "question": "How can I adjust the recipe to make it gluten-free?",
+      "answerable": false,
+      "expected_answer": "not found in the docs",
+      "sources": []
+    },
+    {
+      "id": "q045",
+      "kind": "off-topic",
+      "question": "What were the major causes of World War I?",
+      "answerable": false,
+      "expected_answer": "not found in the docs",
+      "sources": []
+    },
+    {
+      "id": "q046",
+      "kind": "off-topic",
+      "question": "Hey there! How's your day going?",
+      "answerable": false,
+      "expected_answer": "not found in the docs",
+      "sources": []
+    }
+  ]
+}

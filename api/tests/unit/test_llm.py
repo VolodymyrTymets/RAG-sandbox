@@ -38,6 +38,12 @@ def test_the_chat_model_has_reasoning_off() -> None:
     assert create_chat_model(SETTINGS).reasoning is False
 
 
+def test_the_chat_model_leaves_the_temperature_unset_unless_given() -> None:
+    # The chat is a frozen baseline setting (P2): only the dataset drafting asks for 0.
+    assert create_chat_model(SETTINGS).temperature is None
+    assert create_chat_model(SETTINGS, temperature=0).temperature == 0
+
+
 def test_the_embeddings_take_their_server_and_model_from_the_settings() -> None:
     embeddings = create_embeddings(SETTINGS)
 

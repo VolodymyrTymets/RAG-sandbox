@@ -43,7 +43,8 @@ class CorpusPublisherService:
         self._publisher = publisher
         self._topic = topic
 
-    def list_corpus(self, corpus_dir: Path) -> list[CorpusFile]:
+    @staticmethod
+    def list_corpus(corpus_dir: Path) -> list[CorpusFile]:
         """The Markdown files under `corpus_dir`, sorted by path. Symlinks are skipped: the fetch script writes none."""
         if not corpus_dir.is_dir():
             raise CorpusMissingError(f"no corpus folder at {corpus_dir}: {FETCH_HINT}")

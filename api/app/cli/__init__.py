@@ -1,5 +1,5 @@
 """Command-line entry points that need the whole app, run as `python -m app.cli`. One module per command:
-`export_openapi`, `publish_corpus` and `consume_documents`."""
+`export_openapi`, `publish_corpus`, `consume_documents` and `draft_golden_dataset`."""
 
 import argparse
 from collections.abc import Callable
@@ -8,11 +8,17 @@ from pathlib import Path
 from langchain_core.embeddings import Embeddings
 
 # The modules, not their functions: each function is named like its module and would replace it as an attribute here.
-from app.cli import consume_documents, export_openapi, publish_corpus
+from app.cli import (
+    consume_documents,
+    draft_golden_dataset,
+    export_openapi,
+    publish_corpus,
+)
 from app.config import Settings
 from app.core.events import EventConsumer, EventPublisher, KafkaEventPublisher
 from app.core.llm import create_embeddings
 from app.services.embedding.document_store import DocumentStore
+from app.services.eval.golden_dataset_file import GOLDEN_DATASET_PATH
 
 
 def main(
@@ -24,6 +30,9 @@ def main(
     ] = consume_documents.kafka_consumer,
     store_factory: Callable[[Settings], DocumentStore] = consume_documents.sql_store,
     embeddings_factory: Callable[[Settings], Embeddings] = create_embeddings,
+    models_factory: Callable[
+        [Settings], draft_golden_dataset.ModelProvider
+    ] = draft_golden_dataset.ollama_models,
 ) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m app.cli", description="Project commands."
@@ -40,9 +49,43 @@ def main(
         action="store_true",
         help="read document.added events, embed and store each file until stopped (SIGTERM or Ctrl-C)",
     )
+    command.add_argument(
+        "--draft-golden-dataset",
+        action="store_true",
+        help="draft the golden dataset of questions with the local chat model (needs Ollama and the corpus folder)",
+    )
     parser.add_argument("--check", action="store_true", help="compare, do not write")
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="the dataset file to write",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="picks the passages",
+    )
+    parser.add_argument(
+        "--force", action="store_true", help="replace an existing dataset file"
+    )
     parser.add_argument("--path", type=Path, default=export_openapi.OPENAPI_PATH)
     options = parser.parse_args(argv)
+    if not options.draft_golden_dataset and (
+        options.out is not None or options.seed is not None or options.force
+    ):
+        parser.error("--out, --seed and --force only go with --draft-golden-dataset")
+    if options.draft_golden_dataset:
+        if options.check:
+            parser.error("--check only goes with --export-openapi")
+        return draft_golden_dataset.draft_golden_dataset(
+            Settings(),
+            GOLDEN_DATASET_PATH if options.out is None else options.out,
+            draft_golden_dataset.DEFAULT_SEED if options.seed is None else options.seed,
+            force=options.force,
+            model_factory=models_factory,
+        )
     if options.publish_corpus or options.consume_documents:
         if options.check:
             parser.error("--check only goes with --export-openapi")
