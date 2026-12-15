@@ -95,13 +95,16 @@ def copies_passage(question: str, passage: str) -> bool:
     )
 
 
-def _usable(reply: DraftReply, passage: Passage) -> bool:
+def _rejection(reply: DraftReply, passage: Passage) -> str | None:
+    """Why the draft cannot be used, in words the model can act on, or None when it can."""
     question = reply.question.strip()
     if not question or not reply.answer.strip() or len(question) > 2000:
-        return False
+        return "the question or the answer was empty or too long"
     if any(word in question.lower() for word in _FORBIDDEN_WORDS):
-        return False
-    return not copies_passage(question, passage.content)
+        return "the question mentioned the passage or the text"
+    if copies_passage(question, passage.content):
+        return f"the question copied {COPY_WORDS} or more words of the passage in a row"
+    return None
 
 
 class DatasetDrafter:
@@ -123,28 +126,32 @@ class DatasetDrafter:
             where=" > ".join((passage.source_path, *passage.headings)),
             content=passage.content,
         )
+        asked = prompt
         for _try in range(MAX_TRIES):
             try:
-                reply = DraftReply.model_validate(
-                    self._invoke(self._answerable, prompt)
-                )
+                reply = DraftReply.model_validate(self._invoke(self._answerable, asked))
             except ValidationError, ValueError:
-                continue
-            if _usable(reply, passage):
-                return GoldenCase(
-                    id=case_id,
-                    kind=reply.kind,
-                    question=reply.question,
-                    answerable=True,
-                    expected_answer=reply.answer,
-                    sources=[
-                        GoldenSource(
-                            source_path=passage.source_path,
-                            headings=list(passage.headings),
-                            excerpt=passage.excerpt,
-                        )
-                    ],
-                )
+                reason = "the reply did not match the schema"
+            else:
+                rejected = _rejection(reply, passage)
+                if rejected is None:
+                    return GoldenCase(
+                        id=case_id,
+                        kind=reply.kind,
+                        question=reply.question,
+                        answerable=True,
+                        expected_answer=reply.answer,
+                        sources=[
+                            GoldenSource(
+                                source_path=passage.source_path,
+                                headings=list(passage.headings),
+                                excerpt=passage.excerpt,
+                            )
+                        ],
+                    )
+                reason = rejected
+            # Temperature is 0, so the same prompt would give the same reply: the retry says what was wrong.
+            asked = f"{prompt}\nYour last attempt was rejected because {reason}. Write a different question, in other words.\n"
         raise DraftRejectedError(
             f"no usable question after {MAX_TRIES} tries for {passage.source_path}"
         )

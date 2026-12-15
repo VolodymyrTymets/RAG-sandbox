@@ -60,9 +60,16 @@ def test_a_question_that_copies_the_passage_is_retried() -> None:
         kind="factual",
     )
 
-    case = drafter([copy, GOOD_DRAFT]).draft_answerable(PASSAGE, "q001")
+    model = FakeModel([copy, GOOD_DRAFT])
+
+    case = DatasetDrafter(
+        provider_of(model, FakeModel([GOOD_QUESTION]))
+    ).draft_answerable(PASSAGE, "q001")
 
     assert case.expected_answer == "A provider."
+    # At temperature 0 the same prompt gives the same reply, so the retry must say why the last one was refused.
+    assert "copied 6 or more words" in model.prompts[1]
+    assert "copied" not in model.prompts[0]
 
 
 @pytest.mark.parametrize(
