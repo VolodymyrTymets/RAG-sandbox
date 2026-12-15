@@ -27,7 +27,7 @@ from app.models import (
     AccountRoleType,
 )
 
-OWN_SCHEMA_PREFIX = "poc_account_models_"
+OWN_SCHEMA_PREFIX = "rag_account_models_"
 OWN_SCHEMAS = f"{OWN_SCHEMA_PREFIX}%"
 
 # A value the seeded identity stores and the offending rows try to repeat.

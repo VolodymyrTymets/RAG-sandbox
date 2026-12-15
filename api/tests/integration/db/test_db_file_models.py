@@ -25,12 +25,12 @@ from app.models import (
     File,
 )
 
-OWN_SCHEMA_PREFIX = "poc_file_models_"
+OWN_SCHEMA_PREFIX = "rag_file_models_"
 OWN_SCHEMAS = f"{OWN_SCHEMA_PREFIX}%"
 # The sibling suite builds the same tables in schemas of its own; what it leaves behind after a
 # crash is a test leftover too, not a developer's table (test_db_account_models.py does not
 # return the favour, so a leftover of this suite still blocks that one until it is dropped).
-SIBLING_SCHEMAS = "poc_account_models_%"
+SIBLING_SCHEMAS = "rag_account_models_%"
 
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + bytes(range(256))
 
