@@ -36,10 +36,17 @@ def forbid_cloud_tracing(environ: Mapping[str, str]) -> None:
         )
 
 
-def create_chat_model(settings: Settings) -> ChatOllama:
+def create_chat_model(
+    settings: Settings, *, temperature: float | None = None
+) -> ChatOllama:
     # reasoning=False: qwen3 would stream its thinking first, which delays the first visible token (ADR-117).
+    # `temperature` is left to the model's default unless given: the chat is a frozen baseline (P2), and only the dataset
+    # drafting (RAG-5.1) passes 0 so that its wording varies as little as possible.
     return ChatOllama(
-        model=settings.ollama_llm_model, base_url=settings.ollama_llm, reasoning=False
+        model=settings.ollama_llm_model,
+        base_url=settings.ollama_llm,
+        reasoning=False,
+        temperature=temperature,
     )
 
 
