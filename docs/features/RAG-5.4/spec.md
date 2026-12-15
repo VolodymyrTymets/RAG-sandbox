@@ -9,7 +9,7 @@ Goal 2 (measured quality, every technique against the baseline) and goal 1 (lear
 ## Scope
 - in: the eval test (`pytest tests/eval`) also asks the real chat path (`ChatService.retrieve` with `RETRIEVAL_MAX_DISTANCE`, then `stream_answer`, the baseline prompt and model, unchanged) the 40 answerable golden questions, and has Ragas score each answer: **faithfulness**, **answer relevancy**, **context precision** (the variant with the case's `expected_answer` as reference).
 - in: the judge is `qwen3:8b` through Ollama (temperature 0), the embeddings for answer relevancy are `bge-m3`; Ragas telemetry off; the report prints the means, how many answers were refused, how many were not scorable, and the settings the scores were measured under.
-- in: Ragas as a **dev** dependency (needs explicit approval, C2; it also lands in the `development` API image), behind a small `AnswerJudge` protocol so scoring code and unit tests import no Ragas.
+- in: Ragas as a dependency of its own `eval` group (needs explicit approval, C2; not in the default sync, CI or the images), behind a small `AnswerJudge` protocol so scoring code and unit tests import no Ragas.
 - in: an ADR for the choices (metric variants, judge model, refused and NaN handling), the glossary, `EVALUATION.md`, the runbook.
 - **out (explicit):** run 0 and a score floor (5.6), Langfuse and latency (5.5), a different or bigger judge model, scoring the 6 not-answerable cases or the share the chat refuses correctly (own ticket, P3), Ragas test-set generation, a CLI command, an HTTP route, any change to retrieval, chunking, prompt, settings, model or dataset, the GitHub Action (T4), making answers deterministic.
 
@@ -36,7 +36,7 @@ Goal 2 (measured quality, every technique against the baseline) and goal 1 (lear
 ## Open questions
 | # | Question | My assumed answer | Needs a human? |
 |---|----------|-------------------|----------------|
-| 1 | Ragas is a new dependency (C2) and drags in pandas, scipy, openai, langchain-community; where does it live? | dev group. The `development` image (what compose runs for `api`) installs the dev group, so it grows; the worker images do not. Size measured in R2. A separate group is a human decision (F2) | **yes: explicit approval** |
+| 1 | Ragas is a new dependency (C2) and drags in pandas, scipy, openai, langchain-community; where does it live? | first dev group; the `development` image build then failed (scikit-network has no Python 3.14 Linux wheel, no g++), so the maintainer chose a separate `eval` group that `uv sync`, CI and the images skip. Eval command: `uv --directory api run --group eval pytest tests/eval` | **yes: explicit approval** |
 | 2 | Which model judges? | `qwen3:8b`, the only chat model on the 16 GB machine (P4). It judges its own answers (self-preference bias), stated as a limit | yes, at approval |
 | 3 | Context precision with or without a reference? | with `expected_answer` (the dataset has one per case) | no |
 | 4 | Ragas API: legacy `single_turn_ascore` (deprecated in 0.4, removed in 1.0) or the collections API with `llm_factory`? | decided by the R1 spike; legacy wrappers fit `ChatOllama` already in the repo, pin `ragas>=0.4.4,<0.5` | no |

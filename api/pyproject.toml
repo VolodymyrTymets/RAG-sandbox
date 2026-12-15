@@ -33,6 +33,10 @@ poc-base-fast-api = "app.main:run"
 requires = ["uv_build>=0.12.22,<0.13.0"]
 build-backend = "uv_build"
 
+[tool.uv]
+# `eval` (ragas) is not synced by default: the development image and CI build without it (RAG-5.4, ADR-130).
+default-groups = ["dev"]
+
 [tool.uv.build-backend]
 module-name = "app"
 module-root = ""
@@ -44,11 +48,13 @@ dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.4.1",
     "pytest-cov>=7.1.0",
-    "ragas>=0.4.4,<0.5",
     "ruff>=0.17.3",
     "testcontainers[postgres]>=4.15.0",
     "time-machine>=3.6.0",
     "types-docker>=7.2.0.20261102",
+]
+eval = [
+    "ragas>=0.4.4,<0.5",
 ]
 
 [tool.ruff]
@@ -67,6 +73,13 @@ strict = true
 files = ["app", "tests", "migrations", "scripts"]
 # Local stubs for the libraries that ship no types (aiokafka).
 mypy_path = "stubs"
+
+# WHY: RAG-5.4. ragas lives in the `eval` group, which `uv sync` and CI do not install (it needs scikit-network, with no Python 3.14
+# wheel for Linux, so the development image cannot build it). Without it mypy cannot find the module the eval helpers import; with it
+# installed (`uv run --group eval mypy`) the real types are used. Needs the maintainer's approval in the PR (B3).
+[[tool.mypy.overrides]]
+module = ["ragas", "ragas.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

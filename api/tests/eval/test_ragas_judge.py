@@ -1,4 +1,7 @@
-"""RagasJudge (RAG-5.4, ADR-130): which failures of a metric are a missing mark and which stop the run, with fake metrics."""
+"""RagasJudge (RAG-5.4, ADR-130): which failures of a metric are a missing mark and which stop the run, with fake metrics.
+
+In the eval level because ragas is in the `eval` group, which the default sync (and CI) leaves out: run with `uv --directory api run --group eval pytest tests/eval`.
+"""
 
 import os
 

@@ -2119,11 +2119,13 @@ dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pytest-cov" },
-    { name = "ragas" },
     { name = "ruff" },
     { name = "testcontainers" },
     { name = "time-machine" },
     { name = "types-docker" },
+]
+eval = [
+    { name = "ragas" },
 ]
 
 [package.metadata]
@@ -2153,12 +2155,12 @@ dev = [
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-asyncio", specifier = ">=1.4.1" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
-    { name = "ragas", specifier = ">=0.4.4,<0.5" },
     { name = "ruff", specifier = ">=0.17.3" },
     { name = "testcontainers", extras = ["postgres"], specifier = ">=4.15.0" },
     { name = "time-machine", specifier = ">=3.6.0" },
     { name = "types-docker", specifier = ">=7.2.0.20261102" },
 ]
+eval = [{ name = "ragas", specifier = ">=0.4.4,<0.5" }]
 
 [[package]]
 name = "propcache"

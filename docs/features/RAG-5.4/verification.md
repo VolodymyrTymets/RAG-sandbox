@@ -21,3 +21,24 @@ What it settled:
 - Exceptions for an unparsable judge reply: `ragas.exceptions.RagasOutputParserException` and `ragas.exceptions.LLMDidNotFinishException`. R2 maps only these two (and NaN) to `None`.
 - Analytics: `ragas._analytics` posts with `requests` to `https://t.explodinggradients.com` unless `RAGAS_DO_NOT_TRACK` is `true`.
 - Not seen here: what a dead judge host raises (R2 must let it propagate; R4 checks it).
+
+## R2 — Dependency and judge adapter
+First try: `ragas` in the `dev` group. `docker build --target development api` (what `docker compose up --build` uses for `api`) **failed**:
+```
+error: [Errno 2] No such file or directory: '/usr/bin/g++'
+hint: `scikit-network` (v0.33.5) was included because `poc-base-fast-api:dev` (v0.1.0) depends on `ragas` (v0.4.4) which depends on `scikit-network`
+ERROR: failed to build: failed to solve: process "/bin/sh -c uv sync --locked" did not complete successfully: exit code: 1
+```
+`scikit-network` has no Python 3.14 wheel for the container's Linux, so uv builds it from source and the image has no compiler. The fix is bigger than the ticket (a Dockerfile change or a new group), so the maintainer was asked and chose a separate `eval` group (`default-groups = ["dev"]`, so `uv sync`, CI and the images leave it out).
+
+After the change (default environment, no ragas, as CI):
+```
+uv --directory api run ruff check .          All checks passed!
+uv --directory api run ruff format --check . 273 files already formatted
+uv --directory api run mypy                  Success: no issues found in 269 source files
+uv --directory api run pytest -m "not db and not redis" -q    1193 passed, 369 deselected
+```
+With the group (`--group eval`): `mypy` Success: no issues found in 269 source files; `pytest tests/eval/test_ragas_judge.py` 7 passed.
+Image size, `docker build --target development api`: baseline `rag-sandbox-api:latest` (built from `main`) 635MB; this branch 636MB (it builds again, and ragas is not in it).
+Network: the unit suite with `socket.connect` logged (with ragas installed, before the move): `pytest exit 0 | connect hosts: ['127.0.0.1']`.
+mypy needs `ignore_missing_imports` for `ragas.*` because CI does not install the group; it carries a `WHY:` and is for the maintainer to approve in the PR (B3). Ragas' exception constructors are untyped, so the tests raise the class, not an instance.
