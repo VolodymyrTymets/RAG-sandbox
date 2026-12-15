@@ -222,6 +222,8 @@ async def test_no_relevant_chunk_is_a_refusal_and_the_model_is_not_called() -> N
         pytest.param(NOT_FOUND_TEXT, id="the exact words"),
         pytest.param("Not found in the docs.", id="a capital and a full stop"),
         pytest.param("  not found in the docs\n", id="spaces around"),
+        pytest.param("*Not found in the docs.*", id="markdown emphasis"),
+        pytest.param('"not found in the docs"', id="quotes"),
     ],
 )
 async def test_the_models_not_found_reply_is_a_refusal_that_keeps_its_contexts(

@@ -12,7 +12,6 @@ from typing import Protocol
 
 from app.schemas.eval.golden_dataset import GoldenCase, GoldenDataset
 from app.services.chat.chat import ChatService
-from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 from app.services.eval.retrieval_scorer import NothingToScoreError
 
 # The three metrics, as the names of the fields of `AnswerMarks`; the order of the report.
@@ -100,18 +99,14 @@ class ChatAnswerer:
     def __init__(self, chat: ChatService) -> None:
         self._chat = chat
 
-    @staticmethod
-    def _is_refusal(text: str) -> bool:
-        # The prompt asks for the exact words; a model may add a full stop or a capital.
-        return text.strip().rstrip(".").lower() == NOT_FOUND_TEXT
-
     async def answer(self, question: str) -> Answer:
         """A down model or database raises `ServiceUnavailableError`, as in the chat; nothing here catches it."""
         chunks = await self._chat.retrieve(question)
         text = "".join(
             [piece async for piece in self._chat.stream_answer(question, chunks)]
         )
-        refused = not chunks or ChatAnswerer._is_refusal(text)
+        # The chat's own rule (ADR-122): with chunks given, an answer that lists no source is a "not found" answer.
+        refused = not chunks or not self._chat.sources(text, chunks)
         return Answer(text, tuple(chunk.content for chunk in chunks), refused)
 
 

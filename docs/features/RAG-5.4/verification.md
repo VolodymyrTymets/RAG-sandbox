@@ -106,3 +106,6 @@ All marks were given in both runs (37/37 each). The answers are sampled at the d
 
 ### Eval path without `--group eval`
 After `uv --directory api sync --locked` (ragas removed), `uv --directory api run pytest tests/eval -q -x` stops at collection: `ModuleNotFoundError: No module named 'ragas'` (from `tests/utils/eval/ragas_judge.py:14`), `1 error in 0.05s`. This is the message the RUNBOOK gives.
+
+### Self-review fix (after the runs)
+`/review-pr` found that `ChatAnswerer` used a looser refusal test than the chat (`*Not found in the docs.*` or a quoted reply would have been judged). It now asks `ChatService.sources` (the chat's own rule, ADR-122); two cases were added to its unit test. After it: ruff, format and mypy clean, `pytest -m "not db and not redis"` 1201 passed. **The two real runs above were made before this change and were not repeated** (about an hour each): in both, the 3 refused cases were the exact replies, so no change is expected, but it is not measured.
