@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import NoReturn
 
 import pytest
-from utils.reviewing import (
+from utils.eval.reviewing import (
     EXCERPT,
     FILE_TEXT,
     answerable,

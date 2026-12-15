@@ -3,7 +3,7 @@
 import logging
 
 import pytest
-from utils.drafting import (
+from utils.eval.drafting import (
     GOOD_DRAFT,
     GOOD_QUESTION,
     REFUSED,

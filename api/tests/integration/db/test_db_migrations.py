@@ -2,7 +2,7 @@
 
 Each test gets a database of its own, created on the test server (a container, or TEST_DATABASE_URL; see `database_url`) and dropped afterwards:
 the extension and the enum types are database-wide, so a schema would not isolate them. Only a database this
-fixture generated the name of is ever dropped. A crash can leave a `poc_migrations_*` database behind; drop it by hand.
+fixture generated the name of is ever dropped. A crash can leave a `rag_migrations_*` database behind; drop it by hand.
 """
 
 import asyncio
@@ -24,7 +24,7 @@ from utils.db import REPO_ROOT
 from app.config import Settings, get_settings
 from app.core.db import Base, create_engine
 
-DATABASE_PREFIX = "poc_migrations_"
+DATABASE_PREFIX = "rag_migrations_"
 
 # The table Alembic puts in the database itself.
 FOREIGN_TABLES = {"alembic_version"}

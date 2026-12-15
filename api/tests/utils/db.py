@@ -28,7 +28,7 @@ POSTGRES_IMAGE = "pgvector/pgvector:0.8.7-pg16-bookworm"
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 # Every database this module creates starts with this prefix, and it is the only kind it ever drops.
-DATABASE_PREFIX = "poc_test_"
+DATABASE_PREFIX = "rag_test_"
 _OWN_DATABASE = re.compile(rf"^{DATABASE_PREFIX}[a-z0-9_]+$")
 
 

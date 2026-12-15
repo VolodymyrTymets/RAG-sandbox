@@ -29,6 +29,11 @@
 | Case | `GoldenCase` | one question of the golden dataset: its expected answer and, when the docs answer it, one source; a not-answerable case has none and expects "not found in the docs" | a Chunk |
 | Excerpt | `GoldenSource.excerpt` | one line of 80 to 300 characters of the source passage; a retrieved chunk is right when it contains it (ADR-127) | a chunk, or a Source of a chat answer |
 | Review sheet | `python -m app.cli --review-golden-dataset`, `DatasetReviewer` | the Markdown the command prints for the hand review: each case with its source passage and a `PROBLEM` line when its excerpt cannot be found the way 5.3 will look for it; printed, never stored | the golden dataset file, which is the stored input of the runs |
+| Rank (of a case) | `CaseScore.rank` | the 1-based position of the first right chunk among the top 5 the search returned for the case's question, or none; a chunk is right when it has the case's `source_path` and contains the excerpt (ADR-127, ADR-128) | `ChatMessageSource` rank, the order of the sources of an answer |
+| Recall@5 | `RetrievalReport.recall` | the share of answerable cases that have a rank (ADR-128) | recall of the answer text |
+| MRR@5 | `RetrievalReport.mrr` | the mean over answerable cases of 1 / rank, 0 for a case with no rank (ADR-128) | a score of the chat's answers (5.4) |
+| Precision@5 | `RetrievalReport.precision` | the mean over answerable cases of (right chunks among the 5 retrieved / 5); capped near 0.2 because a case has one source (ADR-128) | recall@5, which asks only whether one right chunk is there |
+| Eval test | `api/tests/eval/`, `pytest tests/eval` | a test of the `eval` level that ingests the corpus into its own database with the real embedding model and prints the retrieval scores (recall@5, MRR@5, precision@5); collected only on its path, sets no floor (ADR-129) | a unit or integration test |
 | Baseline (planned) | none yet | run 0, the simple RAG with frozen settings | |
 
 ## Status/enum vocabularies

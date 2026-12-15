@@ -12,6 +12,7 @@ from app.schemas.eval.golden_dataset import GoldenCase, GoldenDataset
 from app.services.embedding.chunking import MarkdownChunker
 from app.services.embedding.corpus_publisher import CorpusPublisherService
 from app.services.eval.passage_picker import PassagePicker
+from app.services.eval.retrieval_scorer import RetrievalScorer
 
 # The passage shown for a source: its section of the file, cut so one sheet entry stays readable.
 MAX_PASSAGE_LINES = 40
@@ -75,9 +76,9 @@ class DatasetReviewer:
         return lines[start:end], index - start
 
     def _in_a_chunk(self, source_path: str, text: str, excerpt: str) -> bool:
-        # The chunker ends the lines it joins with two spaces; the excerpt has none (ADR-127).
+        # The rule 5.3 scores by lives in one place, so the review and the scores cannot disagree (ADR-127, ADR-128).
         return any(
-            excerpt in "\n".join(line.rstrip() for line in draft.content.splitlines())
+            RetrievalScorer.contains_excerpt(draft.content, excerpt)
             for draft in self._chunker.chunk(source_path, text)
         )
 

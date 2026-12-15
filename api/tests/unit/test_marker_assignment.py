@@ -1,7 +1,9 @@
 """The markers a test gets from its folder and its fixtures (ADR-0029)."""
 
+from pathlib import Path
+
 import pytest
-from utils.markers import UnplacedTestError, markers_for
+from utils.markers import UnplacedTestError, eval_requested, markers_for
 
 
 @pytest.mark.parametrize(
@@ -17,6 +19,7 @@ from utils.markers import UnplacedTestError, markers_for
         ),
         (("e2e", "test_a.py"), ["redis_settings"], ["e2e", "redis"]),
         (("e2e", "test_a.py"), ["unseeded_database_url"], ["e2e", "db"]),
+        (("eval", "test_a.py"), [], ["eval", "db"]),
     ],
     ids=[
         "unit",
@@ -25,6 +28,7 @@ from utils.markers import UnplacedTestError, markers_for
         "integration-http-with-database",
         "e2e-with-redis",
         "e2e-with-database",
+        "eval-is-always-db",
     ],
 )
 def test_markers_follow_the_folder_and_the_fixtures(
@@ -54,3 +58,47 @@ def test_a_test_outside_the_four_folders_is_refused(parts: tuple[str, ...]) -> N
     with pytest.raises(UnplacedTestError, match="is not under"):
         # Assert: the call itself raises.
         markers_for(parts, [])
+
+
+EVAL_DIR = Path("/repo/api/tests/eval")
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        ([], False),
+        (["tests"], False),
+        (["tests/unit"], False),
+        (["-m", "eval"], False),
+        (["-m", "db"], False),
+        (["-m", "not e2e", "tests/unit/test_a.py"], False),
+        (["tests/eval"], True),
+        (["tests/eval/"], True),
+        (["tests/eval/test_x.py"], True),
+        (["tests/eval/test_x.py::test_y", "-q"], True),
+        (["-q", "/repo/api/tests/eval"], True),
+        (["tests/evaluation"], False),
+    ],
+    ids=[
+        "no-argument",
+        "whole-tests-folder",
+        "unit-folder",
+        "marker-eval-alone",
+        "marker-db",
+        "marker-not-e2e",
+        "eval-folder",
+        "eval-folder-slash",
+        "eval-file",
+        "eval-node-id",
+        "absolute-path",
+        "similar-name",
+    ],
+)
+def test_eval_tests_are_collected_only_on_a_path_into_their_folder(
+    arguments: list[str], expected: bool
+) -> None:
+    # Act
+    requested = eval_requested(arguments, Path("/repo/api"), EVAL_DIR)
+
+    # Assert
+    assert requested is expected

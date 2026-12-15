@@ -62,6 +62,15 @@ uv --directory api run python -m app.cli --draft-golden-dataset
 ```
 It writes `api/eval/golden_dataset.json` (40 answerable and 6 not-answerable cases, `reviewed: false`) and prints the counts. It refuses to replace an existing file: pass `--force` on purpose (P2), or `--out PATH` to write elsewhere. `--seed N` picks other passages. A model server that is down, a missing corpus or three unusable replies for one passage is one line on stderr, exit 1, and no file. The drafts are reviewed by hand in 5.2.
 
+## Scoring retrieval
+Needs Docker, Ollama on the host with `bge-m3` pulled, and the corpus folder (`./fetch-corpus.sh`); no compose stack and not the development database. About 9 minutes (8m38s measured: it embeds the 6489 chunks of the corpus).
+
+```
+uv --directory api run pytest tests/eval
+```
+
+The test starts its own pgvector container, ingests the 193 files into it with the real model, and prints the settings it ran under (k, chunk size and overlap, embedding model and its address, stored documents and chunks, corpus digest), `recall@5`, `MRR@5`, `precision@5` and each question whose source was not in the top 5. While it runs it writes one line per phase to the terminal (`[eval +12.5s] ingestion: 40/193 files`: settings, the database name and address, the dataset check, ingestion about every tenth of the files, search), never text of the docs or a password. It records the scores as test properties, so `--junitxml=report.xml` carries them. It sets no floor: run 0 is 5.6 (P2). It fails, never skips, when the dataset is not `reviewed`, the corpus digest is not the dataset's, Docker or Ollama is down, or the stored documents are not the corpus files. A plain `pytest` never collects it; only a path into `api/tests/eval` does. Settings come from `api/.env` and the environment, so `CHUNK_SIZE=500 uv --directory api run pytest tests/eval` is a different run, printed as such.
+
 ## Ports and a second checkout
 `./set-ports.sh <BASE>` sets client BASE, API BASE+1, Postgres BASE+2, Redis BASE+3, Kafka BASE+4 (for example `3000` here, `4000` in a second checkout). It writes `.env`, `api/.env`, `client/.env` (`API_URL` for a client run on the host, on the new API port) and, if the development env file exists, its `CORS_ORIGINS` line. `client/.env.development` keeps `http://api:3001`: the container port never changes. Restart the stack afterwards.
 

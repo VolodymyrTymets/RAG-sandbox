@@ -43,3 +43,6 @@ These add pytest mechanics to the language-neutral rules in `testing.md`; if the
 
 ## Bugs
 19. A bug fix starts with a test that fails for the right reason (`fix-bug` skill); show the failing run and the passing run.
+
+## Levels
+20. **`tests/eval/` is the eval level** (ADR-129): it uses a real model and takes minutes, so it is collected only when a command-line path points into it, never by a `-m` expression. A test there prints scores and fails only on an invalid setup (a broken setup is a failure, never a skip); it sets no quality floor until the baseline exists (5.6).

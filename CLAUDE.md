@@ -15,6 +15,7 @@ to `.claude/rules/`, `docs/`, or a skill and leave a pointer.
 | build | `none` |
 | dev server | `docker compose up -d --build` (db, redis, kafka, api, worker, client; needs `api/.env.development`, see RUNBOOK) |
 | e2e | `uv --directory api run pytest -m e2e` (needs Docker) |
+| eval | `uv --directory api run pytest tests/eval` (needs Docker, Ollama with bge-m3 and the corpus; about 9 minutes; a plain `pytest` never collects it, ADR-129) |
 | typecheck (py) | `uv --directory api run mypy` |
 | format (py) | `uv --directory api run ruff format --check .` |
 | install (ts) | `pnpm --dir client install --frozen-lockfile` |
@@ -105,6 +106,7 @@ Dependency manager: **uv (py, api/), pnpm (ts, client/)**. Runtime pinned by **a
 - Architecture: @docs/ARCHITECTURE.md
 - Product goals & priorities (tie-breaker for judgement calls): @docs/BUSINESS_MODEL.md
 - Domain terms: @docs/DOMAIN_GLOSSARY.md
+- Evaluation metrics and the log of eval runs: @docs/EVALUATION.md
 - Settled decisions: `docs/decisions/`
 - Agent tooling & MCP policy: @docs/AGENT_TOOLING.md
 - How to run things and what goes wrong: `docs/RUNBOOK.md` — read it when a command or the environment fails

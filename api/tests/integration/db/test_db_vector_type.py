@@ -33,7 +33,7 @@ async def probe(database_url: str) -> AsyncIterator[Probe]:
     created = create_engine(Settings(database_url=database_url))
     assert created is not None
     # A schema generated here, never taken from input: the only one this test drops.
-    schema = f"poc_vector_type_{uuid.uuid4().hex[:8]}"
+    schema = f"rag_vector_type_{uuid.uuid4().hex[:8]}"
     async with created.begin() as connection:
         await connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         await connection.execute(text(f'CREATE SCHEMA "{schema}"'))

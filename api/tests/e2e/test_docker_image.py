@@ -33,7 +33,7 @@ from app.seeds.items.init_admin import DEV_SEED_PASSWORD
 from app.seeds.items.init_client import CLIENTS
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-IMAGE_REPOSITORY = "poc-base-image-test"
+IMAGE_REPOSITORY = "rag-base-image-test"
 HOST_ALIAS = "host.docker.internal"
 CONTAINER_PORT = "3001/tcp"
 WAIT_SECONDS = 90.0
