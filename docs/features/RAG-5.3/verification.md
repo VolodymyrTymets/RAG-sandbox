@@ -53,8 +53,10 @@ The message does not print the address (ADR-120), so the proof that the variable
 ## AC8: the review command, unchanged
 `uv --directory api run python -m app.cli --review-golden-dataset` on the committed dataset and the real corpus: exit 0, "46 cases: 40 answerable, 6 not answerable; 0 with a PROBLEM." `test_dataset_reviewer.py` and `test_cli_review_golden_dataset.py` are unchanged and pass.
 
+## AC10: a second run
+`uv --directory api run pytest tests/eval -q` again on the same machine and settings: exit 0, 1 passed in 525.58s (8m45s). The lines `stored ... documents, ... chunks`, `scored`, `recall@5`, `MRR@5` and the eight misses are identical to the first run (`diff` of the extracted lines printed no difference): 193 documents, 6489 chunks, recall@5 = 0.8000, MRR@5 = 0.6875.
+
 ## Not verified
-- AC10 (two runs print the same numbers): the second full run was still running when the PR was opened; its result is added here and to the PR when it ends.
 - The `/review-pr` self-review had not run when the PR was opened.
 - AC9 (the scores in a JUnit report) and the cloud-tracing half of AC7: the code is there (`record_property`, `forbid_cloud_tracing` in the module fixture) but neither was exercised, so both boxes stay unticked.
 - Not run in a GitHub Action (the workflow file is out of scope, T4); the Postgres-down case of the eval test was not run for real (Docker was up).
