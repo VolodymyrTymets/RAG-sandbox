@@ -269,3 +269,23 @@ async def test_the_report_gives_the_means_the_counts_and_the_cases_left_out(
         "no answer relevancy mark for:",
         "  q001: question q001",
     ]
+
+
+async def test_the_progress_callback_is_called_after_each_case_with_the_count(
+    tmp_path: Path,
+) -> None:
+    answerer = FakeAnswerer(
+        {
+            "question q001": given("a1"),
+            "question q002": given(NOT_FOUND_TEXT, refused=True),
+        }
+    )
+    judge = FakeJudge({"a1": AnswerMarks(1.0, 1.0, 1.0)})
+    seen: list[tuple[int, int]] = []
+
+    await AnswerScorer(answerer, judge).score(
+        dataset(tmp_path, case("q001"), case("q002"), off_topic("q009")),
+        on_case=lambda done, of: seen.append((done, of)),
+    )
+
+    assert seen == [(1, 2), (2, 2)]

@@ -6,7 +6,7 @@ its marks. The judge is handed in, so this module holds no model and no Ragas: t
 A mark the judge could not give is `None`, left out of that metric's mean and counted, never turned into 0 (D5).
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -120,8 +120,14 @@ class AnswerScorer:
         self._answerer = answerer
         self._judge = judge
 
-    async def score(self, dataset: GoldenDataset) -> AnswerReport:
+    async def score(
+        self,
+        dataset: GoldenDataset,
+        on_case: Callable[[int, int], None] | None = None,
+    ) -> AnswerReport:
         """Asks and judges one case after the other, so the order and the load are the same every run.
+
+        `on_case(done, of)` is called after each case, so a run of half an hour can say how far it is.
 
         Raises `NothingToScoreError` when no case got a single mark: a judge that is wrong or a chat that refuses everything is a
         failed run, not a report of "n/a".
@@ -130,15 +136,18 @@ class AnswerScorer:
         if not answerable:
             raise NothingToScoreError("the dataset has no answerable case")
         scores = []
-        for case in answerable:
+        for done, case in enumerate(answerable, start=1):
             answer = await self._answerer.answer(case.question)
             if answer.refused:
                 scores.append(AnswerScore(case, answer, None))
-                continue
-            sample = AnswerSample(
-                case.question, answer.text, answer.contexts, case.expected_answer
-            )
-            scores.append(AnswerScore(case, answer, await self._judge.judge(sample)))
+            else:
+                sample = AnswerSample(
+                    case.question, answer.text, answer.contexts, case.expected_answer
+                )
+                judged = await self._judge.judge(sample)
+                scores.append(AnswerScore(case, answer, judged))
+            if on_case is not None:
+                on_case(done, len(answerable))
         report = AnswerReport(tuple(scores), len(dataset.cases) - len(answerable))
         if all(report.mean(metric) is None for metric in METRICS):
             raise NothingToScoreError(
