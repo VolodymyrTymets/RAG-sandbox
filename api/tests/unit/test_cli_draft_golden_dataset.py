@@ -15,7 +15,7 @@ from utils.drafting import (
 from app.cli import draft_golden_dataset, main
 from app.cli.draft_golden_dataset import ModelProvider
 from app.config import Settings
-from app.services.eval.golden_dataset_file import load_golden_dataset
+from app.services.eval.golden_dataset_file import GoldenDatasetFile
 
 
 def run(
@@ -58,7 +58,7 @@ def test_it_writes_the_file_prints_the_counts_and_exits_zero(
     captured = capsys.readouterr()
     assert (status, captured.err) == (0, "")
     assert captured.out == f"drafted 2 answerable and 6 not-answerable cases to {out}\n"
-    dataset = load_golden_dataset(out)
+    dataset = GoldenDatasetFile.load(out)
     assert (dataset.meta.seed, dataset.meta.reviewed, dataset.meta.chat_model) == (
         7,
         False,
@@ -95,7 +95,7 @@ def test_force_replaces_an_existing_file(tmp_path: Path) -> None:
     status = run(tmp_path, _corpus(tmp_path, 3), good_provider(), out=out, force=True)
 
     assert status == 0
-    assert len(load_golden_dataset(out).cases) == 8
+    assert len(GoldenDatasetFile.load(out).cases) == 8
 
 
 def test_a_model_that_is_down_is_one_stderr_line_and_no_file(
@@ -179,7 +179,7 @@ def test_main_passes_the_flags_on(
         models_factory=lambda _settings: good_provider(),
     )
 
-    dataset = load_golden_dataset(out)
+    dataset = GoldenDatasetFile.load(out)
     assert (status, dataset.meta.seed, len(dataset.cases)) == (0, 3, 46)
 
 

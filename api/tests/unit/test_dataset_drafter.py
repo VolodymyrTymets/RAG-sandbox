@@ -18,7 +18,6 @@ from app.services.eval.dataset_drafter import (
     DraftModelUnavailableError,
     DraftRejectedError,
     DraftReply,
-    copies_passage,
 )
 from app.services.eval.passage_picker import Passage
 
@@ -146,7 +145,7 @@ def test_nothing_the_model_wrote_or_read_is_logged(
     ],
 )
 def test_copying_means_eight_words_in_a_row(question: str, expected: bool) -> None:
-    assert copies_passage(question, PASSAGE.content) is expected
+    assert DatasetDrafter.copies_passage(question, PASSAGE.content) is expected
 
 
 def test_a_reply_the_case_schema_refuses_is_retried_and_never_quoted() -> None:

@@ -21,33 +21,38 @@ class GoldenDatasetError(RuntimeError):
     """The file is missing, is not JSON, or does not match the schema. The message says which, never what the file holds."""
 
 
-def render_golden_dataset(dataset: GoldenDataset) -> str:
-    return (
-        json.dumps(dataset.model_dump(mode="json"), indent=2, ensure_ascii=False) + "\n"
-    )
+class GoldenDatasetFile:
+    @staticmethod
+    def render(dataset: GoldenDataset) -> str:
+        return (
+            json.dumps(dataset.model_dump(mode="json"), indent=2, ensure_ascii=False)
+            + "\n"
+        )
 
+    @staticmethod
+    def load(path: Path = GOLDEN_DATASET_PATH) -> GoldenDataset:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as error:
+            raise GoldenDatasetError(
+                f"cannot read the golden dataset at {path}"
+            ) from error
+        try:
+            return GoldenDataset.model_validate_json(text)
+        except ValidationError as error:
+            # The count and the first location, not the values: a case holds docs text and questions (rule D8).
+            first = error.errors()[0]["loc"]
+            raise GoldenDatasetError(
+                f"{path} is not a valid golden dataset: {error.error_count()} error(s), first at {list(first)}"
+            ) from error
 
-def load_golden_dataset(path: Path = GOLDEN_DATASET_PATH) -> GoldenDataset:
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as error:
-        raise GoldenDatasetError(f"cannot read the golden dataset at {path}") from error
-    try:
-        return GoldenDataset.model_validate_json(text)
-    except ValidationError as error:
-        # The count and the first location, not the values: a case holds docs text and questions (rule D8).
-        first = error.errors()[0]["loc"]
-        raise GoldenDatasetError(
-            f"{path} is not a valid golden dataset: {error.error_count()} error(s), first at {list(first)}"
-        ) from error
-
-
-def write_golden_dataset(dataset: GoldenDataset, path: Path) -> None:
-    """Writes to a temporary file in the same folder, then renames, so a failure never leaves a half-written file."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    try:
-        temporary.write_text(render_golden_dataset(dataset), encoding="utf-8")
-        temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    @staticmethod
+    def write(dataset: GoldenDataset, path: Path) -> None:
+        """Writes to a temporary file in the same folder, then renames, so a failure never leaves a half-written file."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+        try:
+            temporary.write_text(GoldenDatasetFile.render(dataset), encoding="utf-8")
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)

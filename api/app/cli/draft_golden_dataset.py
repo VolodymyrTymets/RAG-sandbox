@@ -19,11 +19,10 @@ from app.services.eval.dataset_drafter import (
     DraftRejectedError,
     StructuredModel,
 )
-from app.services.eval.golden_dataset_file import write_golden_dataset
+from app.services.eval.golden_dataset_file import GoldenDatasetFile
 from app.services.eval.passage_picker import (
     NotEnoughPassagesError,
     PassagePicker,
-    corpus_digest,
 )
 
 ANSWERABLE_COUNT = 40
@@ -63,7 +62,7 @@ def draft_golden_dataset(
             MarkdownChunker(size=settings.chunk_size, overlap=settings.chunk_overlap)
         )
         passages = picker.pick(settings.corpus_dir, count, seed)
-        digest = corpus_digest(settings.corpus_dir)
+        digest = PassagePicker.corpus_digest(settings.corpus_dir)
         cases = DatasetDrafter(model_factory(settings)).draft(passages)
     except (
         OSError,
@@ -86,7 +85,7 @@ def draft_golden_dataset(
         cases=cases,
     )
     try:
-        write_golden_dataset(dataset, out)
+        GoldenDatasetFile.write(dataset, out)
     except OSError as error:
         sys.stderr.write(f"cannot write {out}: {error.strerror or error}\n")
         return 1

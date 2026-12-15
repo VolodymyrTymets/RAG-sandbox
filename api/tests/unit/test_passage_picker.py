@@ -9,7 +9,6 @@ from app.services.eval.passage_picker import (
     MIN_CHUNK_LENGTH,
     NotEnoughPassagesError,
     PassagePicker,
-    corpus_digest,
 )
 
 SENTENCE = "A provider is a class that Nest can inject as a dependency into other classes of the application."
@@ -91,11 +90,11 @@ def test_too_few_eligible_files_is_an_error(tmp_path: Path) -> None:
 
 def test_the_digest_changes_when_a_file_changes(tmp_path: Path) -> None:
     corpus = corpus_of(tmp_path, {"a.md": "one"})
-    before = corpus_digest(corpus)
+    before = PassagePicker.corpus_digest(corpus)
 
     (corpus / "a.md").write_text("two", encoding="utf-8")
 
-    assert corpus_digest(corpus) != before
+    assert PassagePicker.corpus_digest(corpus) != before
 
 
 def test_a_code_line_outside_a_fence_is_not_an_excerpt() -> None:

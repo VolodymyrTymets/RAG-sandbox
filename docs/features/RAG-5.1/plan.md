@@ -25,7 +25,7 @@ New: a feature folder `eval` (rule 5 of `api-project-structure.md` allows it, no
 ### R1 — Dataset schema and loader (S)
 - files: `api/app/schemas/eval/__init__.py`, `api/app/services/eval/__init__.py`, `api/app/models/eval/__init__.py` (new, docstring
   only: the layout test wants the same folders in all three packages; no model, so `app/models/__init__.py` is untouched),
-  `api/app/services/eval/golden_dataset_file.py` (new: `load_golden_dataset(path)`; schemas do no file I/O, gate advisory 2026-12-15),
+  `api/app/services/eval/golden_dataset_file.py` (new: class `GoldenDatasetFile` with static `load`, `write`, `render`; schemas do no file I/O, gate advisory 2026-12-15),
   `api/app/schemas/eval/golden_dataset.py` (new: `GoldenSource`, `GoldenCase`,
   `GoldenMeta`, `GoldenDataset`; validators: answerable iff 1 source; unique ids; not-answerable has
   none), `api/tests/unit/test_feature_layout.py` (change: `FEATURES` + `eval`), `.claude/rules/api-project-structure.md` (change: table row;
@@ -38,10 +38,8 @@ New: a feature folder `eval` (rule 5 of `api-project-structure.md` allows it, no
 - risk: none.
 
 ### R2 — Passage picker (M)
-- files: `api/app/services/embedding/corpus_publisher.py` (change, a named extraction: `list_corpus` becomes a module-level
-  function `list_corpus_files(corpus_dir)` that the method calls, same rules and errors, so the picker does not copy them; its existing
-  tests in `test_corpus_publisher.py` pass unchanged and are the check), `api/app/services/eval/passage_picker.py` (new: calls
-  `list_corpus_files`, cuts with `MarkdownChunker(size, overlap)` from `Settings`, keeps chunks of at least 300 characters that are not code-only and hold an excerpt (below), picks
+- files: `api/app/services/embedding/corpus_publisher.py` (change: `list_corpus` becomes a `@staticmethod` so the picker calls it without a publisher; per the service-classes rule, no module functions), `api/app/services/eval/passage_picker.py` (new: calls
+  `CorpusPublisherService.list_corpus`, cuts with `MarkdownChunker(size, overlap)` from `Settings`, keeps chunks of at least 300 characters that are not code-only and hold an excerpt (below), picks
   N files and one chunk per file with `random.Random(seed)`; computes the corpus digest). Pure apart from reading files.
 - excerpt rule: `MarkdownChunker` changes text (strips lines, joins with two spaces and a newline: measured by the gate on the real corpus,
   5797 of 6489 chunks are not substrings of their file). So the excerpt is ONE line of 80 to 300 characters, not indented, that is found

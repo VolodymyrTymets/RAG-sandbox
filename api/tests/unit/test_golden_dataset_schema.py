@@ -9,9 +9,7 @@ from pydantic import ValidationError
 from app.schemas.eval.golden_dataset import GoldenDataset
 from app.services.eval.golden_dataset_file import (
     GoldenDatasetError,
-    load_golden_dataset,
-    render_golden_dataset,
-    write_golden_dataset,
+    GoldenDatasetFile,
 )
 
 EXCERPT = "A guard is a class annotated with the @Injectable() decorator, which implements the CanActivate interface."
@@ -107,16 +105,16 @@ def test_a_written_file_loads_back_equal(tmp_path: Path) -> None:
     dataset = GoldenDataset.model_validate(dataset_of(answerable(), not_answerable()))
     path = tmp_path / "eval" / "golden.json"
 
-    write_golden_dataset(dataset, path)
+    GoldenDatasetFile.write(dataset, path)
 
-    assert load_golden_dataset(path) == dataset
-    assert path.read_text(encoding="utf-8") == render_golden_dataset(dataset)
+    assert GoldenDatasetFile.load(path) == dataset
+    assert path.read_text(encoding="utf-8") == GoldenDatasetFile.render(dataset)
     assert [entry.name for entry in path.parent.iterdir()] == ["golden.json"]
 
 
 def test_a_missing_file_is_an_error_that_names_the_path(tmp_path: Path) -> None:
     with pytest.raises(GoldenDatasetError, match="cannot read"):
-        load_golden_dataset(tmp_path / "none.json")
+        GoldenDatasetFile.load(tmp_path / "none.json")
 
 
 def test_an_invalid_file_error_does_not_quote_its_content(tmp_path: Path) -> None:
@@ -124,6 +122,6 @@ def test_an_invalid_file_error_does_not_quote_its_content(tmp_path: Path) -> Non
     path.write_text('{"meta": {}, "cases": [{"question": "SECRET QUESTION"}]}')
 
     with pytest.raises(GoldenDatasetError) as raised:
-        load_golden_dataset(path)
+        GoldenDatasetFile.load(path)
 
     assert "SECRET QUESTION" not in str(raised.value)

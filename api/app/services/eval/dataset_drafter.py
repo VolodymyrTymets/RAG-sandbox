@@ -82,36 +82,36 @@ class DraftRejectedError(RuntimeError):
     """The model gave no valid draft in `MAX_TRIES` tries. The message names the passage's file, never its text."""
 
 
-def _words(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9]+", text.lower())
-
-
-def copies_passage(question: str, passage: str) -> bool:
-    """True when `COPY_WORDS` words of the question appear in a row, in the same order, in the passage."""
-    question_words = _words(question)
-    passage_text = " ".join(_words(passage))
-    return any(
-        " ".join(question_words[start : start + COPY_WORDS]) in passage_text
-        for start in range(len(question_words) - COPY_WORDS + 1)
-    )
-
-
-def _rejection(reply: DraftReply, passage: Passage) -> str | None:
-    """Why the draft cannot be used, in words the model can act on, or None when it can."""
-    question = reply.question.strip()
-    if not question or not reply.answer.strip() or len(question) > 2000:
-        return "the question or the answer was empty or too long"
-    if any(word in question.lower() for word in _FORBIDDEN_WORDS):
-        return "the question mentioned the passage or the text"
-    if copies_passage(question, passage.content):
-        return f"the question copied {COPY_WORDS} or more words of the passage in a row"
-    return None
-
-
 class DatasetDrafter:
     def __init__(self, model_for: Callable[[type[BaseModel]], StructuredModel]) -> None:
         self._answerable = model_for(DraftReply)
         self._question = model_for(QuestionReply)
+
+    @staticmethod
+    def words(text: str) -> list[str]:
+        return re.findall(r"[a-z0-9]+", text.lower())
+
+    @staticmethod
+    def copies_passage(question: str, passage: str) -> bool:
+        """True when `COPY_WORDS` words of the question appear in a row, in the same order, in the passage."""
+        question_words = DatasetDrafter.words(question)
+        passage_text = " ".join(DatasetDrafter.words(passage))
+        return any(
+            " ".join(question_words[start : start + COPY_WORDS]) in passage_text
+            for start in range(len(question_words) - COPY_WORDS + 1)
+        )
+
+    @staticmethod
+    def _rejection(reply: DraftReply, passage: Passage) -> str | None:
+        """Why the draft cannot be used, in words the model can act on, or None when it can."""
+        question = reply.question.strip()
+        if not question or not reply.answer.strip() or len(question) > 2000:
+            return "the question or the answer was empty or too long"
+        if any(word in question.lower() for word in _FORBIDDEN_WORDS):
+            return "the question mentioned the passage or the text"
+        if DatasetDrafter.copies_passage(question, passage.content):
+            return f"the question copied {COPY_WORDS} or more words of the passage in a row"
+        return None
 
     def _invoke(self, model: StructuredModel, prompt: str) -> object:
         try:
@@ -135,7 +135,7 @@ class DatasetDrafter:
                 # `ValidationError` is a `ValueError`. Its text would carry the model's reply, so only a fixed reason is kept (D8).
                 reason = "the reply did not match the schema"
             else:
-                rejected = _rejection(reply, passage)
+                rejected = self._rejection(reply, passage)
                 if rejected is None:
                     try:
                         return GoldenCase(
