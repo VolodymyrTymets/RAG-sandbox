@@ -23,6 +23,9 @@ class FakeTrace:
     outcome: Outcome | None = None
     # Set on `end`, so a test of a client that left waits on it with a limit.
     ended: asyncio.Event = field(default_factory=asyncio.Event)
+    # The order in which the steps after the model's tokens were reported.
+    steps: list[str] = field(default_factory=list)
+    generated: str | None = None
 
     def retrieved(self, chunks: Sequence[TracedChunk]) -> None:
         self.chunks = list(chunks)
@@ -36,7 +39,12 @@ class FakeTrace:
     def first_token(self) -> None:
         self.first_tokens += 1
 
+    def generation_ended(self, answer: str) -> None:
+        self.generated = answer
+        self.steps.append("generation_ended")
+
     def stored(self, session_id: str) -> None:
+        self.steps.append("stored")
         self.session_id = session_id
 
     def end(self, answer: str, outcome: Outcome) -> None:

@@ -184,6 +184,8 @@ async def stream_chat(
         )
         return
     answer_text = "".join(pieces)
+    # Before the turn is stored: the generation step is the model's time only.
+    turn.trace.generation_ended(answer_text)
     entries = service.sources(answer_text, turn.chunks)
     try:
         session_id = await history.record_turn(

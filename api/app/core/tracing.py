@@ -50,6 +50,10 @@ class ChatTrace(Protocol):
 
     def first_token(self) -> None: ...
 
+    def generation_ended(self, answer: str) -> None:
+        """The model has finished, so what comes after it is not part of its time."""
+        ...
+
     def stored(self, session_id: str) -> None:
         """The chat the turn was stored in, which a new chat only has now."""
         ...
@@ -77,6 +81,9 @@ class _NoopTrace:
         pass
 
     def first_token(self) -> None:
+        pass
+
+    def generation_ended(self, answer: str) -> None:
         pass
 
     def stored(self, session_id: str) -> None:
@@ -129,6 +136,13 @@ class _LangfuseTrace:
         if self._generation is not None and not self._got_token:
             self._got_token = True
             self._generation.update(completion_start_time=datetime.now(UTC))
+
+    def generation_ended(self, answer: str) -> None:
+        if self._generation is None:
+            return
+        self._generation.update(output=answer)
+        self._generation.end()
+        self._generation = None
 
     def stored(self, session_id: str) -> None:
         self._root.update(metadata={"session_id": session_id})

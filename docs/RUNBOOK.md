@@ -74,7 +74,7 @@ First time:
    LANGFUSE_SECRET_KEY=<LANGFUSE_INIT_PROJECT_SECRET_KEY>
    ```
    `localhost:3030` is right only for your browser and for an API run on the host (`api/.env`); inside the API container `localhost` is the container itself.
-3. `docker compose --profile tracing up -d --build`, then `docker compose --profile tracing ps` until the `langfuse-*` services are up (`set-ports.sh` moves the UI's port).
+3. `docker compose --profile tracing up -d --build`, then `docker compose --profile tracing ps` until the `langfuse-*` services are up The UI is on port 3030 until `./set-ports.sh <BASE>` is run, which puts it at BASE+5 (`EXPOSE_LANGFUSE_PORT` in `.env`). That script does not edit `LANGFUSE_BASE_URL` in `api/.env`: for an API run on the host, change its port by hand.
 
 Open `http://localhost:3030` and sign in. Each chat question that reaches retrieval is a trace named `chat`: `retrieval` (the chunks and their distances) and `generation` (the prompt, the answer, time to first token). A question with no chunk near enough has no `generation`. A failed answer is marked `ERROR`, an abandoned one `WARNING`.
 

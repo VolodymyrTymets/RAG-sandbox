@@ -446,6 +446,11 @@ async def test_an_answered_question_is_traced_with_its_chunks_prompt_and_answer(
     ]
     assert trace.first_tokens == 2
     assert (trace.answer, trace.outcome) == ("A guard decides", "ok")
+    # The model's step closes before the turn is stored, so a slow database is not shown as a slow model.
+    assert (trace.generated, trace.steps) == (
+        "A guard decides",
+        ["generation_ended", "stored"],
+    )
 
 
 async def test_a_question_with_no_chunk_is_traced_without_a_generation() -> None:
@@ -492,6 +497,17 @@ async def test_a_turn_that_cannot_be_stored_is_traced_as_an_error() -> None:
     app, tracer = make_traced_app(FakeRetriever([CHUNK]), FakeModel(["ok"]), history)
 
     await post(app, json=QUESTION, headers=auth_header())
+
+    (trace,) = tracer.traces
+    assert (trace.answer, trace.outcome) == ("ok", "error")
+
+
+async def test_an_unexpected_error_while_storing_is_traced_as_an_error() -> None:
+    history = FakeHistory(error=RuntimeError("bug"))
+    app, tracer = make_traced_app(FakeRetriever([CHUNK]), FakeModel(["ok"]), history)
+
+    async with running_client(app, raise_app_exceptions=False) as client:
+        await client.post(PATH, json=QUESTION, headers=auth_header())
 
     (trace,) = tracer.traces
     assert (trace.answer, trace.outcome) == ("ok", "error")

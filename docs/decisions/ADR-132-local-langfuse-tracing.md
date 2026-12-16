@@ -9,7 +9,7 @@
 A chat answer left no record of which chunks were found, at what distance, what the model was asked and how long each step took, and run 0 (5.6) needs a p95 latency. Everything runs locally (P1) on a 16 GB machine (P4).
 
 ## Decision
-- **Langfuse server v4 in `docker-compose.yml`, under the profile `tracing`:** web, worker and their own Postgres, ClickHouse, Redis and MinIO, with pinned images (MinIO by digest: the image upstream uses publishes no free version tags). Only the web UI is published, on `127.0.0.1`; the other five are on an `internal: true` network. Telemetry and sign-up are off. Its secrets come from the git-ignored `.env.langfuse`.
+- **Langfuse server v4 in `docker-compose.yml`, under the profile `tracing`:** web, worker and their own Postgres, ClickHouse, Redis and MinIO, with pinned images (Redis only to its major version; MinIO by digest: the image upstream uses publishes no free version tags). Only the web UI is published, on `127.0.0.1`; the other five are on an `internal: true` network. Telemetry and sign-up are off. Its secrets come from the git-ignored `.env.langfuse`.
 - **Opt-in twice:** the services start only with `--profile tracing`, and the API traces only when `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are all set. Some of the three stops the boot.
 - **Only a local address:** `localhost`, `127.0.0.1`, `host.docker.internal` or `langfuse-web`, without credentials in the URL. Anything else stops the boot, because the SDK's own default is the cloud.
 - **The `langfuse` SDK behind our own seam** (`app/core/tracing.py`: `ChatTracer`, `ChatTrace`), with its own OpenTelemetry provider. Without one the SDK takes the global provider, and other libraries' spans would go to Langfuse.

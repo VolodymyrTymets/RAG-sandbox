@@ -63,6 +63,7 @@ async def test_an_answered_chat_is_one_trace_with_its_two_steps(
     trace.retrieved([CHUNK])
     trace.generation_started("qwen3:8b", PROMPT)
     trace.first_token()
+    trace.generation_ended("A class.")
     trace.stored("s9")
     trace.end("A class.", "ok")
     trace.end("ignored", "error")
@@ -99,6 +100,9 @@ async def test_an_answered_chat_is_one_trace_with_its_two_steps(
     assert json.loads(str(attribute(generation, "input"))) == PROMPT
     assert attribute(generation, "output") == "A class."
     assert attribute(generation, "completion_start_time") is not None
+    assert generation.end_time is not None
+    assert chat.end_time is not None
+    assert generation.end_time < chat.end_time
     # The SDK must not have taken the global provider.
     assert otel_trace.get_tracer_provider() is global_provider
 
