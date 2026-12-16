@@ -22,6 +22,7 @@ from app.core.errors import ForbiddenError, UnauthorizedError
 from app.core.health import build_probes
 from app.core.queue import QueueClient
 from app.core.security import TokenClaims, TokenType, verify_token
+from app.core.tracing import ChatTracer
 from app.models import AccountRoleType
 from app.services.auth.account import AccountService
 from app.services.auth.account_profile import AccountProfileService
@@ -55,6 +56,12 @@ def get_queue(request: Request) -> QueueClient:
     """The queue a route or service enqueues jobs on (task 6.1); tests override it with `FakeQueue`."""
     queue: QueueClient = request.app.state.queue
     return queue
+
+
+def get_tracer(request: Request) -> ChatTracer:
+    """The tracer of the chat (RAG-5.5): Langfuse or nothing; tests override it with `FakeTracer`."""
+    tracer: ChatTracer = request.app.state.tracer
+    return tracer
 
 
 def get_health_service(
