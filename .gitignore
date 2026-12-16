@@ -9,6 +9,10 @@
 # Host ports for docker compose, written by ./set-ports.sh
 .env
 
+# Env files hold secrets, such as .env.langfuse (RAG-5.5); only the examples are committed.
+.env.*
+!.env*.example
+
 # api/assets/ holds the corpus fetched by ./fetch-corpus.sh (ADR-114), never committed; the script also stages in .corpus.tmp.*
 /api/assets/
 /.corpus.tmp.*
