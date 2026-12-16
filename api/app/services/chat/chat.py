@@ -64,6 +64,12 @@ class ChatService:
         """What the finished `answer` lists as its sources (ADR-122)."""
         return list_sources(answer, chunks)
 
+    def prompt(
+        self, question: str, chunks: Sequence[RetrievedChunk]
+    ) -> list[BaseMessage]:
+        """What the model is given for these chunks; a trace shows it (RAG-5.5)."""
+        return build_messages(question, chunks)
+
     async def stream_answer(
         self, question: str, chunks: list[RetrievedChunk]
     ) -> AsyncGenerator[str]:
@@ -76,7 +82,7 @@ class ChatService:
         if not chunks:
             yield NOT_FOUND_TEXT
             return
-        stream = self._model.astream(build_messages(question, chunks))
+        stream = self._model.astream(self.prompt(question, chunks))
         answered = False
         try:
             async for piece in stream:

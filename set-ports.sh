@@ -3,7 +3,8 @@
 # Writes ./.env (read by docker compose for the ${EXPOSE_*} ports), api/.env (a local, non-docker API run), client/.env (API_URL
 # for a local, non-docker client run) and, when it exists, CORS_ORIGINS in api/.env.development. Container-internal ports
 # (3000, 3001, 5432, 6379, 9092) never change, so client/.env.development (API_URL=http://api:3001) is never touched.
-# Usage: ./set-ports.sh <BASE_PORT>     (3000 gives client 3000, API 3001, Postgres 3002, Redis 3003, Kafka 3004)
+# Usage: ./set-ports.sh <BASE_PORT>     (3000 gives client 3000, API 3001, Postgres 3002, Redis 3003, Kafka 3004,
+# Langfuse 3005)
 set -eu
 
 # Work relative to this script (the repo root), not the caller's directory: from a
@@ -14,7 +15,7 @@ usage() {
   echo "Usage: ./set-ports.sh <BASE_PORT>" >&2
   echo "BASE_PORT must be a whole number, 1024-65530." >&2
   echo "Derives CLIENT_PORT (=BASE), API_PORT (=BASE+1), POSTGRES_PORT (=BASE+2)," >&2
-  echo "REDIS_PORT (=BASE+3) and KAFKA_PORT (=BASE+4): the host-side ports of this stack." >&2
+  echo "REDIS_PORT (=BASE+3), KAFKA_PORT (=BASE+4) and LANGFUSE_PORT (=BASE+5): the host-side ports of this stack." >&2
   exit 1
 }
 
@@ -31,6 +32,7 @@ API_PORT=$((BASE_PORT + 1))
 POSTGRES_PORT=$((BASE_PORT + 2))
 REDIS_PORT=$((BASE_PORT + 3))
 KAFKA_PORT=$((BASE_PORT + 4))
+LANGFUSE_PORT=$((BASE_PORT + 5))
 CLIENT_ORIGIN="http://localhost:$CLIENT_PORT"
 
 # Sets KEY=VALUE in FILE: replaces an existing KEY= line, appends otherwise. One awk pass,
@@ -72,6 +74,7 @@ echo "  API_PORT=$API_PORT"
 echo "  POSTGRES_PORT=$POSTGRES_PORT"
 echo "  REDIS_PORT=$REDIS_PORT"
 echo "  KAFKA_PORT=$KAFKA_PORT"
+echo "  LANGFUSE_PORT=$LANGFUSE_PORT"
 
 echo "Writing $PWD/.env (docker compose host ports)..."
 # EXPOSE_* (compose's published host ports) are named apart from PORT and REDIS_PORT (the
@@ -81,6 +84,7 @@ set_kv "$PWD/.env" EXPOSE_API_PORT "$API_PORT"
 set_kv "$PWD/.env" EXPOSE_POSTGRES_PORT "$POSTGRES_PORT"
 set_kv "$PWD/.env" EXPOSE_REDIS_PORT "$REDIS_PORT"
 set_kv "$PWD/.env" EXPOSE_KAFKA_PORT "$KAFKA_PORT"
+set_kv "$PWD/.env" EXPOSE_LANGFUSE_PORT "$LANGFUSE_PORT"
 
 echo "Writing $PWD/api/.env (local, non-docker API run)..."
 # A local run dials Postgres, Redis and Kafka on their published host ports, which just changed;

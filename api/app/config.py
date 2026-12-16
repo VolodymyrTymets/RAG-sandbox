@@ -36,6 +36,12 @@ def parse_cors_origins(raw: str | None) -> list[str]:
 
 DEFAULT_FILE_ALLOWED_MIME_TYPES = ("image/jpeg", "image/png")
 
+# Rule P1: traces hold questions, chunks and answers, so the only Langfuse the app may send them to is one on this
+# machine: by its loopback names, from a container through the host, or by the compose service name.
+LOCAL_LANGFUSE_HOSTS = frozenset(
+    {"localhost", "127.0.0.1", "host.docker.internal", "langfuse-web"}
+)
+
 
 def _normalise_mime_type(item: str) -> str:
     # The same rule FileAssertService applies to an upload: `image/PNG; charset=x` is `image/png`.
@@ -228,6 +234,48 @@ class Settings(BaseSettings):
     chunk_overlap: int = Field(default=200, ge=0)
     # RAG-3.4. How many chunks go to Ollama in one embedding call. It changes speed and memory, not the vectors.
     embedding_batch_size: int = Field(default=32, ge=1)
+
+    # RAG-5.5. Tracing of the chat to a local Langfuse. All three unset means tracing is off.
+    langfuse_base_url: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    langfuse_public_key: Annotated[
+        SecretStr | None, BeforeValidator(_blank_to_none)
+    ] = None
+    langfuse_secret_key: Annotated[
+        SecretStr | None, BeforeValidator(_blank_to_none)
+    ] = None
+
+    @field_validator("langfuse_base_url")
+    @classmethod
+    def _require_local_langfuse(cls, value: str | None) -> str | None:
+        # The message never echoes the value: a URL can carry credentials.
+        if value is None:
+            return value
+        parts = urlsplit(value)
+        if (
+            parts.scheme not in ("http", "https")
+            or "@" in parts.netloc
+            or parts.hostname not in LOCAL_LANGFUSE_HOSTS
+        ):
+            allowed = ", ".join(sorted(LOCAL_LANGFUSE_HOSTS))
+            raise ValueError(
+                f"must be an http:// or https:// URL of a local Langfuse ({allowed})"
+            )
+        return value
+
+    @model_validator(mode="after")
+    def _require_all_langfuse_settings_or_none(self) -> Self:
+        values = {
+            "langfuse_base_url": self.langfuse_base_url,
+            "langfuse_public_key": self.langfuse_public_key,
+            "langfuse_secret_key": self.langfuse_secret_key,
+        }
+        missing = [name for name, value in values.items() if value is None]
+        if missing and len(missing) != len(values):
+            raise ValueError(
+                "tracing needs all three Langfuse settings or none; missing: "
+                + ", ".join(missing)
+            )
+        return self
 
     @model_validator(mode="after")
     def _require_overlap_below_size(self) -> Self:

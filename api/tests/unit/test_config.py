@@ -708,3 +708,65 @@ def test_an_embedding_batch_size_of_zero_is_refused(
     # Act / Assert
     with pytest.raises(ValidationError, match="embedding_batch_size"):
         Settings()
+
+
+def test_tracing_is_off_by_default() -> None:
+    settings = Settings()
+
+    assert settings.langfuse_base_url is None
+    assert settings.langfuse_public_key is None
+    assert settings.langfuse_secret_key is None
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://localhost:3030",
+        "http://127.0.0.1:3030",
+        "http://host.docker.internal:3030",
+        "http://langfuse-web:3000",
+    ],
+)
+def test_a_local_langfuse_is_accepted(
+    monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    monkeypatch.setenv("LANGFUSE_BASE_URL", url)
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-test")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-test")
+
+    assert Settings().langfuse_base_url == url
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://cloud.langfuse.com",
+        "http://localhost.example.com:3030",
+        "http://user:hunter2@localhost:3030",
+        "localhost:3030",
+    ],
+)
+def test_any_other_langfuse_address_is_refused_without_echoing_it(
+    monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    monkeypatch.setenv("LANGFUSE_BASE_URL", url)
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-test")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-test")
+
+    with pytest.raises(ValidationError, match="langfuse_base_url") as caught:
+        Settings()
+
+    assert url not in str(caught.value)
+
+
+def test_some_of_the_langfuse_settings_are_refused_by_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-hunter2")
+
+    with pytest.raises(ValidationError) as caught:
+        Settings()
+
+    message = str(caught.value)
+    assert "missing: langfuse_base_url, langfuse_secret_key" in message
+    assert "hunter2" not in message

@@ -43,6 +43,8 @@
 | Score history | `api/eval/scores.json`, `ScoreHistory` | the committed list of full eval runs, oldest first, with their settings and six scores (ADR-131) | the log tables of `EVALUATION.md`, typed for reading |
 | Mean score | `ScoreEntry.mean_score` | the plain average of the six scores of one run | the mean of one metric over the cases |
 | New baseline entry | `ScoreEntry.new_baseline_reason` | an entry that is not compared with the one before because settings or dataset were changed on purpose; it starts a new series | run 0, the frozen baseline (5.6) |
+| Trace | `ChatTrace`, a Langfuse trace named `chat` | the record of one chat request that reached retrieval: its steps, their text and durations (ADR-132) | a stored `ChatMessage`, which the app keeps and shows to the user |
+| Observation | `retrieval`, `generation` | one timed step inside a trace | a Kafka event |
 | Baseline (planned) | none yet | run 0, the simple RAG with frozen settings | |
 
 ## Status/enum vocabularies

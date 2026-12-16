@@ -163,11 +163,162 @@ services:
     networks:
       - my_network
 
+  # Langfuse: local traces of the chat (RAG-5.5, ADR-132). Off unless asked for:
+  #   cp .env.langfuse.example .env.langfuse      # then replace every change-me value
+  #   docker compose --profile tracing up -d
+  # Six containers of their own, so the app's Postgres, Redis and volumes are not touched. Only the UI is published, on
+  # 127.0.0.1. All but the UI sit on a network with no way out; the UI also joins my_network so the API can reach it.
+  # Secrets come from .env.langfuse; `required: false` keeps a plain `docker compose up` working without that file.
+  langfuse-web:
+    image: docker.io/langfuse/langfuse:4.99.0
+    profiles: [tracing]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${EXPOSE_LANGFUSE_PORT:-3030}:3000"
+    env_file: &langfuse-env-file
+      - path: .env.langfuse
+        required: false
+    environment:
+      <<: &langfuse-env
+        # P1: nothing about this installation is sent to Langfuse.
+        TELEMETRY_ENABLED: "false"
+        LANGFUSE_DISABLE_SIGNUP_ONBOARDING: "true"
+        CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+        CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+        CLICKHOUSE_CLUSTER_ENABLED: "false"
+        REDIS_HOST: langfuse-redis
+        REDIS_PORT: "6379"
+        LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+        LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+        LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+        LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+        LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+        LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+        LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+        LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+        LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+        LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+      NEXTAUTH_URL: http://localhost:${EXPOSE_LANGFUSE_PORT:-3030}
+      AUTH_DISABLE_SIGNUP: "true"
+      # Next.js listens on the container's own name otherwise, and the health check dials the loopback address.
+      HOSTNAME: 0.0.0.0
+    depends_on: &langfuse-depends-on
+      langfuse-db:
+        condition: service_healthy
+      langfuse-clickhouse:
+        condition: service_healthy
+      langfuse-redis:
+        condition: service_healthy
+      langfuse-minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3000/api/public/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      # The first start runs the database migrations.
+      start_period: 120s
+    networks:
+      - my_network
+      - langfuse_internal
+
+  langfuse-worker:
+    image: docker.io/langfuse/langfuse-worker:4.99.0
+    profiles: [tracing]
+    restart: unless-stopped
+    env_file: *langfuse-env-file
+    environment: *langfuse-env
+    depends_on: *langfuse-depends-on
+    networks:
+      - langfuse_internal
+
+  langfuse-db:
+    image: postgres:17.6-alpine
+    profiles: [tracing]
+    restart: unless-stopped
+    env_file: *langfuse-env-file
+    environment:
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - langfuse_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - langfuse_internal
+
+  langfuse-clickhouse:
+    image: clickhouse/clickhouse-server:26.3.62.3
+    profiles: [tracing]
+    restart: unless-stopped
+    user: "101:101"
+    env_file: *langfuse-env-file
+    volumes:
+      - langfuse_clickhousedata:/var/lib/clickhouse
+      - langfuse_clickhouselogs:/var/log/clickhouse-server
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:8123/ping || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - langfuse_internal
+
+  langfuse-redis:
+    image: redis:7-alpine
+    profiles: [tracing]
+    restart: unless-stopped
+    env_file: *langfuse-env-file
+    # noeviction: the queue of traces must not be dropped under memory pressure.
+    command: ["sh", "-c", 'exec redis-server --requirepass "$$REDIS_AUTH" --maxmemory-policy noeviction']
+    volumes:
+      - langfuse_redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_AUTH" --no-auth-warning ping | grep -q PONG']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - langfuse_internal
+
+  langfuse-minio:
+    # Upstream Langfuse's image. It publishes no free version tags, so it is pinned by digest.
+    image: cgr.dev/chainguard/minio@sha256:28f164c066f5ed71e8735361910308da83c38782dd239e9a1218f515063a4f9c
+    profiles: [tracing]
+    restart: unless-stopped
+    env_file: *langfuse-env-file
+    entrypoint: ["sh", "-c"]
+    # The folder is the bucket.
+    command: ["mkdir -p /data/langfuse && exec minio server /data"]
+    volumes:
+      - langfuse_miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - langfuse_internal
+
 volumes:
   pgvectordata:
   redisdata:
   kafkadata:
+  langfuse_pgdata:
+  langfuse_clickhousedata:
+  langfuse_clickhouselogs:
+  langfuse_redisdata:
+  langfuse_miniodata:
 
 networks:
   my_network:
     driver: bridge
+  # No route to the outside world (P1).
+  langfuse_internal:
+    driver: bridge
+    internal: true

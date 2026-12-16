@@ -7,7 +7,7 @@ transport only returns when the response is complete.
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 
 import httpx
 import pytest
@@ -17,14 +17,17 @@ from utils.chat import CHUNK, NEW_SESSION_ID, FakeHistory, FakeModel, FakeRetrie
 from utils.client import running_client
 from utils.jwt import ACCESS_KEY, REFRESH_KEY
 from utils.server import serving
+from utils.tracing import FakeTracer
 
 from app.config import Settings
 from app.core.errors import NotFoundError, ServiceUnavailableError
 from app.core.security import TokenType, issue_token
+from app.core.tracing import TracedChunk
 from app.dependencies import (
     get_chat_history_service,
     get_chat_service,
     get_retrieval_service,
+    get_tracer,
 )
 from app.main import create_app
 from app.services.chat.chat import ChatService
@@ -407,3 +410,146 @@ async def test_a_value_that_cannot_be_stored_is_a_422(body: dict[str, str]) -> N
 
     assert response.status_code == 422
     assert retriever.calls == []
+
+
+# RAG-5.5: one trace per chat request that reaches retrieval.
+TRACED_CHUNK = TracedChunk(
+    "c1", "guards.md", ("Guards",), 0.25, "Guards decide access."
+)
+
+
+def make_traced_app(
+    retriever: FakeRetriever, model: FakeModel, history: FakeHistory | None = None
+) -> tuple[FastAPI, FakeTracer]:
+    app = make_app(retriever, model, history)
+    tracer = FakeTracer()
+    app.dependency_overrides[get_tracer] = lambda: tracer
+    return app, tracer
+
+
+async def test_an_answered_question_is_traced_with_its_chunks_prompt_and_answer() -> (
+    None
+):
+    model = FakeModel(["A guard", " decides"])
+    app, tracer = make_traced_app(FakeRetriever([CHUNK]), model)
+
+    await post(app, json=QUESTION, headers=auth_header())
+
+    (trace,) = tracer.traces
+    assert (trace.question, trace.account_id) == (QUESTION["question"], ACCOUNT_ID)
+    assert trace.session_id == NEW_SESSION_ID
+    assert trace.chunks == [TRACED_CHUNK]
+    assert trace.model == "qwen3:8b"
+    # What the trace shows is what the model was given.
+    assert trace.prompt == [
+        {"role": message.type, "content": message.text} for message in model.calls[0]
+    ]
+    assert trace.first_tokens == 2
+    assert (trace.answer, trace.outcome) == ("A guard decides", "ok")
+    # The model's step closes before the turn is stored, so a slow database is not shown as a slow model.
+    assert (trace.generated, trace.steps) == (
+        "A guard decides",
+        ["generation_ended", "stored"],
+    )
+
+
+async def test_a_question_with_no_chunk_is_traced_without_a_generation() -> None:
+    app, tracer = make_traced_app(FakeRetriever([]), FakeModel(["unused"]))
+
+    await post(app, json=QUESTION, headers=auth_header())
+
+    (trace,) = tracer.traces
+    assert (trace.chunks, trace.prompt) == ([], None)
+    assert (trace.answer, trace.outcome) == (NOT_FOUND_TEXT, "ok")
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param(ServiceUnavailableError(), id="dependency down"),
+        pytest.param(RuntimeError("bug"), id="unexpected"),
+    ],
+)
+async def test_a_failing_retrieval_is_traced_as_an_error(error: Exception) -> None:
+    app, tracer = make_traced_app(FakeRetriever([], error=error), FakeModel(["unused"]))
+
+    async with running_client(app, raise_app_exceptions=False) as client:
+        await client.post(PATH, json=QUESTION, headers=auth_header())
+
+    (trace,) = tracer.traces
+    assert (trace.chunks, trace.answer, trace.outcome) == (None, "", "error")
+
+
+async def test_a_model_failing_mid_answer_is_traced_as_an_error_with_the_partial_answer() -> (
+    None
+):
+    model = FakeModel(["partial"], error=httpx.ConnectError("refused"))
+    app, tracer = make_traced_app(FakeRetriever([CHUNK]), model)
+
+    await post(app, json=QUESTION, headers=auth_header())
+
+    (trace,) = tracer.traces
+    assert (trace.answer, trace.outcome) == ("partial", "error")
+
+
+async def test_a_turn_that_cannot_be_stored_is_traced_as_an_error() -> None:
+    history = FakeHistory(error=ServiceUnavailableError())
+    app, tracer = make_traced_app(FakeRetriever([CHUNK]), FakeModel(["ok"]), history)
+
+    await post(app, json=QUESTION, headers=auth_header())
+
+    (trace,) = tracer.traces
+    assert (trace.answer, trace.outcome) == ("ok", "error")
+
+
+async def test_an_unexpected_error_while_storing_is_traced_as_an_error() -> None:
+    history = FakeHistory(error=RuntimeError("bug"))
+    app, tracer = make_traced_app(FakeRetriever([CHUNK]), FakeModel(["ok"]), history)
+
+    async with running_client(app, raise_app_exceptions=False) as client:
+        await client.post(PATH, json=QUESTION, headers=auth_header())
+
+    (trace,) = tracer.traces
+    assert (trace.answer, trace.outcome) == ("ok", "error")
+
+
+async def test_a_client_that_leaves_mid_answer_leaves_a_cancelled_trace() -> None:
+    gate = asyncio.Event()  # never set: the model stays held after its first piece
+    app, tracer = make_traced_app(
+        FakeRetriever([CHUNK]), FakeModel(["first", "second"], gate=gate)
+    )
+
+    async with serving(app) as base_url, httpx.AsyncClient(base_url=base_url) as client:
+        async with client.stream(
+            "POST", PATH, json=QUESTION, headers=auth_header()
+        ) as response:
+            await asyncio.wait_for(anext(response.aiter_lines()), 5)
+            outcome_while_streaming = tracer.traces[0].outcome
+        await asyncio.wait_for(tracer.traces[0].ended.wait(), 5)
+
+    # Open while the answer streamed, ended when the client left.
+    assert outcome_while_streaming is None
+    assert (tracer.traces[0].answer, tracer.traces[0].outcome) == (
+        "first",
+        "cancelled",
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "headers_of", "status"),
+    [
+        pytest.param(QUESTION, dict, 401, id="no token"),
+        pytest.param(
+            {**QUESTION, "session_id": "theirs"}, auth_header, 404, id="not my chat"
+        ),
+        pytest.param({"question": ""}, auth_header, 422, id="bad question"),
+    ],
+)
+async def test_a_request_refused_before_retrieval_leaves_no_trace(
+    body: dict[str, str], headers_of: Callable[[], dict[str, str]], status: int
+) -> None:
+    app, tracer = make_traced_app(FakeRetriever([CHUNK]), FakeModel(["unused"]))
+
+    response = await post(app, json=body, headers=headers_of())
+
+    assert (response.status_code, tracer.traces) == (status, [])
