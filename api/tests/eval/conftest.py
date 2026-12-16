@@ -10,6 +10,7 @@ import os
 import sys
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime
+from importlib.metadata import version
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -167,24 +168,34 @@ async def engine(
 
 
 @pytest.fixture(scope="session")
-def score_sheet(progress: Progress) -> Iterator[ScoreSheet]:
+def ragas_version() -> str:
+    """Fails at once without the `eval` group, not after the ingestion."""
+    return version("ragas")
+
+
+@pytest.fixture(scope="session")
+def score_sheet(
+    request: pytest.FixtureRequest, progress: Progress, ragas_version: str
+) -> Iterator[ScoreSheet]:
     """Both eval tests hand their report to this sheet; after the last of them a complete run adds one entry to `eval/scores.json`.
 
     The one file a test may write in the repository (testing.md rule 6, ADR-131). A run of one module, or with a failed test, writes
-    nothing. The commit is read here, before the run, so it names the code that was measured.
+    nothing. The commit and the dataset digest are read here, so they name what was measured: the eval tests ask for this fixture
+    first, before the ingestion. Ragas is asked for only so that a run without it stops here.
     """
     commit = current_commit()
+    dataset_sha256 = hashlib.sha256(GOLDEN_DATASET_PATH.read_bytes()).hexdigest()
     reason = os.environ.get("EVAL_NEW_BASELINE") or None
     sheet = ScoreSheet()
     yield sheet
-    missing = sheet.missing()
+    missing = sheet.missing(request.session.testsfailed)
     if missing is not None:
         progress.phase(f"scores: nothing written to eval/scores.json, {missing}")
         return
     entry = sheet.entry(
         commit=commit,
         recorded_at=datetime.now(UTC).replace(microsecond=0),
-        dataset_sha256=hashlib.sha256(GOLDEN_DATASET_PATH.read_bytes()).hexdigest(),
+        dataset_sha256=dataset_sha256,
         new_baseline_reason=reason,
     )
     ScoreHistoryFile.append(entry)

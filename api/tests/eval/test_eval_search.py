@@ -1,12 +1,11 @@
 """The scores of the search on the golden dataset: recall@5, MRR@5 and precision@5. Tasks: RAG-5.3, RAG-5.4.a (ADR-128, ADR-129).
 
 Run with `uv --directory api run --group eval pytest tests/eval`: it needs Docker, Ollama with the embedding model, the corpus folder
-and, for the other eval modules, the `eval` dependency group. The shared setup is in `conftest.py`. It sets no quality floor (run 0 is 5.6).
+and the `eval` dependency group (the score entry names the Ragas version). The shared setup is in `conftest.py`. It sets no quality floor (run 0 is 5.6).
 """
 
 import sys
 from collections.abc import Callable
-from importlib.metadata import version
 from urllib.parse import urlparse
 
 import pytest
@@ -31,13 +30,14 @@ from app.services.eval.retrieval_scorer import (
 
 
 async def test_the_search_finds_the_source_of_each_answerable_case(
+    score_sheet: ScoreSheet,
+    ragas_version: str,
     ingested_settings: Settings,
     golden_dataset: GoldenDataset,
     engine: AsyncEngine,
     record_property: Callable[[str, object], None],
     capsys: pytest.CaptureFixture[str],
     progress: Progress,
-    score_sheet: ScoreSheet,
 ) -> None:
     # Arrange
     async with engine.connect() as connection:
@@ -87,6 +87,6 @@ async def test_the_search_finds_the_source_of_each_answerable_case(
             top_k=ingested_settings.retrieval_top_k,
             max_distance=ingested_settings.retrieval_max_distance,
             k=report.k,
-            ragas_version=version("ragas"),
+            ragas_version=ragas_version,
         ),
     )

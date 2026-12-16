@@ -38,7 +38,14 @@ Settings, dataset digest, judged (37) and refused (3) are identical in all three
 The check passed (faithfulness -0.0137 of 0.02 allowed, mean -0.0023 of 0.01). Faithfulness spans 0.0249 over the three
 runs, more than the allowed drop, so an unchanged rerun can fail on judge and sampling noise.
 
+## After the self-review fixes
+Fixed: the Ragas version and the dataset digest are read before the ingestion, a run with a failed test writes nothing, and
+the `-dirty` check also covers `api/migrations` and `api/uv.lock`. `ruff`, `ruff format --check`, `mypy`: clean; unit tests
+`1232 passed, 369 deselected`; `--setup-plan` shows `score_sheet` set up before `ingested_settings`;
+`pytest tests/eval/test_eval_search.py`: `1 passed in 503.16s`, nothing written.
+
 ## Not verified
+- The full eval run after the self-review fixes (the entry in `scores.json` comes from `32813f5`, before them).
 - `test_eval_answer.py` run alone for real (only `--setup-plan`).
 - A real eval run with a failed test, or with `EVAL_NEW_BASELINE` (unit tests only).
 - The check in CI before the PR is opened.

@@ -49,6 +49,7 @@ def chat_host_ready(eval_settings: Settings, progress: Progress) -> None:
 
 
 async def test_the_chat_answers_are_scored_by_the_local_judge(
+    score_sheet: ScoreSheet,
     chat_host_ready: None,
     ingested_settings: Settings,
     golden_dataset: GoldenDataset,
@@ -56,7 +57,6 @@ async def test_the_chat_answers_are_scored_by_the_local_judge(
     record_property: Callable[[str, object], None],
     capsys: pytest.CaptureFixture[str],
     progress: Progress,
-    score_sheet: ScoreSheet,
 ) -> None:
     # Arrange: the chat as `get_chat_service` builds it, over the ingested database, with the chat model at its default
     # temperature (the baseline is frozen, P2); the judge is the same model at temperature 0 and the embeddings answer relevancy needs.

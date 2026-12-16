@@ -1,10 +1,11 @@
 """The entry an eval run leaves in the score history (RAG-5.4.a, ADR-131), with hand-built reports and a fake git."""
 
+import subprocess
 from collections.abc import Callable
 from datetime import UTC, datetime
 
 import pytest
-from utils.eval.score_sheet import ScoreSheet, current_commit
+from utils.eval.score_sheet import ScoreSheet, current_commit, read_code_changes
 from utils.eval.scores import SETTINGS
 
 from app.schemas.eval.golden_dataset import GoldenCase
@@ -91,6 +92,36 @@ def test_an_incomplete_run_has_no_entry(
     assert why in (sheet.missing() or "")
     with pytest.raises(ValueError, match=why):
         entry_of(sheet)
+
+
+def test_a_run_with_a_failed_test_is_not_written() -> None:
+    sheet = ScoreSheet()
+    sheet.answers_done(answers(AnswerMarks(0.9, 0.8, 0.7)))
+    sheet.search_done(SEARCH, SETTINGS)
+
+    assert sheet.missing(failed_tests=1) == "1 test(s) of this run failed"
+
+
+def test_the_dirty_check_covers_what_can_move_a_score(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[list[str]] = []
+
+    def run(argv: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        asked.append(argv)
+        return subprocess.CompletedProcess(argv, 0, stdout="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+
+    read_code_changes()
+
+    assert asked[0][asked[0].index("--") + 1 :] == [
+        ":/api/app",
+        ":/api/tests",
+        ":/api/migrations",
+        ":/api/pyproject.toml",
+        ":/api/uv.lock",
+    ]
 
 
 @pytest.mark.parametrize(

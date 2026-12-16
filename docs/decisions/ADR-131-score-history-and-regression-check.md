@@ -30,6 +30,9 @@ The six scores (ADR-128, ADR-130) were printed to the terminal and typed by hand
 - Small drops within the allowance can add up over several runs, because each is compared with the one before only.
 - Precision@5 tops out near 0.2, so it pulls the mean down and moves it little.
 - A full eval run modifies a tracked file.
+- Only the newest pair is compared: running again after a red check compares the new run with the worse one, and it passes. Throw a bad run away (`git checkout -- api/eval/scores.json`) instead.
+- The number of answers behind each mean is not stored, so more unmarked answers can raise a mean unnoticed.
+- Whether a run failed is read when the session fixtures end, so an error in the very last test's own teardown does not stop the entry.
 - The 0.02 allowance is close to the noise: a third run of unchanged search and answers read faithfulness 0.9091, 0.0137 below the run before and 0.0249 below the first. An honest rerun can fail.
 
 ## Revisit when

@@ -39,7 +39,9 @@ def read_code_changes() -> str:
             "--",
             ":/api/app",
             ":/api/tests",
+            ":/api/migrations",
             ":/api/pyproject.toml",
+            ":/api/uv.lock",
         ],
         cwd=API_ROOT,
         check=True,
@@ -67,8 +69,10 @@ class ScoreSheet:
     def answers_done(self, report: AnswerReport) -> None:
         self._answers = report
 
-    def missing(self) -> str | None:
-        """Why there is no entry, or None when there is one."""
+    def missing(self, failed_tests: int = 0) -> str | None:
+        """Why there is no entry, or None when there is one. `failed_tests` is what pytest counted, fixture errors included."""
+        if failed_tests:
+            return f"{failed_tests} test(s) of this run failed"
         if self._search is None:
             return "the search test did not run or did not pass"
         if self._answers is None:
