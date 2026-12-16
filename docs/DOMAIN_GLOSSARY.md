@@ -40,6 +40,9 @@
 | Judge | `AnswerJudge`, `RagasJudge` | the local model (`qwen3:8b`, temperature 0) that gives an answer its three marks; the same model that wrote the answer | the chat model answering a user |
 | Refused case | `Answer.refused`, `AnswerReport.refused` | an answerable question the chat answers with "not found in the docs"; it is not judged, is left out of the three means, and is counted and listed (ADR-130) | a not-answerable case, which is never asked |
 | Eval group | dependency group `eval` in `api/pyproject.toml` | the uv group that holds Ragas; not in `default-groups`, so `uv sync`, CI and the images skip it; `uv run --group eval` adds it | the `dev` group |
+| Score history | `api/eval/scores.json`, `ScoreHistory` | the committed list of full eval runs, oldest first, with their settings and six scores (ADR-131) | the log tables of `EVALUATION.md`, typed for reading |
+| Mean score | `ScoreEntry.mean_score` | the plain average of the six scores of one run | the mean of one metric over the cases |
+| New baseline entry | `ScoreEntry.new_baseline_reason` | an entry that is not compared with the one before because settings or dataset were changed on purpose; it starts a new series | run 0, the frozen baseline (5.6) |
 | Baseline (planned) | none yet | run 0, the simple RAG with frozen settings | |
 
 ## Status/enum vocabularies

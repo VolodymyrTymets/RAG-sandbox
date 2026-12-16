@@ -15,13 +15,13 @@ not worse than the one before.
 - A full, passing eval run may write `api/eval/scores.json`: an exception to `testing.md` rule 6 and `testing-python.md` rule 7, for that file only.
 
 ## Acceptance criteria
-- [ ] AC1 `tests/eval/test_eval_search.py` and `test_eval_answer.py` replace `test_eval_retrieval.py`; a run of both ingests the corpus once, and each file runs on its own.
-- [ ] AC2 `api/eval/scores.json` is committed, oldest entry first. An entry holds: date and time, commit, settings, dataset digest, the six scores, the mean score, judged and refused counts, and an optional new-baseline reason.
-- [ ] AC3 It is seeded with the two runs of RAG-5.4.
-- [ ] AC4 A run in which both eval tests pass appends one entry and prints the mean score. A failed, partial or single-file run appends nothing and says so.
-- [ ] AC5 A unit test (CI, no Ollama, no Docker) fails when the newest entry is worse than the one before: any metric or the mean beyond its allowed drop, or more refused answers. The message names each value, before, after and the allowed drop.
-- [ ] AC6 Entries with other settings or another dataset are not comparable: the test fails unless the newer one carries a new-baseline reason (`EVAL_NEW_BASELINE="why"` on the run). An entry with a reason is not compared.
-- [ ] AC7 A file that is missing, not valid, has fewer than two entries, or whose mean is not the average of its six scores fails, never passes.
+- [x] AC1 `tests/eval/test_eval_search.py` and `test_eval_answer.py` replace `test_eval_retrieval.py`; a run of both ingests the corpus once, and each file runs on its own.
+- [x] AC2 `api/eval/scores.json` is committed, oldest entry first. An entry holds: date and time, commit, settings, dataset digest, the six scores, the mean score, judged and refused counts, and an optional new-baseline reason.
+- [x] AC3 It is seeded with the two runs of RAG-5.4.
+- [x] AC4 A run in which both eval tests pass appends one entry and prints the mean score. A failed, partial or single-file run appends nothing and says so.
+- [x] AC5 A unit test (CI, no Ollama, no Docker) fails when the newest entry is worse than the one before: any metric or the mean beyond its allowed drop, or more refused answers. The message names each value, before, after and the allowed drop.
+- [x] AC6 Entries with other settings or another dataset are not comparable: the test fails unless the newer one carries a new-baseline reason (`EVAL_NEW_BASELINE="why"` on the run). An entry with a reason is not compared.
+- [x] AC7 A file that is missing, not valid, has fewer than two entries, or whose mean is not the average of its six scores fails, never passes.
 
 ## Edge cases
 | Case | Expected |
