@@ -16,9 +16,9 @@ class ScoreRegression:
         "recall_at_5": 0.0,
         "mrr_at_5": 0.0,
         "precision_at_5": 0.0,
-        "faithfulness": 0.02,
-        "answer_relevancy": 0.02,
-        "context_precision": 0.02,
+        "faithfulness": 0.03,
+        "answer_relevancy": 0.03,
+        "context_precision": 0.03,
         "mean_score": 0.01,
     }
     # A drop of exactly the allowed size passes, whatever the last bits of the float subtraction say.

@@ -12,7 +12,7 @@ PREVIOUS = score_entry()
     [
         pytest.param(score_entry(), id="the same scores"),
         pytest.param(score_entry(recall_at_5=0.9, faithfulness=0.95), id="better"),
-        pytest.param(score_entry(faithfulness=0.88), id="exactly the allowed drop"),
+        pytest.param(score_entry(faithfulness=0.87), id="exactly the allowed drop"),
         pytest.param(score_entry(answers_refused=2), id="fewer refused"),
     ],
 )
@@ -29,8 +29,8 @@ def test_a_run_that_is_not_worse_has_no_problem(newest: ScoreEntry) -> None:
             id="any drop of a search score",
         ),
         pytest.param(
-            score_entry(faithfulness=0.8799),
-            "faithfulness: 0.9000 -> 0.8799, allowed drop 0.02",
+            score_entry(faithfulness=0.8699),
+            "faithfulness: 0.9000 -> 0.8699, allowed drop 0.03",
             id="more than the allowed drop of an answer score",
         ),
         pytest.param(
@@ -47,7 +47,8 @@ def test_what_got_worse_is_named_with_both_values(
 
 
 def test_the_mean_has_a_smaller_allowed_drop_than_one_answer_score() -> None:
-    # Each answer score drops by its allowed 0.02, and the search scores by nothing: the mean drops by 0.01, which still passes.
+    # The three answer scores drop together and the search scores not at all. At 0.02 each the mean drops by 0.01, which still passes; at
+    # 0.03 each, every score is within its own limit and only the mean fails.
     at_the_limit = score_entry(
         faithfulness=0.88, answer_relevancy=0.88, context_precision=0.78
     )
@@ -56,7 +57,8 @@ def test_the_mean_has_a_smaller_allowed_drop_than_one_answer_score() -> None:
     )
 
     assert ScoreRegression.problems(PREVIOUS, at_the_limit) == []
-    assert ScoreRegression.problems(PREVIOUS, over_it)[-1].startswith("mean_score: ")
+    (problem,) = ScoreRegression.problems(PREVIOUS, over_it)
+    assert problem.startswith("mean_score: ")
 
 
 @pytest.mark.parametrize(

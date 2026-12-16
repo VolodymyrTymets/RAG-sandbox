@@ -45,7 +45,7 @@ An answerable question the chat refuses ("not found in the docs") is not judged:
 Printed at the top of each report: k, `CHUNK_SIZE`/`CHUNK_OVERLAP`, embedding model and address, stored documents and chunks, corpus digest. The answer scores add: the chat model and its temperature, the judge model, `RETRIEVAL_TOP_K`, `RETRIEVAL_MAX_DISTANCE` and the Ragas version. Change one of these, the dataset, or the metric definitions, and the next row of the log is a new baseline, not a comparison (P2, ADR-127).
 
 ## Score history and the regression check (RAG-5.4.a, ADR-131)
-`api/eval/scores.json` holds one entry per full run, written by the run itself; the tables below are for reading. **Mean score** is the plain average of the six metrics. A unit test fails when the newest entry is worse than the one before: any drop of a search metric, more than 0.02 of an answer metric, more than 0.01 of the mean, or more refused answers. Another setting or dataset needs `EVAL_NEW_BASELINE="why"` on the run.
+`api/eval/scores.json` holds one entry per full run, written by the run itself; the tables below are for reading. **Mean score** is the plain average of the six metrics. A unit test fails when the newest entry is worse than the one before: any drop of a search metric, more than 0.03 of an answer metric, more than 0.01 of the mean, or more refused answers. Another setting or dataset needs `EVAL_NEW_BASELINE="why"` on the run.
 
 ## Log of runs
 Newest first. A run goes here when the code or a setting that can move a score changed, or when the scores are quoted somewhere. Add the commit, the numbers copied from the report, and one line on what changed since the row below.
@@ -92,6 +92,6 @@ Seven of the eight are how-to questions, and the same eight missed in every run,
 - The questions and expected answers were drafted by an 8B local model; the review (5.2) kept all 46, but weak questions may remain (ADR-127).
 - Raw retrieval can overstate what the chat answers: a hit can be a question the chat still refuses with "not found in the docs".
 - The judge is the model that wrote the answers (`qwen3:8b`): a model can rate its own wording too kindly. No second judge is used because P4 allows no second model.
-- The answers are sampled, so the scores move between runs of the same code: faithfulness read 0.9340, 0.9228 and 0.9091 (0.025 from highest to lowest), relevancy within 0.0011 (three runs only). Compare techniques by more than that. The regression check allows 0.02 between neighbouring runs, so an unchanged rerun can fail on faithfulness.
+- The answers are sampled, so the scores move between runs of the same code: faithfulness read 0.9340, 0.9228 and 0.9091 (0.025 from highest to lowest), relevancy within 0.0011 (three runs only). Compare techniques by more than that. The regression check allows 0.03 between neighbouring runs.
 - The 3 refused cases are not scored, so the means do not show how often the chat refuses; they are the same 3 whose source the search missed.
 - A run takes about an hour, almost all of it the local answers and judging.

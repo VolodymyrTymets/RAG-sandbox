@@ -12,7 +12,7 @@ The six scores (ADR-128, ADR-130) were printed to the terminal and typed by hand
 - **History:** `api/eval/scores.json`, committed, oldest entry first: time, commit, settings, dataset digest, the six scores, their mean, judged and refused counts. Seeded with the two runs of RAG-5.4 (their time of day was not recorded, so it reads 00:00 UTC).
 - **Writing it:** a run in which both eval tests pass appends one entry at the end of the session. A failed or single-module run appends nothing and says so. This is the one exception to `testing.md` rule 6 and `testing-python.md` rule 7 (a test writes nothing into the repository), and it includes the two tests handing their reports to one session object. A write that fails errors the run and keeps the old file.
 - **Mean score:** the plain average of recall@5, MRR@5, precision@5, faithfulness, answer relevancy and context precision.
-- **The check:** `tests/unit/test_committed_scores.py` compares the newest entry with the one before it, so CI sees a committed worse run. Allowed drop: 0 for the three search scores, 0.02 for the three answer scores, 0.01 for the mean; more refused answers fails too, because refused cases are left out of the means.
+- **The check:** `tests/unit/test_committed_scores.py` compares the newest entry with the one before it, so CI sees a committed worse run. Allowed drop: 0 for the three search scores, 0.03 for the three answer scores, 0.01 for the mean; more refused answers fails too, because refused cases are left out of the means.
 - **Comparable only:** other settings or another dataset fail the check unless the newer entry has a `new_baseline_reason` (`EVAL_NEW_BASELINE="why"` on the run). That entry is not compared and starts a new series.
 - **Two eval modules** (`test_eval_search.py`, `test_eval_answer.py`) with session-scoped setup in `tests/eval/conftest.py`: the corpus is still ingested once. This replaces ADR-130's "both eval tests share one module".
 - The eval tests themselves still set no floor (ADR-129).
@@ -33,7 +33,7 @@ The six scores (ADR-128, ADR-130) were printed to the terminal and typed by hand
 - Only the newest pair is compared: running again after a red check compares the new run with the worse one, and it passes. Throw a bad run away (`git checkout -- api/eval/scores.json`) instead.
 - The number of answers behind each mean is not stored, so more unmarked answers can raise a mean unnoticed.
 - Whether a run failed is read when the session fixtures end, so an error in the very last test's own teardown does not stop the entry.
-- The 0.02 allowance is close to the noise: a third run of unchanged search and answers read faithfulness 0.9091, 0.0137 below the run before and 0.0249 below the first. An honest rerun can fail.
+- The answer allowance was first 0.02. A third run of unchanged search and answers read faithfulness 0.9091, 0.0249 below the first run, so the maintainer raised it to 0.03 (2026-12-16). Noise beyond that can still fail an honest rerun.
 
 ## Revisit when
 5.6 freezes run 0 (compare with it as well), or an unchanged rerun fails on noise.
