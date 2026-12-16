@@ -15,13 +15,13 @@ Goal 2 (measured quality): the results log has a "p95 latency" column. Goal 1: a
   data retention or deletion of traces; any client (`client/`) change.
 
 ## Acceptance criteria
-- [ ] AC1 With tracing configured, each chat request of a live account that reaches retrieval appears in Langfuse as one trace.
-- [ ] AC2 The trace holds the question, the retrieved chunks with their distances, the prompt, the answer and the duration of each step.
-- [ ] AC3 The Langfuse UI shows p95 latency of the chat traces.
-- [ ] AC4 With tracing not configured (the default), the chat behaves as before and nothing is sent anywhere.
-- [ ] AC5 With Langfuse configured but down, the chat answers as before.
-- [ ] AC6 The API refuses to boot with a Langfuse address that is not local (P1), and Langfuse's own telemetry is off.
-- [ ] AC7 The memory the Langfuse services use is measured and written down (P4).
+- [x] AC1 With tracing configured, each chat request of a live account that reaches retrieval appears in Langfuse as one trace.
+- [x] AC2 The trace holds the question, the retrieved chunks with their distances, the prompt, the answer and the duration of each step.
+- [x] AC3 The Langfuse UI shows p95 latency of the chat traces.
+- [x] AC4 With tracing not configured (the default), the chat behaves as before and nothing is sent anywhere.
+- [x] AC5 With Langfuse configured but down, the chat answers as before.
+- [x] AC6 The API refuses to boot with a Langfuse address that is not local (P1), and Langfuse's own telemetry is off.
+- [x] AC7 The memory the Langfuse services use is measured and written down (P4).
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

@@ -47,8 +47,10 @@ An answerable question the chat refuses ("not found in the docs") is not judged:
 ## Metrics planned, not built
 | Metric | Task | Notes |
 |--------|------|-------|
-| p95 latency, traces | 5.5 | Langfuse running locally |
 | share of not-answerable questions the chat refuses | not planned | different measure (P3); proposed as its own ticket |
+
+## Latency (RAG-5.5, ADR-132)
+Read by hand from the local Langfuse (`docs/RUNBOOK.md` "Tracing the chat with Langfuse"): p95 of the `chat` traces, the whole request from retrieval to the last token. The eval run is not traced. Which questions are asked for run 0, and on what machine state, is for 5.6 to fix; latency is comparable only between runs made the same way. A check on 2026-12-16 over 20 hand-asked questions gave p50 14.5 s and p95 26.3 s (computed from the traces, Langfuse running, machine swapping): not a baseline.
 
 ## Settings that make runs comparable
 Printed at the top of each report: k, `CHUNK_SIZE`/`CHUNK_OVERLAP`, embedding model and address, stored documents and chunks, corpus digest. The answer scores add: the chat model and its temperature, the judge model, `RETRIEVAL_TOP_K`, `RETRIEVAL_MAX_DISTANCE` and the Ragas version. Change one of these, the dataset, or the metric definitions, and the next row of the log is a new baseline, not a comparison (P2, ADR-127).

@@ -62,6 +62,39 @@ uv --directory api run python -m app.cli --draft-golden-dataset
 ```
 It writes `api/eval/golden_dataset.json` (40 answerable and 6 not-answerable cases, `reviewed: false`) and prints the counts. It refuses to replace an existing file: pass `--force` on purpose (P2), or `--out PATH` to write elsewhere. `--seed N` picks other passages. A model server that is down, a missing corpus or three unusable replies for one passage is one line on stderr, exit 1, and no file. The drafts are reviewed by hand in 5.2.
 
+## Tracing the chat with Langfuse
+Optional and off by default (RAG-5.5, ADR-132). Six more containers, about 2.4 to 3.1 GiB: stop them when you are not using them, and before an eval run.
+
+First time:
+1. `cp .env.langfuse.example .env.langfuse` and replace every placeholder; the comments in the file say how. It is git-ignored. The `LANGFUSE_INIT_*` values create the project, its keys and your login on the first start.
+2. In `api/.env.development` set all three, with the project keys of step 1:
+   ```
+   LANGFUSE_BASE_URL=http://langfuse-web:3000
+   LANGFUSE_PUBLIC_KEY=<LANGFUSE_INIT_PROJECT_PUBLIC_KEY>
+   LANGFUSE_SECRET_KEY=<LANGFUSE_INIT_PROJECT_SECRET_KEY>
+   ```
+   `localhost:3030` is right only for your browser and for an API run on the host (`api/.env`); inside the API container `localhost` is the container itself.
+3. `docker compose --profile tracing up -d --build`, then `docker compose --profile tracing ps` until the `langfuse-*` services are up (`set-ports.sh` moves the UI's port).
+
+Open `http://localhost:3030` and sign in. Each chat question that reaches retrieval is a trace named `chat`: `retrieval` (the chunks and their distances) and `generation` (the prompt, the answer, time to first token). A question with no chunk near enough has no `generation`. A failed answer is marked `ERROR`, an abandoned one `WARNING`.
+
+**p95 latency:** Dashboards, the latency dashboard. "P 95 Latency by Use Case" is one value per time bucket, not one figure for the whole period; for that, use the latency percentiles table by trace name. The time is the whole request, retrieval and the full streamed answer.
+
+Stop only Langfuse (the traces stay): `docker compose --profile tracing stop langfuse-web langfuse-worker langfuse-db langfuse-clickhouse langfuse-redis langfuse-minio`. Comment out the three API settings to stop tracing too, or the API logs `Failed to export spans` for each chat.
+
+**Delete all traces and Langfuse data.** Name the volumes: the `-v` flag of `down` is for the whole stack and takes the database. The volume names start with the compose project (the folder name; `docker compose ls`):
+```bash
+docker compose --profile tracing rm -sf langfuse-web langfuse-worker langfuse-db langfuse-clickhouse langfuse-redis langfuse-minio
+docker volume rm <project>_langfuse_pgdata <project>_langfuse_clickhousedata <project>_langfuse_clickhouselogs <project>_langfuse_redisdata <project>_langfuse_miniodata
+```
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| No trace, and the API logs `Failed to export spans` | Langfuse is stopped, or `LANGFUSE_BASE_URL` says `localhost` inside the container | start the services; use `http://langfuse-web:3000`, then `docker compose up -d api` |
+| No trace and no warning | the three settings are unset, or the container was not recreated after editing the env file | set them; `docker compose up -d api` |
+| API exits: `must be an http:// or https:// URL of a local Langfuse` | the address is not one of the allowed local hosts (P1) | use a local one |
+| API exits: `tracing needs all three Langfuse settings or none` | one or two are set | set all or none |
+
 ## Scoring retrieval and answers
 Needs Docker, Ollama on the host with `bge-m3` and `qwen3:8b` pulled, the corpus folder (`./fetch-corpus.sh`) and the `eval` dependency group; no compose stack and not the development database. About 1 hour 3 minutes (1h02m46s measured): about 9 minutes to embed the 6489 chunks and score the retrieval, then about 52 minutes for 40 answers and their judging (about 80 to 100 seconds a case). `qwen3:8b` and `bge-m3` are loaded together, as for the chat, plus one Postgres container.
 
