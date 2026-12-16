@@ -6,18 +6,21 @@ and, for the other eval modules, the `eval` dependency group. The shared setup i
 
 import sys
 from collections.abc import Callable
+from importlib.metadata import version
 from urllib.parse import urlparse
 
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine
 from utils.eval.progress import Progress
+from utils.eval.score_sheet import ScoreSheet
 
 from app.config import Settings
 from app.core.db import create_session_factory
 from app.core.llm import create_embeddings
 from app.models import Chunk, Document
 from app.schemas.eval.golden_dataset import GoldenDataset
+from app.schemas.eval.score_history import RunSettings
 from app.services.chat.retrieval import RetrievalService
 from app.services.embedding.corpus_publisher import CorpusPublisherService
 from app.services.eval.retrieval_scorer import (
@@ -34,6 +37,7 @@ async def test_the_search_finds_the_source_of_each_answerable_case(
     record_property: Callable[[str, object], None],
     capsys: pytest.CaptureFixture[str],
     progress: Progress,
+    score_sheet: ScoreSheet,
 ) -> None:
     # Arrange
     async with engine.connect() as connection:
@@ -70,3 +74,19 @@ async def test_the_search_finds_the_source_of_each_answerable_case(
     record_property(f"precision_at_{report.k}", report.precision)
     record_property("scored", len(report.scores))
     record_property("left_out", report.left_out)
+    score_sheet.search_done(
+        report,
+        RunSettings(
+            chunk_size=ingested_settings.chunk_size,
+            chunk_overlap=ingested_settings.chunk_overlap,
+            stored_chunks=chunks,
+            corpus_digest=golden_dataset.meta.corpus_digest,
+            embedding_model=ingested_settings.ollama_emb_model,
+            chat_model=ingested_settings.ollama_llm_model,
+            judge_model=ingested_settings.ollama_llm_model,
+            top_k=ingested_settings.retrieval_top_k,
+            max_distance=ingested_settings.retrieval_max_distance,
+            k=report.k,
+            ragas_version=version("ragas"),
+        ),
+    )

@@ -5,9 +5,11 @@ fixture of a wider scope would run on another loop than the tests.
 """
 
 import asyncio
+import hashlib
 import os
 import sys
 from collections.abc import AsyncIterator, Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -19,14 +21,19 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from utils.db import create_database, database_url_for, drop_database, new_database_name
 from utils.eval.ingestion import ingest_corpus
 from utils.eval.progress import Progress
+from utils.eval.score_sheet import ScoreSheet, current_commit
 
 from app.config import Settings
 from app.core.db import create_engine
 from app.core.llm import create_embeddings, forbid_cloud_tracing
 from app.schemas.eval.golden_dataset import GoldenDataset
 from app.services.embedding.corpus_publisher import CorpusPublisherService
-from app.services.eval.golden_dataset_file import GoldenDatasetFile
+from app.services.eval.golden_dataset_file import (
+    GOLDEN_DATASET_PATH,
+    GoldenDatasetFile,
+)
 from app.services.eval.passage_picker import PassagePicker
+from app.services.eval.score_history_file import ScoreHistoryFile
 
 # api/, where the `.env` of the app lives.
 API_ROOT = Path(__file__).resolve().parents[2]
@@ -157,3 +164,30 @@ async def engine(
         yield created
     finally:
         await created.dispose()
+
+
+@pytest.fixture(scope="session")
+def score_sheet(progress: Progress) -> Iterator[ScoreSheet]:
+    """Both eval tests hand their report to this sheet; after the last of them a complete run adds one entry to `eval/scores.json`.
+
+    The one file a test may write in the repository (testing.md rule 6, ADR-131). A run of one module, or with a failed test, writes
+    nothing. The commit is read here, before the run, so it names the code that was measured.
+    """
+    commit = current_commit()
+    reason = os.environ.get("EVAL_NEW_BASELINE") or None
+    sheet = ScoreSheet()
+    yield sheet
+    missing = sheet.missing()
+    if missing is not None:
+        progress.phase(f"scores: nothing written to eval/scores.json, {missing}")
+        return
+    entry = sheet.entry(
+        commit=commit,
+        recorded_at=datetime.now(UTC).replace(microsecond=0),
+        dataset_sha256=hashlib.sha256(GOLDEN_DATASET_PATH.read_bytes()).hexdigest(),
+        new_baseline_reason=reason,
+    )
+    ScoreHistoryFile.append(entry)
+    progress.phase(
+        f"scores: mean score {entry.mean_score:.4f}, added to eval/scores.json: commit it, the unit test compares it with the run before"
+    )

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from utils.eval.preflight import OllamaPreflight
 from utils.eval.progress import Progress
 from utils.eval.ragas_judge import RagasJudge
+from utils.eval.score_sheet import ScoreSheet
 
 from app.config import Settings
 from app.core.db import create_session_factory
@@ -55,6 +56,7 @@ async def test_the_chat_answers_are_scored_by_the_local_judge(
     record_property: Callable[[str, object], None],
     capsys: pytest.CaptureFixture[str],
     progress: Progress,
+    score_sheet: ScoreSheet,
 ) -> None:
     # Arrange: the chat as `get_chat_service` builds it, over the ingested database, with the chat model at its default
     # temperature (the baseline is frozen, P2); the judge is the same model at temperature 0 and the embeddings answer relevancy needs.
@@ -100,3 +102,4 @@ async def test_the_chat_answers_are_scored_by_the_local_judge(
         record_property(metric, report.mean(metric))
     record_property("answers_judged", len(report.judged))
     record_property("answers_refused", len(report.refused))
+    score_sheet.answers_done(report)

@@ -24,7 +24,7 @@ The rules for every stack; a stack's `testing-<stack>.md` adds mechanics. Other 
 ## Boundaries and determinism
 4. **Substitute only boundaries:** network, third-party services, the clock, randomness, generated IDs, devices, notifications, payments. Not your own data layer in an integration test, and not the framework.
 5. **A test is deterministic.** No sleeps (wait for a condition, with a limit), no unseeded randomness, no real clock. A flaky test is reported, then fixed or quarantined with a ticket in the same PR. Never re-run it until it passes.
-6. **A test stands alone.** No shared mutable state, no dependence on run order or on what another test left behind, nothing written outside a temporary directory.
+6. **A test stands alone.** No shared mutable state, no dependence on run order or on what another test left behind, nothing written outside a temporary directory. One exception (ADR-131): an eval run in which both score tests pass adds one entry, built from their two reports, to `api/eval/scores.json`.
 
 ## What to cover
 7. **Cover the paths that fail:** the error path, the boundaries (empty, one, many, maximum, absent, duplicate), the wrong user or missing role, two writers where the code allows them.
