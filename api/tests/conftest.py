@@ -1,3 +1,4 @@
+import os
 from collections.abc import AsyncIterator, Iterator
 from contextlib import ExitStack
 from pathlib import Path
@@ -37,6 +38,13 @@ from app.main import create_app
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TESTS_ROOT = REPO_ROOT / "tests"
 EVAL_ROOT = TESTS_ROOT / "eval"
+
+
+def pytest_configure() -> None:
+    # Ragas posts anonymous usage data to its own server unless this is "true" (P1: nothing leaves the machine). Set before any
+    # test module imports it, for the whole suite and not only the eval level; assigned, never defaulted, so an environment
+    # that says "false" cannot turn it on.
+    os.environ["RAGAS_DO_NOT_TRACK"] = "true"
 
 
 def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
