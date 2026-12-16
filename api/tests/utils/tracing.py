@@ -3,8 +3,9 @@
 It satisfies the `ChatTracer` protocol of `app.core.tracing`.
 """
 
+import asyncio
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.core.tracing import Outcome, TracedChunk
 
@@ -20,6 +21,8 @@ class FakeTrace:
     first_tokens: int = 0
     answer: str | None = None
     outcome: Outcome | None = None
+    # Set on `end`, so a test of a client that left waits on it with a limit.
+    ended: asyncio.Event = field(default_factory=asyncio.Event)
 
     def retrieved(self, chunks: Sequence[TracedChunk]) -> None:
         self.chunks = list(chunks)
@@ -33,10 +36,14 @@ class FakeTrace:
     def first_token(self) -> None:
         self.first_tokens += 1
 
+    def stored(self, session_id: str) -> None:
+        self.session_id = session_id
+
     def end(self, answer: str, outcome: Outcome) -> None:
         if self.outcome is None:
             self.answer = answer
             self.outcome = outcome
+            self.ended.set()
 
 
 class FakeTracer:

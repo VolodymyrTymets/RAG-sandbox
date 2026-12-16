@@ -63,6 +63,7 @@ async def test_an_answered_chat_is_one_trace_with_its_two_steps(
     trace.retrieved([CHUNK])
     trace.generation_started("qwen3:8b", PROMPT)
     trace.first_token()
+    trace.stored("s9")
     trace.end("A class.", "ok")
     trace.end("ignored", "error")
     await tracer.close()
@@ -83,6 +84,7 @@ async def test_an_answered_chat_is_one_trace_with_its_two_steps(
     assert attribute(chat, "output") == "A class."
     # The SDK stores each metadata value as JSON.
     assert json.loads(str(attribute(chat, "metadata.account_id"))) == "a1"
+    assert json.loads(str(attribute(chat, "metadata.session_id"))) == "s9"
     assert attribute(chat, "level") is None
     assert json.loads(str(attribute(retrieval, "output"))) == [
         {

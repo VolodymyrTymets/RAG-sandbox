@@ -50,6 +50,10 @@ class ChatTrace(Protocol):
 
     def first_token(self) -> None: ...
 
+    def stored(self, session_id: str) -> None:
+        """The chat the turn was stored in, which a new chat only has now."""
+        ...
+
     def end(self, answer: str, outcome: Outcome) -> None:
         """Close every step still open. Only the first call counts."""
         ...
@@ -73,6 +77,9 @@ class _NoopTrace:
         pass
 
     def first_token(self) -> None:
+        pass
+
+    def stored(self, session_id: str) -> None:
         pass
 
     def end(self, answer: str, outcome: Outcome) -> None:
@@ -122,6 +129,9 @@ class _LangfuseTrace:
         if self._generation is not None and not self._got_token:
             self._got_token = True
             self._generation.update(completion_start_time=datetime.now(UTC))
+
+    def stored(self, session_id: str) -> None:
+        self._root.update(metadata={"session_id": session_id})
 
     def end(self, answer: str, outcome: Outcome) -> None:
         if self._ended:
