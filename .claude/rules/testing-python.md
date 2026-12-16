@@ -22,7 +22,7 @@ These add pytest mechanics to the language-neutral rules in `testing.md`; if the
 
 ## Fixtures
 6. **Fixtures for setup and teardown** (`yield` fixtures, not `try/finally` in tests). Scope narrowly: function by default, `module` or `session` only for something expensive and immutable. Fixtures used by several files live in `conftest.py`; a fixture used once stays beside its test.
-7. Built-ins first: `tmp_path` for files, `monkeypatch` for environment variables, attributes and `sys.path`, `capsys`/`caplog` for output and logs. No test writes into the repo, the user's home or a shared directory, and none depends on another test's leftovers or on execution order.
+7. Built-ins first: `tmp_path` for files, `monkeypatch` for environment variables, attributes and `sys.path`, `capsys`/`caplog` for output and logs. No test writes into the repo, the user's home or a shared directory, and none depends on another test's leftovers or on execution order. One exception (ADR-131): an eval run in which both score tests pass adds one entry, built from their two reports, to `api/eval/scores.json`.
 8. A factory fixture (a function the test calls with overrides) beats a pile of near-identical fixtures.
 
 ## Mocking and fakes

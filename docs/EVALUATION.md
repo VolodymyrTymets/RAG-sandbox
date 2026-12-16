@@ -10,6 +10,15 @@ uv --directory api run --group eval pytest tests/eval -q
 ```
 Needs Docker, Ollama on the host with `bge-m3` and `qwen3:8b`, the corpus folder (`./fetch-corpus.sh`), and the `eval` dependency group (`--group eval`: Ragas, which `uv sync`, CI and the images do not install, ADR-130). About 1 hour (1h02m46s and 58m59s measured): about 9 minutes for the retrieval part (the test starts its own pgvector database, ingests the 193 files, and asks the real search for the top 5 chunks of each question), then about 50 minutes for the answers (the real chat answers each of the 40 questions and a local judge scores each answer). It prints a line per phase and then the report; add `--junitxml=<file>` to get the scores as test properties. Details and failures: `docs/RUNBOOK.md` "Scoring retrieval"; decisions: ADR-127 (dataset), ADR-128 (metrics), ADR-129 (the `eval` test level).
 
+### Is the last eval run worse than the one before?
+`api/tests/unit/test_committed_scores.py` answers this: it compares the last entry of `api/eval/scores.json` with the one before it.
+
+```bash
+uv --directory api run pytest tests/unit/test_committed_scores.py
+```
+
+It only reads the saved scores, so it needs no Docker or Ollama, runs no new eval, and runs in CI. The rules are in `api/app/services/eval/score_regression.py` (tested on made-up entries by `test_score_regression.py`). The allowed drops: "Score history and the regression check" below; what to do on a failure: `docs/RUNBOOK.md` "Scoring retrieval".
+
 ## Input
 `api/eval/golden_dataset.json`: 46 cases, 40 answerable and 6 not answerable, drafted by `qwen3:8b` and reviewed by hand (`reviewed: true`). An answerable case has one source: a file and one line of text (the excerpt). The 6 not-answerable cases are not searched. Corpus: the NestJS docs, 193 files, digest `74f4474ddc44…`. The test fails if the dataset is not reviewed or the corpus digest differs.
 
@@ -44,18 +53,22 @@ An answerable question the chat refuses ("not found in the docs") is not judged:
 ## Settings that make runs comparable
 Printed at the top of each report: k, `CHUNK_SIZE`/`CHUNK_OVERLAP`, embedding model and address, stored documents and chunks, corpus digest. The answer scores add: the chat model and its temperature, the judge model, `RETRIEVAL_TOP_K`, `RETRIEVAL_MAX_DISTANCE` and the Ragas version. Change one of these, the dataset, or the metric definitions, and the next row of the log is a new baseline, not a comparison (P2, ADR-127).
 
+## Score history and the regression check (RAG-5.4.a, ADR-131)
+`api/eval/scores.json` holds one entry per full run, written by the run itself; the tables below are for reading. **Mean score** is the plain average of the six metrics. A unit test fails when the newest entry is worse than the one before: any drop of a search metric, more than 0.03 of an answer metric, more than 0.01 of the mean, or more refused answers. Another setting or dataset needs `EVAL_NEW_BASELINE="why"` on the run.
+
 ## Log of runs
 Newest first. A run goes here when the code or a setting that can move a score changed, or when the scores are quoted somewhere. Add the commit, the numbers copied from the report, and one line on what changed since the row below.
 
 | # | Date | Commit | Chunk size / overlap | Chunks | recall@5 | MRR@5 | precision@5 | Misses | Time | What changed |
 |---|------|--------|----------------------|--------|----------|-------|-------------|--------|------|--------------|
+| 6 | 2026-12-16 | `32813f5` | 1000 / 200 | 6489 | 0.8000 (32/40) | 0.6875 | 0.1600 | 8 | 1h06m08s | eval tests split in two modules, scores written to `scores.json`; search and answers unchanged |
 | 5 | 2026-12-15 | `471d14f` | 1000 / 200 | 6489 | 0.8000 (32/40) | 0.6875 | 0.1600 | 8 | 1h02m46s | answer scores added (see below); retrieval unchanged |
 | 4 | 2026-12-15 | `faa2473` | 1000 / 200 | 6489 | 0.8000 (32/40) | 0.6875 | 0.1600 | 8 | 8m36s | precision@5 added to the report; retrieval unchanged |
 | 3 | 2026-12-15 | `41d191b` | 1000 / 200 | 6489 | 0.8000 (32/40) | 0.6875 | n/a | 8 | 8m42s | dataset check moved before the ingestion; same numbers |
 | 2 | 2026-12-15 | `37f8650` | 1000 / 200 | 6489 | 0.8000 (32/40) | 0.6875 | n/a | 8 | 8m45s | repeat of run 1: identical numbers and misses |
 | 1 | 2026-12-15 | `37f8650` | 1000 / 200 | 6489 | 0.8000 (32/40) | 0.6875 | n/a | 8 | 8m38s | first run of the eval test (RAG-5.3) |
 
-All five: embeddings `bge-m3` (Ollama, `localhost:11434`), 193 documents, 40 scored cases, 6 left out, corpus digest `74f4474ddc44`, raw retrieval.
+All six: embeddings `bge-m3` (Ollama, `localhost:11434`), 193 documents, 40 scored cases, 6 left out, corpus digest `74f4474ddc44`, raw retrieval.
 
 ## Log of answer scores
 Means over the judged answers, same settings and commit as the rows above. The chat answers at its default temperature, so these move a little between runs.
@@ -64,10 +77,11 @@ Means over the judged answers, same settings and commit as the rows above. The c
 |-----|------------------|--------------|------------------|-------------------|
 | 5 | 37 / 3 | 0.9340 | 0.9842 | 0.8636 |
 | 5, repeated | 37 / 3 | 0.9228 | 0.9831 | 0.8636 |
+| 6 | 37 / 3 | 0.9091 | 0.9834 | 0.8636 |
 
-Refused in both: q017, q022, q028. Not run 0: no frozen baseline exists yet (5.6).
+Refused in all three: q017, q022, q028. Not run 0: no frozen baseline exists yet (5.6).
 
-## Latest result: questions not found in the top 5 (runs 4 and 5)
+## Latest result: questions not found in the top 5 (runs 4 to 6)
 | Case | Kind | Question |
 |------|------|----------|
 | q005 | factual | What happens when a response does not conform to its expected schema in a NestJS application? |
@@ -79,7 +93,7 @@ Refused in both: q017, q022, q028. Not run 0: no frozen baseline exists yet (5.6
 | q039 | how-to | How can a guard be applied to a WebSocket gateway in NestJS? |
 | q040 | how-to | How can a developer apply a pipe to all WebSocket gateways in a NestJS application? |
 
-Seven of the eight are how-to questions, and the same eight missed in every run, run 5 included. This is a count, not a diagnosis: no cause has been looked into, and this is not run 0.
+Seven of the eight are how-to questions, and the same eight missed in every run, run 6 included. This is a count, not a diagnosis: no cause has been looked into, and this is not run 0.
 
 ## Limits to keep in mind
 - One source and one excerpt line per case: a question answered by another chunk of the docs than the labelled one counts as a miss.
@@ -87,6 +101,6 @@ Seven of the eight are how-to questions, and the same eight missed in every run,
 - The questions and expected answers were drafted by an 8B local model; the review (5.2) kept all 46, but weak questions may remain (ADR-127).
 - Raw retrieval can overstate what the chat answers: a hit can be a question the chat still refuses with "not found in the docs".
 - The judge is the model that wrote the answers (`qwen3:8b`): a model can rate its own wording too kindly. No second judge is used because P4 allows no second model.
-- The answers are sampled, so faithfulness and relevancy differ by about 0.01 between two runs of the same code (two runs only). Compare techniques by more than that.
+- The answers are sampled, so the scores move between runs of the same code: faithfulness read 0.9340, 0.9228 and 0.9091 (0.025 from highest to lowest), relevancy within 0.0011 (three runs only). Compare techniques by more than that. The regression check allows 0.03 between neighbouring runs.
 - The 3 refused cases are not scored, so the means do not show how often the chat refuses; they are the same 3 whose source the search missed.
 - A run takes about an hour, almost all of it the local answers and judging.

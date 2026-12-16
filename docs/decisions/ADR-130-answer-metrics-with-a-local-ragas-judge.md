@@ -1,7 +1,7 @@
 # ADR-130 — The chat's answers are scored by Ragas metrics with the local chat model as judge
 
 - **Date:** 2026-12-15
-- **Status:** accepted
+- **Status:** accepted; amended by ADR-131 (two eval modules, session-scoped setup)
 - **Deciders:** maintainer (approved the plan of RAG-5.4; chose a separate `eval` dependency group when the image build failed)
 - **Ticket:** RAG-5.4
 
