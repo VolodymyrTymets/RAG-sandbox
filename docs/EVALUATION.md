@@ -10,6 +10,15 @@ uv --directory api run --group eval pytest tests/eval -q
 ```
 Needs Docker, Ollama on the host with `bge-m3` and `qwen3:8b`, the corpus folder (`./fetch-corpus.sh`), and the `eval` dependency group (`--group eval`: Ragas, which `uv sync`, CI and the images do not install, ADR-130). About 1 hour (1h02m46s and 58m59s measured): about 9 minutes for the retrieval part (the test starts its own pgvector database, ingests the 193 files, and asks the real search for the top 5 chunks of each question), then about 50 minutes for the answers (the real chat answers each of the 40 questions and a local judge scores each answer). It prints a line per phase and then the report; add `--junitxml=<file>` to get the scores as test properties. Details and failures: `docs/RUNBOOK.md` "Scoring retrieval"; decisions: ADR-127 (dataset), ADR-128 (metrics), ADR-129 (the `eval` test level).
 
+### Is the last eval run worse than the one before?
+`api/tests/unit/test_committed_scores.py` answers this: it compares the last entry of `api/eval/scores.json` with the one before it.
+
+```bash
+uv --directory api run pytest tests/unit/test_committed_scores.py
+```
+
+It only reads the saved scores, so it needs no Docker or Ollama, runs no new eval, and runs in CI. The rules are in `api/app/services/eval/score_regression.py` (tested on made-up entries by `test_score_regression.py`). The allowed drops: "Score history and the regression check" below; what to do on a failure: `docs/RUNBOOK.md` "Scoring retrieval".
+
 ## Input
 `api/eval/golden_dataset.json`: 46 cases, 40 answerable and 6 not answerable, drafted by `qwen3:8b` and reviewed by hand (`reviewed: true`). An answerable case has one source: a file and one line of text (the excerpt). The 6 not-answerable cases are not searched. Corpus: the NestJS docs, 193 files, digest `74f4474ddc44…`. The test fails if the dataset is not reviewed or the corpus digest differs.
 
