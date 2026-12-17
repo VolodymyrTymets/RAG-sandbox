@@ -63,3 +63,21 @@ Executed on the real stack: `docker compose stop api`, then `docker compose run 
 - D8: `docker logs api-rerank` (32 lines) holds 0 matches for the off-topic question, the covered question or a chunk sentence; the failure line is `reranker unreachable: ConnectError` and nothing else of the call.
 - P4, memory, measured with the chat model loaded: `llama-server` resident 676 MiB when idle in R0, 317 MiB after the OS paged it out during the chat; `api-rerank` container 157.6 MiB of the 7.75 GiB Docker VM; Ollama had `qwen3:8b` (5.2 GiB) loaded and `bge-m3` unloaded; **host swap 6.5 GB of 7.2 GB used**, 0.6 GB free. The 16 GB machine is under memory pressure with the chat model and the reranker both resident; reranking adds about 0.7 GB and 1.4 to 1.8 s per search. Whether the baseline stack alone showed the same swap was not measured.
 - Afterwards: `docker stop api-rerank`, the normal `api` recreated from the same image (`sha256:fcf25513aaf8` both), `rerank False | mode vector` printed from it; `api-rerank` removed (`--rm`); the host `llama-server` stopped.
+
+## Final run (after the last code change, commit `0d174fd`; docs only after it)
+
+Each command run on its own from the repo root:
+- `uv --directory api run ruff check .` → `All checks passed!`
+- `uv --directory api run ruff format --check .` → `308 files already formatted`
+- `uv --directory api run mypy` → `Success: no issues found in 304 source files`
+- `uv --directory api run pytest` → `1805 passed, 19 warnings in 94.52s` (everything, including the database tests)
+- `uv --directory api run python -m app.cli --export-openapi --check` → exit 0; `api/openapi.json` not in the diff (AC8)
+
+Added lines contain no `noqa`, `type: ignore`, skip or xfail. No existing test was weakened: the only change to an existing test helper is `request_with_state` in `test_retrieval_provider.py`, which now sets `reranker=None` on the fake app state because the provider reads it.
+
+## Not verified
+- Whether reranking improves the search: no eval run was made (a follow-up PR, P2). The five RAG-3.6 questions are a smoke test, not a measurement.
+- The eval tests with reranking on: they build `RetrievalService` without a reranker, so they cannot use it yet (ADR-135 follow-up).
+- Memory without the reranker under the same chat load (the swap figure has no baseline).
+- The `RUNBOOK` install commands on a machine without llama.cpp: they are the commands R0 ran, but a fresh install was not repeated.
+- The client (`client/`) was not touched or run.
