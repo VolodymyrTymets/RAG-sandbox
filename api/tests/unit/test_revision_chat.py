@@ -64,7 +64,7 @@ def test_the_revision_follows_the_documents_one_and_is_the_head() -> None:
 
     assert revision is not None
     assert revision.down_revision == "0002_documents_chunks"
-    assert script.get_heads() == ["0003_chat"]
+    assert script.get_heads() == ["0004_chunks_fts"]  # WHY: RAG-6.1 fourth revision
 
 
 def test_the_docstring_carries_the_rollback_note() -> None:

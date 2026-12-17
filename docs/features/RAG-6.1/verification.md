@@ -31,3 +31,22 @@ Reading:
 - Gate ("noise or nothing for most: stop"): not met. Continue to R1.
 - Most queries match thousands of chunks (a natural-language question shares common words with much of the corpus). `ts_rank_cd` has no
   IDF, which is the weakness ADR-134 names; RRF with the vector leg is what keeps this usable.
+
+## R1 — full-text column and index (2026-12-17)
+
+Static and tests (the real commands, `api/`):
+- `uv --directory api run ruff check .` → `All checks passed!`; `ruff format --check .` → `301 files already formatted`; `mypy` → `Success: no issues found in 297 source files`.
+- `pytest -m "not db and not redis"` → `1328 passed, 372 deselected`.
+- `pytest tests/integration/db/test_db_migrations.py test_db_chunk_models.py test_db_document_store_service.py test_db_retrieval_service.py` → `48 passed` (real Postgres in a testcontainer; includes `alembic check` with no difference between the revision and the model, the upgrade over rows stored at 0003, the GIN index definition, and the step down to 0003 that keeps the rows).
+
+Executed on the dev stack (`docker compose up -d --build api ingest`; the boot log shows `Running upgrade 0003_chat -> 0004_chunks_fts`). The
+dev volume had no `rag` database (it held an older `poc` one), so an empty `rag` was created by hand; then `--publish-corpus` printed
+`published 193 events to document.added` and the `ingest` service stored the corpus:
+
+| Check | Result |
+|-------|--------|
+| `alembic_version` | `0004_chunks_fts` |
+| chunks with `content_tsv IS NULL` | 0 (of 6489 live chunks, 193 documents; the same counts as run 0) |
+| `pg_indexes` | `CREATE INDEX chunks_content_tsv_idx ON public.chunks USING gin (content_tsv)` |
+| `EXPLAIN` of the OR query (seq scan disabled) | `Bitmap Index Scan on chunks_content_tsv_idx` |
+| memory (P4) | index 2656 kB, table 9680 kB, `chunks` with indexes 98 MB (the HNSW index is most of it); no new service or model |

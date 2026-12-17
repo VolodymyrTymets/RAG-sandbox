@@ -72,7 +72,7 @@ def test_the_initial_revision_is_the_root_of_the_history() -> None:
     script = ScriptDirectory.from_config(Config(str(ALEMBIC_INI)))
 
     assert script.get_bases() == ["0001_init"]
-    assert script.get_heads() == ["0003_chat"]  # WHY: RAG-2.3 third revision
+    assert script.get_heads() == ["0004_chunks_fts"]  # WHY: RAG-6.1 fourth revision
     revision = script.get_revision("0001_init")
     assert revision is not None
     assert revision.down_revision is None

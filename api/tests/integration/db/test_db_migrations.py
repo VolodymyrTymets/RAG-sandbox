@@ -29,6 +29,7 @@ DATABASE_PREFIX = "rag_migrations_"
 # The table Alembic puts in the database itself.
 FOREIGN_TABLES = {"alembic_version"}
 CHAT_TABLES = {"chat_sessions", "chat_messages", "chat_message_sources"}
+FTS_INDEX = "chunks_content_tsv_idx"
 
 
 @dataclass
@@ -143,7 +144,7 @@ async def test_upgrade_records_the_revision_and_installs_vector_only(
     extensions = await column(migrated.engine, "select extname from pg_extension")
 
     assert "vector" in extensions
-    assert versions == ["0003_chat"]  # WHY: RAG-2.3 third revision
+    assert versions == ["0004_chunks_fts"]  # WHY: RAG-6.1 fourth revision
     assert "postgis" not in extensions
 
 
@@ -271,8 +272,11 @@ async def test_stepping_down_to_0002_drops_only_the_chat_tables_and_keeps_rows(
     versions = await column(migrated.engine, "select version_num from alembic_version")
     assert after["tables"] == with_chat["tables"] - CHAT_TABLES
     assert after["enums"] == with_chat["enums"]
+    # WHY: RAG-6.1 fourth revision. Head also holds `chunks_content_tsv_idx`, which goes with the step down past 0004.
     assert after["indexes"] == {
-        name for name in with_chat["indexes"] if not name.startswith("chat_")
+        name
+        for name in with_chat["indexes"]
+        if not name.startswith("chat_") and name != FTS_INDEX
     }
     assert after["foreign_keys"] == {
         name for name in with_chat["foreign_keys"] if not name.startswith("chat_")
@@ -285,6 +289,95 @@ async def test_stepping_down_to_0002_drops_only_the_chat_tables_and_keeps_rows(
     await run(command.upgrade, "head")
 
     assert await schema_objects(migrated.engine) == with_chat
+    await run(command.check)
+
+
+async def test_upgrade_to_0004_fills_the_tsvector_of_chunks_that_already_exist(
+    empty_database: EmptyDatabase,
+) -> None:
+    """AC1 of RAG-6.1: rows stored at 0003 get `content_tsv` from the revision itself, with no new embedding."""
+    await run(command.upgrade, "0003_chat")
+    vector = "[" + ",".join(["0"] * get_settings().vector_dimension) + "]"
+    async with empty_database.engine.begin() as connection:
+        await connection.execute(
+            text(
+                "insert into documents (id, source_path, content_hash) "
+                "values ('doc', 'a.md', 'h')"
+            )
+        )
+        await connection.execute(
+            text(
+                "insert into chunks (id, document_id, chunk_index, content, embedding) "
+                "values ('guards', 'doc', 0, 'Guards decide whether a request is handled', "
+                "CAST(:vector AS vector)), "
+                "('pipes', 'doc', 1, 'Pipes transform input data', CAST(:vector AS vector))"
+            ),
+            {"vector": vector},
+        )
+
+    await run(command.upgrade, "head")
+
+    assert (
+        await column(
+            empty_database.engine, "select id from chunks where content_tsv is null"
+        )
+        == []
+    )
+    assert await column(
+        empty_database.engine,
+        "select id from chunks where content_tsv @@ plainto_tsquery('english', 'guard')",
+    ) == ["guards"]
+
+
+async def test_head_has_a_gin_index_on_the_tsvector_column(
+    migrated: EmptyDatabase,
+) -> None:
+    definitions = await column(
+        migrated.engine,
+        "select indexdef from pg_indexes where indexname = 'chunks_content_tsv_idx'",
+    )
+
+    assert definitions == [
+        f"CREATE INDEX {FTS_INDEX} ON public.chunks USING gin (content_tsv)"
+    ]
+
+
+async def test_stepping_down_to_0003_drops_the_column_and_the_index_and_keeps_rows(
+    migrated: EmptyDatabase,
+) -> None:
+    """AC1 of RAG-6.1: the rollback removes only the column and its index; the chunk rows stay."""
+    vector = "[" + ",".join(["0"] * get_settings().vector_dimension) + "]"
+    async with migrated.engine.begin() as connection:
+        await connection.execute(
+            text(
+                "insert into documents (id, source_path, content_hash) "
+                "values ('doc', 'a.md', 'h')"
+            )
+        )
+        await connection.execute(
+            text(
+                "insert into chunks (id, document_id, chunk_index, content, embedding) "
+                "values ('chunk', 'doc', 0, 'x', CAST(:vector AS vector))"
+            ),
+            {"vector": vector},
+        )
+    with_fts = await schema_objects(migrated.engine)
+
+    await run(command.downgrade, "0003_chat")
+
+    after = await schema_objects(migrated.engine)
+    columns = await column(
+        migrated.engine,
+        "select column_name from information_schema.columns where table_name = 'chunks'",
+    )
+    assert after["indexes"] == with_fts["indexes"] - {FTS_INDEX}
+    assert after["tables"] == with_fts["tables"]
+    assert "content_tsv" not in columns
+    assert await column(migrated.engine, "select id from chunks") == ["chunk"]
+
+    await run(command.upgrade, "head")
+
+    assert await schema_objects(migrated.engine) == with_fts
     await run(command.check)
 
 
