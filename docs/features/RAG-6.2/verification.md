@@ -29,3 +29,11 @@ Experiment, a throwaway script run in the `api` container against the real datab
 - The 20 longest chunks of the corpus (1000 characters) in one call: status 200, 1.93 s, every score finite. No batch-size error.
 - Gate of the plan (scores random, a 500 on a real chunk, or more than 3 s for 20 chunks): none hit. The ordering is meaningful (question 4: the top three are all `circular-dependency.md`); the four samples that were already first or second stay there, so this experiment shows no gain, which is expected for questions the vector search already answers. Whether reranking helps the 8 misses of run 0 is the follow-up eval's question, and a miss whose file is outside the pool of 20 (question 5) cannot be fixed by reranking.
 - Memory (P4): `llama-server` resident set 676 MiB. Ollama had only `bge-m3` (0.64 GiB) loaded at the time; `qwen3:8b` loads on a chat request. Host swap was already at 3.7 GB of 5 GB used (`vm.swapusage`) before the chat model was loaded, so the machine has little headroom: the reranker is a cost, not a free addition.
+
+## R1 — settings and the reranker client
+
+- `uv --directory api run ruff check .` → `All checks passed!`
+- `uv --directory api run ruff format --check .` → `305 files already formatted`
+- `uv --directory api run mypy` → `Success: no issues found in 301 source files`
+- `uv --directory api run pytest -m "not db and not redis"` → `1399 passed, 382 deselected` (new: `tests/unit/test_rerank_client.py`, config cases in `test_config.py`)
+- Executed: the real `RerankerClient` against the host server (`http://localhost:8081`): `scores: [-11.04, 7.26, -11.01]` for the panda / Paris / guard texts (input order, the right text highest); a closed port gives `RerankUnavailable: the reranker is unreachable`, and the log line holds the error class only (`reranker unreachable: ConnectError`).
