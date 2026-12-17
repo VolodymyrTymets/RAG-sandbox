@@ -127,3 +127,10 @@ After the fix: the retrieval test file passed 5 runs in a row (`19 passed` each)
 
 Re-run after the fixes, each on its own: `ruff check .` → `All checks passed!`; `ruff format --check .` → `303 files already formatted`; `mypy` → `Success: no issues found in 299 source files`;
 `pytest` (unit, integration, e2e) → `1735 passed`. On the rebuilt `api` image the 5 sample questions give the same `vector` lists as before the change (AC2) and the same `hybrid` lists as in R2.
+
+## Endpoint run on the final image (2026-12-17, after the review fixes)
+
+Same calls as R3 (`POST /api/v1/search` ×3 and `POST /api/v1/chat/stream` ×2, signed in as the seeded client, token never printed), on the image built from the last commit.
+- Default `vector` mode (normal `api` container): Q1 guards.md 0.297 first, then passport 0.362; the off-topic question's nearest chunk is 0.595; the off-topic chat gives `not found in the docs` with empty `sources`; the covered chat is answered (145 `token` events, sources guards.md and passport.md).
+- `hybrid` mode (`docker compose run -d --rm --service-ports -e RETRIEVAL_MODE=hybrid --name api-hybrid api`, `mode: hybrid` printed from inside the container): Q1 passport 0.362, guards 0.407, guards 0.297, i18n 0.415, laravel 0.430 (the same list as in R2 and R3); the off-topic chat gives `not found in the docs` with empty `sources`; the covered chat is answered (119 `token` events).
+- The one-off container was stopped and the normal `api` restarted: `GET /api/v1/health/live` → `{"status":"ok"}`.
