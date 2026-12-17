@@ -23,19 +23,19 @@ This ticket changes no number and makes no measurement.
   - Latency measurement, a health probe or a Langfuse span for the reranker, the rerank score in `/search`.
 
 ## Acceptance criteria
-- [ ] AC1 Given the defaults, then `RunSettings` of a run equals run 0's (`baseline.json` `settings`), `ScoreHistoryFile.render(load(committed scores.json))` is byte-for-byte
+- [x] AC1 Given the defaults, then `RunSettings` of a run equals run 0's (`baseline.json` `settings`), `ScoreHistoryFile.render(load(committed scores.json))` is byte-for-byte
       the committed file, and `baseline.json` and `scores.json` still load; no committed file is in the diff.
-- [ ] AC2 Given `RETRIEVAL_MODE=hybrid`, `RETRIEVAL_RERANK=true` or other pool sizes, then both eval tests build the service with exactly those values, and the
+- [x] AC2 Given `RETRIEVAL_MODE=hybrid`, `RETRIEVAL_RERANK=true` or other pool sizes, then both eval tests build the service with exactly those values, and the
       `RunSettings` they record is read from that service, not from a second copy of the settings.
-- [ ] AC3 Given hybrid or reranking, then the entry differs from run 0 in `RunSettings` (so `ScoreRegression` treats it as another series and asks for
+- [x] AC3 Given hybrid or reranking, then the entry differs from run 0 in `RunSettings` (so `ScoreRegression` treats it as another series and asks for
       `EVAL_NEW_BASELINE`, as for any other setting); a field that does not apply (`candidates` in vector mode, the rerank fields with reranking off) is stored as
       its default, so an irrelevant value never makes two runs "different".
-- [ ] AC4 Given `RETRIEVAL_RERANK=true` and no server at `RERANK_URL`, or a server whose model is not `bge-reranker-v2-m3-Q8_0.gguf`, then the eval fails before the
+- [x] AC4 Given `RETRIEVAL_RERANK=true` and no server at `RERANK_URL`, or a server whose model is not `bge-reranker-v2-m3-Q8_0.gguf`, then the eval fails before the
       ingestion with a message naming the host (an error, never a skip, ADR-129).
-- [ ] AC5 Given the reranker, then the model recorded in `RunSettings.rerank_model` is the file name the server reports, never its full path (the path holds a home folder
+- [x] AC5 Given the reranker, then the model recorded in `RunSettings.rerank_model` is the file name the server reports, never its full path (the path holds a home folder
       and `scores.json` is public).
-- [ ] AC6 The app builds its service through the same `from_settings`; `/search` and the chat behave as before (the existing HTTP integration tests pass unchanged).
-- [ ] AC7 `ruff`, `format`, `mypy`, the unit suite, `pytest` and `--export-openapi --check` pass; `api/openapi.json` unchanged.
+- [x] AC6 The app builds its service through the same `from_settings`; `/search` and the chat behave as before (the existing HTTP integration tests pass unchanged).
+- [x] AC7 `ruff`, `format`, `mypy`, the unit suite, `pytest` and `--export-openapi --check` pass; `api/openapi.json` unchanged.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |
