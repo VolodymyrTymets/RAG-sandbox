@@ -737,6 +737,83 @@ def test_the_fusion_settings_outside_their_range_are_rejected(
         Settings()
 
 
+def test_reranking_is_off_by_default_so_the_baseline_search_is_unchanged() -> None:
+    settings = Settings()
+
+    assert (
+        settings.retrieval_rerank,
+        settings.retrieval_rerank_candidates,
+        settings.rerank_url,
+        settings.rerank_timeout,
+    ) == (False, 20, "http://localhost:8081", 30)
+
+
+def test_reranking_is_switched_on_by_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RETRIEVAL_RERANK", "true")
+
+    assert Settings().retrieval_rerank is True
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("RETRIEVAL_RERANK_CANDIDATES", "0"),
+        ("RETRIEVAL_RERANK_CANDIDATES", "101"),
+        ("RERANK_TIMEOUT", "0"),
+        ("RERANK_TIMEOUT", "301"),
+        ("RERANK_TIMEOUT", "nan"),
+    ],
+)
+def test_the_rerank_settings_outside_their_range_are_rejected(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError, match=name.lower()):
+        Settings()
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://localhost:8081",
+        "http://127.0.0.1:8081",
+        "http://host.docker.internal:8081",
+        "https://localhost:8081",
+    ],
+)
+def test_a_rerank_url_on_this_machine_is_accepted(
+    monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    monkeypatch.setenv("RERANK_URL", url)
+
+    assert Settings().rerank_url == url
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://reranker.example.com:8081",
+        "http://192.168.1.20:8081",
+        "ftp://localhost:8081",
+        "localhost:8081",
+        "http://user:secret@localhost:8081",
+    ],
+)
+def test_a_rerank_url_off_this_machine_is_rejected_without_echoing_it(
+    monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    monkeypatch.setenv("RERANK_URL", url)
+
+    with pytest.raises(ValidationError, match="rerank_url") as caught:
+        Settings()
+
+    assert "secret" not in str(caught.value)
+    assert "example.com" not in str(caught.value)
+
+
 def test_the_embedding_batch_size_defaults_to_thirty_two() -> None:
     assert Settings().embedding_batch_size == 32
 

@@ -13,9 +13,11 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from utils.rerank import FakeReranker
 
 from app.config import get_settings
 from app.core.errors import ServiceUnavailableError
+from app.core.rerank import RerankError, RerankUnavailable
 from app.models import Chunk, Document
 from app.services.chat.retrieval import RetrievalService
 
@@ -484,3 +486,215 @@ async def test_hybrid_with_postgres_down_is_a_503_that_never_logs_the_question(
 
     assert QUESTION not in caplog.text
     assert "database is down" in caplog.text
+
+
+# RAG-6.2 (ADR-135): the rerank step.
+
+
+def reranking_service(
+    factory: Factory,
+    vector: list[float],
+    reranker: FakeReranker,
+    *,
+    rerank_candidates: int = 20,
+    mode: str = "vector",
+) -> RetrievalService:
+    return RetrievalService(
+        factory,
+        FakeEmbeddings(vector),
+        DIMENSION,
+        mode="hybrid" if mode == "hybrid" else "vector",
+        reranker=reranker,
+        rerank_candidates=rerank_candidates,
+    )
+
+
+async def add_ranked_chunks(factory: Factory, document_id: str, count: int) -> None:
+    """`count` chunks that the vector leg ranks in the order they are added: `chunk 0` is the nearest of one_hot(0)."""
+    for index in range(count):
+        embedding = one_hot(0)
+        embedding[1] = 0.05 * (index + 1)
+        await add_chunk(factory, document_id, index, embedding)
+
+
+async def test_a_chunk_the_vector_leg_ranks_fifteenth_comes_first_when_the_reranker_scores_it_highest(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC2."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_ranked_chunks(unseeded_session_factory, document_id, 20)
+    reranker = FakeReranker({"chunk 14": 9.0, "chunk 3": 5.0, "chunk 0": 1.0})
+
+    found = await reranking_service(
+        unseeded_session_factory, one_hot(0), reranker
+    ).search(QUESTION, 3)
+
+    assert [chunk.content for chunk in found] == ["chunk 14", "chunk 3", "chunk 0"]
+
+
+async def test_a_reranked_chunk_keeps_its_cosine_distance(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC2."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_chunk(unseeded_session_factory, document_id, 0, one_hot(0))
+    await add_chunk(unseeded_session_factory, document_id, 1, one_hot(1))
+    reranker = FakeReranker({"chunk 1": 4.0})
+
+    found = await reranking_service(
+        unseeded_session_factory, one_hot(0), reranker
+    ).search(QUESTION, 2)
+
+    assert [chunk.content for chunk in found] == ["chunk 1", "chunk 0"]
+    assert [chunk.distance for chunk in found] == pytest.approx([1.0, 0.0])
+
+
+async def test_a_deleted_chunk_is_neither_scored_nor_returned(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC2."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_chunk(unseeded_session_factory, document_id, 0, one_hot(0))
+    await add_chunk(unseeded_session_factory, document_id, 1, one_hot(0), deleted=True)
+    await add_chunk(unseeded_session_factory, document_id, 2, one_hot(1))
+    reranker = FakeReranker({"chunk 1": 99.0})
+
+    found = await reranking_service(
+        unseeded_session_factory, one_hot(0), reranker
+    ).search(QUESTION, 5)
+
+    assert "chunk 1" not in reranker.calls[0][1]
+    assert sorted(chunk.content for chunk in found) == ["chunk 0", "chunk 2"]
+
+
+async def test_the_reranker_gets_the_question_and_the_pool_texts_only(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC3: the pool is `rerank_candidates` while it is larger than k, in the first-stage order."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_ranked_chunks(unseeded_session_factory, document_id, 10)
+    reranker = FakeReranker()
+
+    found = await reranking_service(
+        unseeded_session_factory, one_hot(0), reranker, rerank_candidates=4
+    ).search(QUESTION, 2)
+
+    assert reranker.calls == [(QUESTION, ["chunk 0", "chunk 1", "chunk 2", "chunk 3"])]
+    # All scores are equal, so the first stage decides.
+    assert [chunk.content for chunk in found] == ["chunk 0", "chunk 1"]
+
+
+async def test_a_k_larger_than_the_pool_setting_still_gets_k_chunks_scored(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC3 and the edge case: the pool is max(k, rerank_candidates)."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_ranked_chunks(unseeded_session_factory, document_id, 10)
+    reranker = FakeReranker()
+
+    found = await reranking_service(
+        unseeded_session_factory, one_hot(0), reranker, rerank_candidates=3
+    ).search(QUESTION, 6)
+
+    assert len(reranker.calls[0][1]) == 6
+    assert len(found) == 6
+
+
+@pytest.mark.parametrize("count", [0, 1])
+async def test_a_pool_of_at_most_one_chunk_makes_no_request(
+    unseeded_session_factory: Factory, count: int
+) -> None:
+    """AC3."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_ranked_chunks(unseeded_session_factory, document_id, count)
+    reranker = FakeReranker()
+
+    found = await reranking_service(
+        unseeded_session_factory, one_hot(0), reranker
+    ).search(QUESTION, 5)
+
+    assert (reranker.calls, len(found)) == ([], count)
+
+
+async def test_a_corpus_smaller_than_k_returns_all_of_it_reranked(
+    unseeded_session_factory: Factory,
+) -> None:
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_ranked_chunks(unseeded_session_factory, document_id, 3)
+    reranker = FakeReranker({"chunk 2": 7.0})
+
+    found = await reranking_service(
+        unseeded_session_factory, one_hot(0), reranker
+    ).search(QUESTION, 5)
+
+    assert [chunk.content for chunk in found] == ["chunk 2", "chunk 0", "chunk 1"]
+
+
+async def test_hybrid_mode_hands_its_fused_pool_to_the_reranker(
+    unseeded_session_factory: Factory,
+) -> None:
+    """The edge case "hybrid with reranking": the fused list is cut to the pool, then rescored."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_fillers(unseeded_session_factory, document_id, 7)
+    # Last of 8 for the vector leg, the only hit of the keyword leg: fusion puts it first.
+    await add_chunk(
+        unseeded_session_factory,
+        document_id,
+        99,
+        one_hot(5),
+        content="The zebracorn adapter is wired in the module",
+    )
+    reranker = FakeReranker({"filler text number 1": 5.0})
+
+    found = await reranking_service(
+        unseeded_session_factory,
+        one_hot(0),
+        reranker,
+        rerank_candidates=3,
+        mode="hybrid",
+    ).search(RARE_QUESTION, 2)
+
+    assert reranker.calls == [
+        (
+            RARE_QUESTION,
+            [
+                "The zebracorn adapter is wired in the module",
+                "filler text number 0",
+                "filler text number 1",
+            ],
+        )
+    ]
+    assert [chunk.content for chunk in found] == [
+        "filler text number 1",
+        "The zebracorn adapter is wired in the module",
+    ]
+
+
+async def test_a_reranker_that_is_down_is_a_503_with_no_fallback_and_no_question_in_the_log(
+    unseeded_session_factory: Factory, caplog: pytest.LogCaptureFixture
+) -> None:
+    """AC4."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_ranked_chunks(unseeded_session_factory, document_id, 3)
+    reranker = FakeReranker(error=RerankUnavailable("the reranker is unreachable"))
+
+    with caplog.at_level(logging.DEBUG), pytest.raises(ServiceUnavailableError):
+        await reranking_service(unseeded_session_factory, one_hot(0), reranker).search(
+            QUESTION, 2
+        )
+
+    assert QUESTION not in caplog.text
+
+
+async def test_a_bad_reranker_reply_is_a_bug_that_propagates(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC5."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_ranked_chunks(unseeded_session_factory, document_id, 3)
+    reranker = FakeReranker(error=RerankError("the reranker did not return 3 results"))
+
+    with pytest.raises(RerankError):
+        await reranking_service(unseeded_session_factory, one_hot(0), reranker).search(
+            QUESTION, 2
+        )

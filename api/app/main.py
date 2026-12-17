@@ -19,6 +19,7 @@ from app.core.llm import create_chat_model, create_embeddings, forbid_cloud_trac
 from app.core.logging import configure_logging
 from app.core.queue import ArqQueueClient
 from app.core.request_id import RequestIdMiddleware
+from app.core.rerank import RerankerClient, create_reranker
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.tracing import ChatTracer, create_tracer
 from app.routers import (
@@ -76,6 +77,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     engine: AsyncEngine | None = app.state.engine
     queue: ArqQueueClient = app.state.queue
     tracer: ChatTracer = app.state.tracer
+    reranker: RerankerClient | None = app.state.reranker
     logger.info("application startup")
     try:
         session_factory = app.state.session_factory
@@ -89,6 +91,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if engine is not None:
             await engine.dispose()
         await tracer.close()
+        if reranker is not None:
+            await reranker.aclose()
         logger.info("application shutdown")
 
 
@@ -120,6 +124,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.queue = ArqQueueClient(settings)
     # RAG-5.5: off unless the three LANGFUSE_* settings are set; building it opens no connection either.
     app.state.tracer = create_tracer(settings)
+    # RAG-6.2: None unless RETRIEVAL_RERANK is on (the baseline); building it opens no connection, so the app boots with the
+    # reranker down and a search then answers 503 (ADR-135).
+    app.state.reranker = create_reranker(settings)
     # Added before CORS on purpose: the last middleware added is the outermost, and a 413
     # must still carry the CORS headers or a browser reports a CORS error instead.
     app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_request_body_bytes)

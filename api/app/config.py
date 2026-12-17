@@ -38,6 +38,10 @@ DEFAULT_FILE_ALLOWED_MIME_TYPES = ("image/jpeg", "image/png")
 # How the retrieval step ranks chunks (RAG-6.1, ADR-134). One definition for the setting and the service.
 RetrievalMode = Literal["vector", "hybrid"]
 
+# Rule P1: the reranker is sent the question and chunk text, so it may only be a server on this machine: by its loopback
+# names, or from a container through the host (RAG-6.2, ADR-135).
+LOCAL_RERANK_HOSTS = frozenset({"localhost", "127.0.0.1", "host.docker.internal"})
+
 # Rule P1: traces hold questions, chunks and answers, so the only Langfuse the app may send them to is one on this
 # machine: by its loopback names, from a container through the host, or by the compose service name.
 LOCAL_LANGFUSE_HOSTS = frozenset(
@@ -176,6 +180,15 @@ class Settings(BaseSettings):
     retrieval_rrf_k: int = Field(default=60, ge=1)
     # How many chunks each of the two searches hands to the fusion; `max(k, this)` is used, so a large `k` is never short.
     retrieval_candidates: int = Field(default=20, ge=1, le=200)
+    # RAG-6.2 (ADR-135). Off is the baseline: no request goes to the reranker. On, the search takes a pool of
+    # `max(k, retrieval_rerank_candidates)` chunks from the mode above, has a cross-encoder rescore it, and keeps the best `k`.
+    # Not in the frozen list of run 0, so the default must stay off until a measured run says otherwise (P2).
+    retrieval_rerank: bool = False
+    retrieval_rerank_candidates: int = Field(default=20, ge=1, le=100)
+    # The host `llama-server --reranking` (ADR-135). From a container, `http://host.docker.internal:8081`, as for Ollama.
+    rerank_url: str = "http://localhost:8081"
+    # Seconds for one rerank call; 20 chunks took under 2 s on the development machine (R0 of RAG-6.2).
+    rerank_timeout: float = Field(default=30, gt=0, le=300, allow_inf_nan=False)
 
     # Kafka. Every value the app gives to its Kafka clients is here (ADR-115, ADR-118); the broker's own settings are in
     # docker-compose.yml, and the health probe uses the timeout all probes share (app/core/health.py).
@@ -306,6 +319,22 @@ class Settings(BaseSettings):
         parts = urlsplit(value)
         if parts.scheme not in ("http", "https") or not parts.netloc:
             raise ValueError("must be an http:// or https:// URL with a host")
+        return value
+
+    @field_validator("rerank_url")
+    @classmethod
+    def _require_local_rerank_url(cls, value: str) -> str:
+        # The message never echoes the value: a URL can carry credentials.
+        parts = urlsplit(value)
+        if (
+            parts.scheme not in ("http", "https")
+            or "@" in parts.netloc
+            or parts.hostname not in LOCAL_RERANK_HOSTS
+        ):
+            allowed = ", ".join(sorted(LOCAL_RERANK_HOSTS))
+            raise ValueError(
+                f"must be an http:// or https:// URL of a reranker on this machine ({allowed})"
+            )
         return value
 
     @field_validator("database_url")

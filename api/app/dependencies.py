@@ -89,6 +89,9 @@ def get_retrieval_service(
         mode=settings.retrieval_mode,
         rrf_k=settings.retrieval_rrf_k,
         candidates=settings.retrieval_candidates,
+        # Built once at startup (app/main.py), never per request: it owns a connection pool.
+        reranker=request.app.state.reranker,
+        rerank_candidates=settings.retrieval_rerank_candidates,
     )
 
 
