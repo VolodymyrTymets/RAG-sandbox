@@ -42,10 +42,12 @@
 | Eval group | dependency group `eval` in `api/pyproject.toml` | the uv group that holds Ragas; not in `default-groups`, so `uv sync`, CI and the images skip it; `uv run --group eval` adds it | the `dev` group |
 | Score history | `api/eval/scores.json`, `ScoreHistory` | the committed list of full eval runs, oldest first, with their settings and six scores (ADR-131) | the log tables of `EVALUATION.md`, typed for reading |
 | Mean score | `ScoreEntry.mean_score` | the plain average of the six scores of one run | the mean of one metric over the cases |
-| New baseline entry | `ScoreEntry.new_baseline_reason` | an entry that is not compared with the one before because settings or dataset were changed on purpose; it starts a new series | run 0, the frozen baseline (5.6) |
+| New baseline entry | `ScoreEntry.new_baseline_reason` | an entry that is not compared with the one before because settings or dataset were changed on purpose; it starts a new series | run 0, the frozen baseline |
 | Trace | `ChatTrace`, a Langfuse trace named `chat` | the record of one chat request that reached retrieval: its steps, their text and durations (ADR-132) | a stored `ChatMessage`, which the app keeps and shows to the user |
 | Observation | `retrieval`, `generation` | one timed step inside a trace | a Kafka event |
-| Baseline (planned) | none yet | run 0, the simple RAG with frozen settings | |
+| Run 0 (baseline) | `Baseline`, `api/eval/baseline.json`, `python -m app.cli --freeze-baseline` | the mean of each of the six scores over three full runs on one clean commit, with the settings and dataset they shared, their spread and the source runs; the fixed point every technique is compared with (ADR-133) | an entry of the score history, which is one run |
+| Spread | `Baseline.low`, `Baseline.high` | the lowest and the highest each score took in the three runs of run 0: how far a run of the same code can differ | a score floor |
+| Floor | `ScoreRegression.below_baseline` | run 0 minus the allowed drop (0 for the search scores, 0.05 for the answer scores, 0.025 for the mean; no more refused answers than the most any source run had); a committed run of run 0's settings and dataset below it fails a unit test | the retrieval cutoff `RETRIEVAL_MAX_DISTANCE` |
 
 ## Status/enum vocabularies
 | Enum | Values | Meaning of each |

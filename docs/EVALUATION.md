@@ -2,7 +2,7 @@
 
 > What we measure, how to run it, and the log of every run. Update the log in the same PR as any change that can move a score (rule E1, P2).
 
-Goal 2 of `docs/BUSINESS_MODEL.md`: every technique is compared with the baseline, one change per run. Nothing here judges a number: run 0, the frozen baseline, is task 5.6.
+Goal 2 of `docs/BUSINESS_MODEL.md`: every technique is compared with the baseline, one change per run. Run 0, the frozen baseline, is below (RAG-5.6, ADR-133); the log of runs is further down.
 
 ## How to run
 ```
@@ -50,19 +50,41 @@ An answerable question the chat refuses ("not found in the docs") is not judged:
 | share of not-answerable questions the chat refuses | not planned | different measure (P3); proposed as its own ticket |
 
 ## Latency (RAG-5.5, ADR-132)
-Read by hand from the local Langfuse (`docs/RUNBOOK.md` "Tracing the chat with Langfuse"): p95 of the `chat` traces, the whole request from retrieval to the last token. The eval run is not traced. Which questions are asked for run 0, and on what machine state, is for 5.6 to fix; latency is comparable only between runs made the same way. A check on 2026-12-16 over 20 hand-asked questions gave p50 14.5 s and p95 26.3 s (computed from the traces, Langfuse running, machine swapping): not a baseline.
+Read by hand from the local Langfuse (`docs/RUNBOOK.md` "Tracing the chat with Langfuse"): p95 of the `chat` traces, the whole request from retrieval to the last token. The eval run is not traced. Run 0 has no latency figure (ADR-133): it would need the tracing stack and hand-asked questions on a stated machine state. Latency is comparable only between runs made the same way. A check on 2026-12-16 over 20 hand-asked questions gave p50 14.5 s and p95 26.3 s (computed from the traces, Langfuse running, machine swapping): not a baseline.
 
 ## Settings that make runs comparable
-Printed at the top of each report: k, `CHUNK_SIZE`/`CHUNK_OVERLAP`, embedding model and address, stored documents and chunks, corpus digest. The answer scores add: the chat model and its temperature, the judge model, `RETRIEVAL_TOP_K`, `RETRIEVAL_MAX_DISTANCE` and the Ragas version. Change one of these, the dataset, or the metric definitions, and the next row of the log is a new baseline, not a comparison (P2, ADR-127).
+Printed at the top of each report: k, `CHUNK_SIZE`/`CHUNK_OVERLAP`, embedding model and address, stored documents and chunks, corpus digest. The answer scores add: the chat model and its temperature, the judge model, `RETRIEVAL_TOP_K`, `RETRIEVAL_MAX_DISTANCE` and the Ragas version. Change one of these, the dataset, or the metric definitions, and the next row of the log is a new baseline, not a comparison (P2, ADR-127). The ones run 0 was measured with are frozen by a unit test (below).
 
-## Score history and the regression check (RAG-5.4.a, ADR-131)
+## Run 0, the frozen baseline (RAG-5.6, ADR-133)
+`api/eval/baseline.json`: the mean of three full runs made on commit `771bec9` (clean tree, 2026-12-17) with equal settings and dataset, their spread and their source runs. Made by `uv --directory api run python -m app.cli --freeze-baseline` from the last three entries of `scores.json`.
+
+| Metric | Run 0 | Lowest | Highest |
+|--------|-------|--------|---------|
+| recall@5 | 0.8000 | 0.8000 | 0.8000 |
+| MRR@5 | 0.6875 | 0.6875 | 0.6875 |
+| precision@5 | 0.1600 | 0.1600 | 0.1600 |
+| faithfulness | 0.9231 | 0.9055 | 0.9541 |
+| answer relevancy | 0.9833 | 0.9796 | 0.9855 |
+| context precision | 0.8578 | 0.8461 | 0.8636 |
+| mean score | 0.7353 | 0.7313 | 0.7418 |
+
+Judged 37 at the fewest, refused 3 at the most. The search scores and the eight missed questions were the same in all three runs; the chat refused q017, q022 and q028 in two runs and answered q017 in the third. A difference from run 0 smaller than the spread is not evidence for a technique.
+
+**Frozen:** the golden dataset (its sha256), `CHUNK_SIZE` 1000, `CHUNK_OVERLAP` 200, `RETRIEVAL_TOP_K` 5, `RETRIEVAL_MAX_DISTANCE` 0.55, the chat model `qwen3:8b` and the embedding model `bge-m3`. `tests/unit/test_baseline_frozen.py` fails when one changes. Frozen by review only: the prompt, the metric definitions, `k`, the judge.
+
+**Changing it** is a new baseline: its own PR, an ADR, the eval run with `EVAL_NEW_BASELINE="why"`, then `--freeze-baseline --force` on three such runs.
+
+## Score history and the regression check (RAG-5.4.a, ADR-131, ADR-133)
 `api/eval/scores.json` holds one entry per full run, written by the run itself; the tables below are for reading. **Mean score** is the plain average of the six metrics. A unit test fails when the newest entry is worse than the one before: any drop of a search metric, more than 0.03 of an answer metric, more than 0.01 of the mean, or more refused answers. Another setting or dataset needs `EVAL_NEW_BASELINE="why"` on the run.
+
+Since ADR-133 the allowed drops are 0 for a search metric, 0.05 for an answer metric and 0.025 for the mean, and refused answers may not rise above the most any earlier run of the same series refused. A second unit test, in the same file, holds every committed run with run 0's settings and dataset to run 0 by the same allowances (the floor); a run of another series is exempt.
 
 ## Log of runs
 Newest first. A run goes here when the code or a setting that can move a score changed, or when the scores are quoted somewhere. Add the commit, the numbers copied from the report, and one line on what changed since the row below.
 
 | # | Date | Commit | Chunk size / overlap | Chunks | recall@5 | MRR@5 | precision@5 | Misses | Time | What changed |
 |---|------|--------|----------------------|--------|----------|-------|-------------|--------|------|--------------|
+| 0 | 2026-12-17 | `771bec9` | 1000 / 200 | 6489 | 0.8000 (32/40) | 0.6875 | 0.1600 | 8 | 58m41s, 1h42m04s, 1h02m49s | run 0: the mean of three runs, see "Run 0" above; code and settings as row 6 plus the tracing of 5.5, which the eval does not use |
 | 6 | 2026-12-16 | `32813f5` | 1000 / 200 | 6489 | 0.8000 (32/40) | 0.6875 | 0.1600 | 8 | 1h06m08s | eval tests split in two modules, scores written to `scores.json`; search and answers unchanged |
 | 5 | 2026-12-15 | `471d14f` | 1000 / 200 | 6489 | 0.8000 (32/40) | 0.6875 | 0.1600 | 8 | 1h02m46s | answer scores added (see below); retrieval unchanged |
 | 4 | 2026-12-15 | `faa2473` | 1000 / 200 | 6489 | 0.8000 (32/40) | 0.6875 | 0.1600 | 8 | 8m36s | precision@5 added to the report; retrieval unchanged |
@@ -80,8 +102,12 @@ Means over the judged answers, same settings and commit as the rows above. The c
 | 5 | 37 / 3 | 0.9340 | 0.9842 | 0.8636 |
 | 5, repeated | 37 / 3 | 0.9228 | 0.9831 | 0.8636 |
 | 6 | 37 / 3 | 0.9091 | 0.9834 | 0.8636 |
+| run 0, run 1 of 3 | 37 / 3 | 0.9541 | 0.9855 | 0.8636 |
+| run 0, run 2 of 3 | 38 / 2 | 0.9097 | 0.9847 | 0.8461 |
+| run 0, run 3 of 3 | 37 / 3 | 0.9055 | 0.9796 | 0.8636 |
+| **run 0 (mean)** | 37 / 3 (fewest judged, most refused) | 0.9231 | 0.9833 | 0.8578 |
 
-Refused in all three: q017, q022, q028. Not run 0: no frozen baseline exists yet (5.6).
+Refused in runs 5, 5 repeated and 6: q017, q022, q028. In the three runs of run 0 the same three, except that run 2 answered q017.
 
 ## Latest result: questions not found in the top 5 (runs 4 to 6)
 | Case | Kind | Question |
@@ -95,11 +121,11 @@ Refused in all three: q017, q022, q028. Not run 0: no frozen baseline exists yet
 | q039 | how-to | How can a guard be applied to a WebSocket gateway in NestJS? |
 | q040 | how-to | How can a developer apply a pipe to all WebSocket gateways in a NestJS application? |
 
-Seven of the eight are how-to questions, and the same eight missed in every run, run 6 included. This is a count, not a diagnosis: no cause has been looked into, and this is not run 0.
+Seven of the eight are how-to questions, and the same eight missed in every run, run 6 included. This is a count, not a diagnosis: no cause has been looked into. They are the misses of run 0 too (the three runs of 5.6 missed the same eight).
 
 ## Limits to keep in mind
 - One source and one excerpt line per case: a question answered by another chunk of the docs than the labelled one counts as a miss.
-- The test sets no score floor, so a worse search still passes until 5.6 adds one from run 0.
+- The eval tests set no score floor (ADR-129). The floor against run 0 is in the unit tests and sees only a run that was committed (ADR-133).
 - The questions and expected answers were drafted by an 8B local model; the review (5.2) kept all 46, but weak questions may remain (ADR-127).
 - Raw retrieval can overstate what the chat answers: a hit can be a question the chat still refuses with "not found in the docs".
 - The judge is the model that wrote the answers (`qwen3:8b`): a model can rate its own wording too kindly. No second judge is used because P4 allows no second model.
