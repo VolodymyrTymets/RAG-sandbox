@@ -1,4 +1,4 @@
-"""The committed score history: the newest eval run is not worse than the one before, and no run is below run 0 (RAG-5.4.a, RAG-5.6, ADR-131, ADR-133).
+"""The committed score history: the newest eval run is not worse than the one before, and no run of run 0's series is below run 0 (RAG-5.4.a, RAG-5.6, ADR-131, ADR-133).
 
 It reads `eval/scores.json` and `eval/baseline.json` only, so CI fails on a worse run that someone committed without running the eval itself.
 """
@@ -22,12 +22,14 @@ def test_the_newest_eval_run_is_not_worse_than_the_one_before() -> None:
     assert problems == [], f"the run of {newest.commit} against {entries[-2].commit}"
 
 
-def test_no_committed_run_of_the_baseline_series_is_below_run_0() -> None:
+def test_no_committed_run_of_the_series_of_run_0_is_below_run_0() -> None:
     baseline = BaselineFile.load()
+    series = ScoreRegression.baseline_series(baseline, ScoreHistoryFile.load().entries)
+    assert series, "the source runs of run 0 are not in scores.json"
 
     below = {
         f"{entry.recorded_at:%Y-%m-%d %H:%M} {entry.commit}": problems
-        for entry in ScoreHistoryFile.load().entries
+        for entry in series
         if (problems := ScoreRegression.below_baseline(baseline, entry))
     }
 

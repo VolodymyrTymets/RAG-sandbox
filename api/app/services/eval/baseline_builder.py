@@ -50,9 +50,10 @@ class BaselineBuilder:
                 f"run 0 needs at least {MIN_SOURCE_RUNS} runs, got {len(entries)}"
             )
         first = entries[0]
-        if any(entry.new_baseline_reason is not None for entry in entries):
+        # The first run may carry the reason: it starts the series the other two follow. A marker later would mean another series began.
+        if any(entry.new_baseline_reason is not None for entry in entries[1:]):
             raise BaselineBuildError(
-                "a run marked as a new baseline starts another series: it cannot be part of run 0"
+                "only the first of the runs may be marked as a new baseline: a later mark starts another series"
             )
         if any(entry.settings != first.settings for entry in entries):
             raise BaselineBuildError("the runs were made with different settings")

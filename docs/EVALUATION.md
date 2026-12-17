@@ -72,12 +72,12 @@ Judged 37 at the fewest, refused 3 at the most. The search scores and the eight 
 
 **Frozen:** the golden dataset (its sha256), `CHUNK_SIZE` 1000, `CHUNK_OVERLAP` 200, `RETRIEVAL_TOP_K` 5, `RETRIEVAL_MAX_DISTANCE` 0.55, the chat model `qwen3:8b` and the embedding model `bge-m3`. `tests/unit/test_baseline_frozen.py` fails when one changes. Frozen by review only: the prompt, the metric definitions, `k`, the judge.
 
-**Changing it** is a new baseline: its own PR, an ADR, the eval run with `EVAL_NEW_BASELINE="why"`, then `--freeze-baseline --force` on three such runs.
+**Changing it** is a new baseline: its own PR, an ADR, the eval run with `EVAL_NEW_BASELINE="why"`, then `--freeze-baseline --force` on three runs of one clean commit, the first of them marked with `EVAL_NEW_BASELINE`.
 
 ## Score history and the regression check (RAG-5.4.a, ADR-131, ADR-133)
-`api/eval/scores.json` holds one entry per full run, written by the run itself; the tables below are for reading. **Mean score** is the plain average of the six metrics. A unit test fails when the newest entry is worse than the one before: any drop of a search metric, more than 0.03 of an answer metric, more than 0.01 of the mean, or more refused answers. Another setting or dataset needs `EVAL_NEW_BASELINE="why"` on the run.
+`api/eval/scores.json` holds one entry per full run, written by the run itself; the tables below are for reading. **Mean score** is the plain average of the six metrics. A unit test fails when the newest entry is worse than the one before: any drop of a search metric, more than 0.05 of an answer metric, more than 0.025 of the mean (the figures of ADR-133; ADR-131 had 0.03 and 0.01), or more refused answers than any earlier run of the series had. Another setting or dataset needs `EVAL_NEW_BASELINE="why"` on the run.
 
-Since ADR-133 the allowed drops are 0 for a search metric, 0.05 for an answer metric and 0.025 for the mean, and refused answers may not rise above the most any earlier run of the same series refused. A second unit test, in the same file, holds every committed run with run 0's settings and dataset to run 0 by the same allowances (the floor); a run of another series is exempt.
+Since ADR-133 the allowed drops are 0 for a search metric, 0.05 for an answer metric and 0.025 for the mean, and refused answers may not rise above the most any earlier run of the same series refused. A second unit test, in the same file, holds every committed run with run 0's settings and dataset to run 0 by the same allowances (the floor); a run of another series is exempt. A series is a place in the history: a run with `EVAL_NEW_BASELINE` starts one, and the runs after it belong to it even when their recorded settings equal run 0's (a technique that changes code only).
 
 ## Log of runs
 Newest first. A run goes here when the code or a setting that can move a score changed, or when the scores are quoted somewhere. Add the commit, the numbers copied from the report, and one line on what changed since the row below.
@@ -129,6 +129,6 @@ Seven of the eight are how-to questions, and the same eight missed in every run,
 - The questions and expected answers were drafted by an 8B local model; the review (5.2) kept all 46, but weak questions may remain (ADR-127).
 - Raw retrieval can overstate what the chat answers: a hit can be a question the chat still refuses with "not found in the docs".
 - The judge is the model that wrote the answers (`qwen3:8b`): a model can rate its own wording too kindly. No second judge is used because P4 allows no second model.
-- The answers are sampled, so the scores move between runs of the same code: faithfulness read 0.9340, 0.9228 and 0.9091 (0.025 from highest to lowest), relevancy within 0.0011 (three runs only). Compare techniques by more than that. The regression check allows 0.03 between neighbouring runs.
+- The answers are sampled, so the scores move between runs of the same code: faithfulness read 0.9340, 0.9228 and 0.9091 (0.025 from highest to lowest), relevancy within 0.0011 (three runs only). Compare techniques by more than that. The regression check allows 0.05 between neighbouring runs on an answer score (ADR-133; it was 0.03 until run 2 of 5.6 moved faithfulness by 0.0444).
 - The 3 refused cases are not scored, so the means do not show how often the chat refuses; they are the same 3 whose source the search missed.
 - A run takes about an hour, almost all of it the local answers and judging.

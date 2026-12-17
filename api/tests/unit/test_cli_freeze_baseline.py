@@ -105,7 +105,7 @@ def test_force_gets_past_the_parser_with_freeze_baseline(
     assert seen == [True]
 
 
-def test_force_and_check_still_have_their_own_commands(
+def test_force_is_refused_with_another_command(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     with pytest.raises(SystemExit) as stopped:
@@ -113,3 +113,21 @@ def test_force_and_check_still_have_their_own_commands(
 
     assert stopped.value.code == 2
     assert "--force only goes with" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        pytest.param(["--out", "x.json"], "--out and --seed only go with", id="--out"),
+        pytest.param(["--seed", "1"], "--out and --seed only go with", id="--seed"),
+        pytest.param(["--check"], "--check only goes with", id="--check"),
+    ],
+)
+def test_options_of_other_commands_are_refused_with_freeze_baseline(
+    options: list[str], message: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        main(["--freeze-baseline", *options])
+
+    assert stopped.value.code == 2
+    assert message in capsys.readouterr().err

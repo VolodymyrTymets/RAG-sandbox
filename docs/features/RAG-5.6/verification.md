@@ -58,8 +58,20 @@ an ADR; run the eval with EVAL_NEW_BASELINE="why" and see docs/RUNBOOK.md`. Unit
 ADR-133 (new); ADR-131 and ADR-128 amended; `EVALUATION.md` (run 0 section, log row 0, answer-score rows, limits), `DOMAIN_GLOSSARY.md` (run 0, spread, floor),
 `ARCHITECTURE.md` (layout, section 7), `RUNBOOK.md` (run 0 paragraph), `.claude/rules/api-project-structure.md` and `testing-python.md` rule 20 (one line each).
 
+## Self-review (`/review-pr`, code-reviewer on `git diff main...HEAD`): 1 blocking, 3 should-fix, 3 nits, all fixed
+- **Blocking, reproduced first:** the floor decided the series by equal settings only, so a run after a `EVAL_NEW_BASELINE` marker with run 0's recorded
+  settings (hybrid search changes code, not settings) was held to run 0 for good: `below_baseline` returned `mrr_at_5`, `faithfulness`, ... for it. Fixed:
+  a series is a place in the history (`ScoreRegression.baseline_series`, `refused_ceiling` since the last marker); the committed test checks run 0's series
+  only. New tests: later run after a marker not in the series, a new run 0 does not fail against the runs before its marker, no source runs means no series.
+- **Should fix:** the documented procedure (three runs all marked) was refused by the builder: now only the first run may carry the mark (builder, test, RUNBOOK,
+  EVALUATION, ARCHITECTURE, ADR-133); stale 0.03 / 0.01 numbers in RUNBOOK and EVALUATION replaced; `refused_ceiling([])` could make the limit stricter than
+  the previous run: the limit is `max(previous, ceiling)` (test added).
+- **Nits:** "cannot fail on the mean alone" now says "apart from rounding" (code, ADR, test name); tests for `--freeze-baseline` with `--out`, `--seed`,
+  `--check`; one test renamed to what it checks.
+- After the fixes: `ruff check .`, `ruff format --check .`, `mypy` clean (295 files); unit suite 1321 passed; plain `pytest` **1690 passed in 111.77s**.
+
 ## Final gates (after R5, tree as committed)
-`uv --directory api run --group eval pytest -q` (plain, no `-m`; the eval level is not collected): **1681 passed in 95.86s**, exit 0.
+`uv --directory api run --group eval pytest -q` (plain, no `-m`; the eval level is not collected): 1681 passed in 95.86s before the review fixes; **1690 passed in 111.77s** after them.
 `ruff check .`, `ruff format --check .`, `mypy`: clean (see R2 to R4). `--group eval` is used so the venv keeps Ragas while the checks run.
 
 ## Not verified

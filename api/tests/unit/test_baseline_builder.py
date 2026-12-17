@@ -79,8 +79,8 @@ def test_fewer_than_three_runs_are_refused() -> None:
         ),
         pytest.param(
             lambda: score_entry(new_baseline_reason="chunking"),
-            "another series",
-            id="new baseline",
+            "only the first",
+            id="new baseline in the middle",
         ),
     ],
 )
@@ -92,6 +92,20 @@ def test_runs_that_did_not_measure_the_same_thing_are_refused(
 
     with pytest.raises(BaselineBuildError, match=message):
         BaselineBuilder.from_entries(runs, FROZEN_AT)
+
+
+def test_the_first_run_may_start_the_series_and_no_later_one_may() -> None:
+    first = score_entry(new_baseline_reason="better chunking")
+    baseline = BaselineBuilder.from_entries(
+        [first, score_entry(), score_entry()], FROZEN_AT
+    )
+
+    assert len(baseline.source_runs) == 3
+    with pytest.raises(BaselineBuildError, match="only the first"):
+        BaselineBuilder.from_entries(
+            [score_entry(), score_entry(), score_entry(new_baseline_reason="x")],
+            FROZEN_AT,
+        )
 
 
 def test_runs_made_on_uncommitted_code_are_refused() -> None:

@@ -47,7 +47,7 @@
 | Observation | `retrieval`, `generation` | one timed step inside a trace | a Kafka event |
 | Run 0 (baseline) | `Baseline`, `api/eval/baseline.json`, `python -m app.cli --freeze-baseline` | the mean of each of the six scores over three full runs on one clean commit, with the settings and dataset they shared, their spread and the source runs; the fixed point every technique is compared with (ADR-133) | an entry of the score history, which is one run |
 | Spread | `Baseline.low`, `Baseline.high` | the lowest and the highest each score took in the three runs of run 0: how far a run of the same code can differ | a score floor |
-| Floor | `ScoreRegression.below_baseline` | run 0 minus the allowed drop (0 for the search scores, 0.05 for the answer scores, 0.025 for the mean; no more refused answers than the most any source run had); a committed run of run 0's settings and dataset below it fails a unit test | the retrieval cutoff `RETRIEVAL_MAX_DISTANCE` |
+| Floor | `ScoreRegression.below_baseline` | run 0 minus the allowed drop (0 for the search scores, 0.05 for the answer scores, 0.025 for the mean; no more refused answers than the most any source run had); a committed run of run 0's series below it fails a unit test; a series starts at an entry with a new-baseline reason | the retrieval cutoff `RETRIEVAL_MAX_DISTANCE` |
 
 ## Status/enum vocabularies
 | Enum | Values | Meaning of each |

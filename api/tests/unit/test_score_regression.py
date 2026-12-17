@@ -50,11 +50,11 @@ def test_what_got_worse_is_named_with_both_values(
     assert ScoreRegression.problems(PREVIOUS, newest) == [problem]
 
 
-def test_all_three_answer_scores_at_their_limit_pass_and_the_mean_cannot_fail_alone() -> (
+def test_all_three_answer_scores_at_their_limit_pass_and_over_it_each_is_named() -> (
     None
 ):
     # Three answer scores each 0.05 lower move the mean by 0.025, which is its limit: the mean rule is the sum of the answer rules over six,
-    # so the first failing line is always an answer or a search score (ADR-133).
+    # so, rounding aside, a failing run always has an answer or a search score named first (ADR-133).
     at_the_limit = score_entry(
         faithfulness=0.85, answer_relevancy=0.85, context_precision=0.75
     )
@@ -92,6 +92,25 @@ def test_a_count_above_everything_seen_fails_and_names_the_ceiling() -> None:
     )
 
     assert problems == ["refused answers: 3 -> 4, allowed rise 0"]
+
+
+def test_the_ceiling_never_lowers_the_limit_below_the_previous_run() -> None:
+    three = score_entry(answers_refused=3)
+
+    assert ScoreRegression.refused_ceiling([], three) == 0
+    assert ScoreRegression.problems(three, three, refused_ceiling=0) == []
+
+
+def test_the_ceiling_counts_only_the_series_since_the_last_marker() -> None:
+    old = run_on(1, answers_refused=9)
+    marker = score_entry(
+        recorded_at=datetime(2026, 1, 2, tzinfo=UTC),
+        answers_refused=2,
+        new_baseline_reason="hybrid search",
+    )
+    after = run_on(3, answers_refused=2)
+
+    assert ScoreRegression.refused_ceiling([old, marker, after], after) == 2
 
 
 def test_the_ceiling_ignores_runs_that_measured_something_else() -> None:
@@ -133,8 +152,23 @@ def test_another_commit_is_still_compared() -> None:
     assert ScoreRegression.problems(PREVIOUS, newest) != []
 
 
+def run_on(
+    day: int,
+    *,
+    faithfulness: float = 0.9,
+    recall_at_5: float = 0.8,
+    answers_refused: int = 3,
+) -> ScoreEntry:
+    return score_entry(
+        recorded_at=datetime(2026, 1, day, tzinfo=UTC),
+        faithfulness=faithfulness,
+        recall_at_5=recall_at_5,
+        answers_refused=answers_refused,
+    )
+
+
 def a_baseline() -> Baseline:
-    runs = [score_entry(faithfulness=f) for f in (0.90, 0.92, 0.94)]
+    runs = [run_on(day, faithfulness=f) for day, f in ((1, 0.90), (2, 0.92), (3, 0.94))]
     return BaselineBuilder.from_entries(runs, datetime(2026, 2, 1, tzinfo=UTC))
 
 
@@ -199,3 +233,45 @@ def test_what_is_below_run_0_is_named_with_both_values(
 )
 def test_another_series_is_not_held_to_run_0(entry: ScoreEntry) -> None:
     assert ScoreRegression.below_baseline(a_baseline(), entry) == []
+
+
+def test_a_series_is_a_place_in_the_history_not_only_equal_settings() -> None:
+    # A technique that changes code and no recorded setting is marked once; the runs after the mark have run 0's settings and are not run 0's.
+    baseline = a_baseline()
+    run_0 = [
+        run_on(day, faithfulness=f) for day, f in ((1, 0.90), (2, 0.92), (3, 0.94))
+    ]
+    marker = score_entry(
+        recorded_at=datetime(2026, 1, 4, tzinfo=UTC),
+        faithfulness=0.80,
+        new_baseline_reason="hybrid search",
+    )
+    later = run_on(5, faithfulness=0.80)
+
+    series = ScoreRegression.baseline_series(baseline, [*run_0, marker, later])
+
+    assert series == run_0
+    assert later not in series
+
+
+def test_a_new_run_0_is_not_held_against_the_runs_before_its_marker() -> None:
+    old = [run_on(day, recall_at_5=0.8) for day in (1, 2)]
+    first = score_entry(
+        recorded_at=datetime(2026, 1, 3, tzinfo=UTC),
+        recall_at_5=0.85,
+        new_baseline_reason="better chunking",
+    )
+    rest = [run_on(day, recall_at_5=0.85) for day in (4, 5)]
+    baseline = BaselineBuilder.from_entries(
+        [first, *rest], datetime(2026, 2, 1, tzinfo=UTC)
+    )
+
+    series = ScoreRegression.baseline_series(baseline, [*old, first, *rest])
+
+    assert series == [first, *rest]
+    # The old runs are below the new run 0 on recall, and are not asked.
+    assert ScoreRegression.below_baseline(baseline, old[0]) != []
+
+
+def test_without_the_source_runs_in_the_history_there_is_no_series() -> None:
+    assert ScoreRegression.baseline_series(a_baseline(), [run_on(9)]) == []
