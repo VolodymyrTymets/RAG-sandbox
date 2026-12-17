@@ -67,12 +67,13 @@ async def add_chunk(
     *,
     deleted: bool = False,
     metadata: dict[str, object] | None = None,
+    content: str | None = None,
 ) -> str:
     async with factory() as session, session.begin():
         chunk = Chunk(
             document_id=document_id,
             chunk_index=index,
-            content=f"chunk {index}",
+            content=content if content is not None else f"chunk {index}",
             embedding=embedding,
             chunk_metadata=metadata if metadata is not None else {},
             deleted=deleted,
@@ -217,3 +218,269 @@ async def test_an_embedding_of_the_wrong_length_is_a_bug_not_a_503(
 
     with pytest.raises(RuntimeError, match="VECTOR_DIMENSION"):
         await service(unseeded_session_factory, short).search(QUESTION, 5)
+
+
+# Hybrid mode (RAG-6.1, ADR-134). The question holds a word only one chunk has, so the keyword leg can be told apart.
+RARE_QUESTION = "How does the zebracorn adapter work?"
+
+
+def hybrid_service(
+    factory: Factory, vector: list[float], *, candidates: int = 20
+) -> RetrievalService:
+    return RetrievalService(
+        factory, FakeEmbeddings(vector), DIMENSION, mode="hybrid", candidates=candidates
+    )
+
+
+async def add_fillers(factory: Factory, document_id: str, count: int) -> list[str]:
+    """Chunks with no word of the question, ranked by the vector leg in the order they are added (axis 0, then less)."""
+    ids = []
+    for index in range(count):
+        embedding = one_hot(0)
+        embedding[1] = 0.1 * (index + 1)
+        ids.append(
+            await add_chunk(
+                factory,
+                document_id,
+                index,
+                embedding,
+                content=f"filler text number {index}",
+            )
+        )
+    return ids
+
+
+async def test_hybrid_brings_up_a_chunk_that_only_the_keyword_leg_ranks_high(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC3: the rare-word chunk is the vector leg's last of 8 and the keyword leg's only hit."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_fillers(unseeded_session_factory, document_id, 7)
+    rare = await add_chunk(
+        unseeded_session_factory,
+        document_id,
+        99,
+        one_hot(5),
+        content="The zebracorn adapter is wired in the module",
+    )
+    query = one_hot(0)
+
+    vector_only = await service(unseeded_session_factory, query).search(
+        RARE_QUESTION, 3
+    )
+    hybrid = await hybrid_service(unseeded_session_factory, query).search(
+        RARE_QUESTION, 3
+    )
+
+    assert rare not in [chunk.chunk_id for chunk in vector_only]
+    assert hybrid[0].chunk_id == rare
+
+
+async def test_hybrid_puts_a_chunk_both_legs_rank_high_first(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC3: nearest by vector and holding the word beats a chunk that only one leg likes."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    keyword_only = await add_chunk(
+        unseeded_session_factory,
+        document_id,
+        0,
+        one_hot(5),
+        content="the zebracorn adapter",
+    )
+    both = await add_chunk(
+        unseeded_session_factory,
+        document_id,
+        1,
+        one_hot(0),
+        # More occurrences of the word rank it first in the keyword leg; without that, two equal ranks fall back to the
+        # random id and the test would not say what it means.
+        content="the zebracorn adapter and the zebracorn adapter again",
+    )
+    # Not the same direction as `both`, so the vector leg ranks `both` first by distance and not by id.
+    slanted = one_hot(0)
+    slanted[1] = 0.5
+    vector_only = await add_chunk(
+        unseeded_session_factory, document_id, 2, slanted, content="unrelated"
+    )
+
+    found = await hybrid_service(unseeded_session_factory, one_hot(0)).search(
+        RARE_QUESTION, 3
+    )
+
+    assert found[0].chunk_id == both
+    assert {chunk.chunk_id for chunk in found} == {both, keyword_only, vector_only}
+
+
+async def test_a_chunk_found_only_by_keywords_still_carries_its_cosine_distance(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC4: the chat's limit reads this distance, so a keyword-only hit must not come back without one."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_fillers(unseeded_session_factory, document_id, 5)
+    rare = await add_chunk(
+        unseeded_session_factory,
+        document_id,
+        99,
+        one_hot(5),
+        content="the zebracorn adapter",
+    )
+
+    found = await hybrid_service(
+        unseeded_session_factory, one_hot(0), candidates=2
+    ).search(RARE_QUESTION, 5)
+
+    distance = {chunk.chunk_id: chunk.distance for chunk in found}[rare]
+    assert distance == pytest.approx(1.0)
+
+
+async def test_hybrid_returns_each_chunk_once_at_most_k_and_never_a_deleted_one(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC4."""
+    live = await add_document(unseeded_session_factory, "live.md")
+    gone = await add_document(unseeded_session_factory, "gone.md", deleted=True)
+    await add_chunk(
+        unseeded_session_factory,
+        live,
+        0,
+        one_hot(0),
+        content="the zebracorn adapter",
+        deleted=True,
+    )
+    await add_chunk(
+        unseeded_session_factory,
+        gone,
+        1,
+        one_hot(0),
+        content="the zebracorn adapter",
+    )
+    kept = [
+        await add_chunk(
+            unseeded_session_factory,
+            live,
+            index,
+            one_hot(index),
+            content="the zebracorn adapter",
+        )
+        for index in range(2, 6)
+    ]
+
+    found = await hybrid_service(unseeded_session_factory, one_hot(2)).search(
+        RARE_QUESTION, 3
+    )
+
+    ids = [chunk.chunk_id for chunk in found]
+    assert len(ids) == 3
+    assert len(set(ids)) == 3
+    assert set(ids) <= set(kept)
+
+
+async def test_hybrid_gives_the_same_order_every_time_when_scores_tie(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC4: equal fused scores are ordered by id."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    for index in range(4):
+        await add_chunk(
+            unseeded_session_factory,
+            document_id,
+            index,
+            one_hot(0),
+            content="the zebracorn adapter",
+        )
+    searcher = hybrid_service(unseeded_session_factory, one_hot(0))
+
+    first = [chunk.chunk_id for chunk in await searcher.search(RARE_QUESTION, 4)]
+    second = [chunk.chunk_id for chunk in await searcher.search(RARE_QUESTION, 4)]
+
+    assert first == second == sorted(first)
+
+
+async def test_a_question_with_no_word_any_chunk_has_leaves_the_vector_order(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC5: stop words only, so the keyword leg is empty and the vector ranking stands."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_fillers(unseeded_session_factory, document_id, 4)
+    query = one_hot(0)
+    stop_words = "what is the of and to"
+
+    vector = await service(unseeded_session_factory, query).search(stop_words, 3)
+    hybrid = await hybrid_service(unseeded_session_factory, query).search(stop_words, 3)
+
+    assert [chunk.chunk_id for chunk in hybrid] == [chunk.chunk_id for chunk in vector]
+
+
+async def test_a_pool_smaller_than_k_still_gives_k_chunks(
+    unseeded_session_factory: Factory,
+) -> None:
+    """Edge case of the spec: `RETRIEVAL_CANDIDATES` below `k` must not shorten the list."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_fillers(unseeded_session_factory, document_id, 8)
+
+    found = await hybrid_service(
+        unseeded_session_factory, one_hot(0), candidates=2
+    ).search(RARE_QUESTION, 5)
+
+    assert len(found) == 5
+
+
+async def test_the_read_by_id_skips_a_chunk_deleted_after_the_legs_ran(
+    unseeded_session_factory: Factory,
+) -> None:
+    """A re-ingestion (ADR-121) can soft-delete a chunk between the leg statements and the read of its row."""
+    live_document = await add_document(unseeded_session_factory, "live.md")
+    gone_document = await add_document(
+        unseeded_session_factory, "gone.md", deleted=True
+    )
+    kept = await add_chunk(unseeded_session_factory, live_document, 0, one_hot(0))
+    deleted_chunk = await add_chunk(
+        unseeded_session_factory, live_document, 1, one_hot(0), deleted=True
+    )
+    of_deleted_document = await add_chunk(
+        unseeded_session_factory, gone_document, 2, one_hot(0)
+    )
+
+    async with unseeded_session_factory() as session:
+        rows = (
+            await session.execute(
+                RetrievalService._by_id_statement(
+                    one_hot(0), [kept, deleted_chunk, of_deleted_document]
+                )
+            )
+        ).all()
+
+    assert [row.id for row in rows] == [kept]
+
+
+async def test_hybrid_with_ollama_down_is_a_503_that_never_logs_the_question(
+    unseeded_session_factory: Factory, caplog: pytest.LogCaptureFixture
+) -> None:
+    """AC6."""
+    embeddings = FakeEmbeddings(one_hot(0), error=httpx.ConnectError("refused"))
+    searcher = RetrievalService(
+        unseeded_session_factory, embeddings, DIMENSION, mode="hybrid"
+    )
+
+    with caplog.at_level(logging.DEBUG), pytest.raises(ServiceUnavailableError):
+        await searcher.search(QUESTION, 5)
+
+    assert QUESTION not in caplog.text
+
+
+async def test_hybrid_with_postgres_down_is_a_503_that_never_logs_the_question(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """AC6."""
+    engine = create_async_engine("postgresql+asyncpg://nobody@127.0.0.1:1/none")
+    down = hybrid_service(async_sessionmaker(engine), one_hot(0))
+
+    try:
+        with caplog.at_level(logging.DEBUG), pytest.raises(ServiceUnavailableError):
+            await down.search(QUESTION, 5)
+    finally:
+        await engine.dispose()
+
+    assert QUESTION not in caplog.text
+    assert "database is down" in caplog.text

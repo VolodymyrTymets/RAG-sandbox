@@ -23,6 +23,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 ALEMBIC_INI = REPO_ROOT / "alembic.ini"
 REVISION_FILE = REPO_ROOT / "migrations" / "versions" / "0002_documents_chunks.py"
 NEW_TABLES = {"documents", "chunks"}
+# WHY: RAG-6.1 fourth revision. This column and its index belong to 0004_chunks_fts, which has its own test
+# (test_revision_chunks_fts.py); 0002_documents_chunks is compared with the models of RAG-2.2 without them.
+LATER_COLUMNS = {"content_tsv"}
+LATER_INDEXES = {"chunks_content_tsv_idx"}
 
 
 @pytest.fixture(autouse=True)
@@ -64,7 +68,7 @@ def test_the_revision_follows_the_initial_one_and_is_the_head() -> None:
 
     assert revision is not None
     assert revision.down_revision == "0001_init"
-    assert script.get_heads() == ["0003_chat"]  # WHY: RAG-2.3 third revision
+    assert script.get_heads() == ["0004_chunks_fts"]  # WHY: RAG-6.1 fourth revision
 
 
 def test_the_docstring_carries_the_rollback_note() -> None:
@@ -99,7 +103,9 @@ def test_upgrade_creates_exactly_the_columns_of_the_new_models() -> None:
         }
 
     assert created == {
-        name: {column.name for column in table.columns}
+        name: {
+            column.name for column in table.columns if column.name not in LATER_COLUMNS
+        }
         for name, table in new_models().items()
     }
 
@@ -114,7 +120,10 @@ def test_upgrade_creates_the_primary_keys_indexes_and_foreign_keys_of_the_new_mo
         f"{table.name}_pkey" for table in tables
     }
     assert names(r"CREATE (?:UNIQUE )?INDEX (\w+)", sql) == {
-        str(index.name) for table in tables for index in table.indexes
+        str(index.name)
+        for table in tables
+        for index in table.indexes
+        if index.name not in LATER_INDEXES
     }
     assert names(r"CONSTRAINT (\w+) FOREIGN KEY", sql) == {
         str(key.name) for table in tables for key in table.foreign_key_constraints

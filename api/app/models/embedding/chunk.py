@@ -9,8 +9,8 @@ from datetime import datetime
 from typing import Any
 
 from pgvector.sqlalchemy import VECTOR
-from sqlalchemy import ForeignKey, Index, Integer, Text, text
-from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP
+from sqlalchemy import Computed, ForeignKey, Index, Integer, Text, text
+from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.config import get_settings
@@ -39,6 +39,14 @@ class Chunk(IdMixin, SoftDeleteMixin, Base):
     chunk_metadata: Mapped[dict[str, Any]] = mapped_column(
         "metadata", JSONB, server_default=text("'{}'::jsonb")
     )
+    # The words of `content` for the keyword leg of the hybrid search (RAG-6.1, ADR-134). Postgres fills it, so it is never
+    # written, and it is deferred so a normal read does not carry it. The `english` configuration is also written in the
+    # frozen revision `0004_chunks_fts`.
+    content_tsv: Mapped[str] = mapped_column(
+        TSVECTOR,
+        Computed("to_tsvector('english', content)", persisted=True),
+        deferred=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(precision=3), server_default=text("CURRENT_TIMESTAMP")
     )
@@ -57,4 +65,6 @@ class Chunk(IdMixin, SoftDeleteMixin, Base):
             postgresql_with={"m": 16, "ef_construction": 64},
             postgresql_ops={"embedding": "vector_cosine_ops"},
         ),
+        # Keyword search over `content_tsv` (RAG-6.1). The query filters `deleted`; the index does not.
+        Index("chunks_content_tsv_idx", "content_tsv", postgresql_using="gin"),
     )

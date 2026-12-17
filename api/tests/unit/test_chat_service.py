@@ -59,6 +59,37 @@ async def test_only_the_nearest_chunk_decides_whether_anything_is_relevant(
     assert found == chunks[:kept]
 
 
+@pytest.mark.parametrize(
+    ("distances", "kept"),
+    [
+        pytest.param([0.9, 0.3], 2, id="a near chunk after a far first one answers"),
+        pytest.param([0.6, 0.9, 0.2], 3, id="the nearest is last"),
+        pytest.param([0.9, 0.7, 0.51], 0, id="every chunk beyond the limit refuses"),
+    ],
+)
+async def test_the_nearest_of_the_list_decides_even_when_it_is_not_first(
+    distances: list[float], kept: int
+) -> None:
+    """RAG-6.1 (ADR-134): hybrid search returns chunks in fused order, so the first is not always the nearest."""
+    chunks = [chunk_at(distance) for distance in distances]
+
+    found = await service(FakeModel([]), FakeRetriever(chunks)).retrieve(QUESTION)
+
+    assert found == chunks[:kept]
+
+
+async def test_the_log_of_a_refusal_names_the_nearest_distance_of_the_list(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    retriever = FakeRetriever([chunk_at(0.9), chunk_at(0.6)])
+
+    with caplog.at_level(logging.DEBUG):
+        await service(FakeModel([]), retriever).retrieve(QUESTION)
+
+    assert "0.600" in caplog.text
+    assert "0.900" not in caplog.text
+
+
 async def test_refusing_by_distance_logs_the_distance_and_no_text(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

@@ -1,23 +1,39 @@
-"""Find the chunks nearest to a question. Task: RAG-4.2 (ADR-117).
+"""Find the chunks nearest to a question. Task: RAG-4.2 (ADR-117); the hybrid mode is RAG-6.1 (ADR-134).
 
 The service owns a short session per search instead of taking the request's: the chat route streams for as long as the
 model generates, and a request session stays open until the stream ends, so it would hold a pooled connection that long.
 This departs from "a service is a class over an `AsyncSession`", as `HealthService` does (ADR-110).
+
+Two modes. `vector` is the baseline of run 0: the chunks nearest to the question's embedding. `hybrid` also asks Postgres
+full-text search for the chunks that hold the question's words, and merges the two rankings by reciprocal rank fusion (RRF).
+The keyword leg is `ts_rank_cd` over a stored `tsvector`, which is not BM25 (no inverse document frequency, no length
+normalisation); ADR-134 says what that costs.
 """
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from langchain_core.embeddings import Embeddings
-from sqlalchemy import select
+from sqlalchemy import Row, Select, Text, cast, func, select
+from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.config import RetrievalMode
 from app.core.errors import ServiceUnavailableError
 from app.core.health import DEPENDENCY_ERRORS
 from app.models import Chunk, Document
 
 logger = logging.getLogger(__name__)
+
+# One row of the chunk queries: id, content, metadata, source path, cosine distance.
+_ChunkRow = tuple[str, str, dict[str, Any], str, float]
+
+# The text-search configuration of `chunks.content_tsv` (revision 0004_chunks_fts). The question must be read with the
+# same one, or its words would not match the stored ones.
+TEXT_SEARCH_CONFIG = "english"
 
 # What "Postgres is down" looks like here: a connection that cannot be made or kept. The wider DEPENDENCY_ERRORS of
 # ADR-110 would also catch a wrong vector length or a missing table (`DataError`, `ProgrammingError`), which are
@@ -51,14 +67,29 @@ class RetrievalService:
         session_factory: async_sessionmaker[AsyncSession],
         embeddings: Embeddings,
         dimension: int,
+        *,
+        mode: RetrievalMode = "vector",
+        rrf_k: int = 60,
+        candidates: int = 20,
     ) -> None:
         self._session_factory = session_factory
         self._embeddings = embeddings
         # `VECTOR_DIMENSION`: the length the `chunks.embedding` column takes (ADR-112).
         self._dimension = dimension
+        # `RETRIEVAL_MODE`, `RETRIEVAL_RRF_K` and `RETRIEVAL_CANDIDATES` (ADR-134). The defaults are the baseline.
+        self._mode = mode
+        self._rrf_k = rrf_k
+        self._candidates = candidates
+
+    @property
+    def mode(self) -> RetrievalMode:
+        return self._mode
 
     async def search(self, question: str, k: int) -> list[RetrievedChunk]:
-        """The `k` live chunks of live documents nearest to `question` by cosine distance, nearest first.
+        """The `k` live chunks of live documents that best answer `question`, best first.
+
+        `vector` mode: the nearest by cosine distance. `hybrid` mode: the best by reciprocal rank fusion of that
+        ranking and the keyword one; each chunk still carries its cosine distance, which the chat's limit reads.
 
         Ollama or Postgres being unreachable is a 503. Anything else is a bug and propagates as one (ADR-110): a vector
         of the wrong length (the embedding model and `VECTOR_DIMENSION` disagree) raises `RuntimeError`, and a database
@@ -73,24 +104,14 @@ class RetrievalService:
             raise RuntimeError(
                 f"the embedding has {len(vector)} values, but VECTOR_DIMENSION is {self._dimension}"
             )
-        distance = Chunk.embedding.cosine_distance(vector)
-        statement = (
-            select(
-                Chunk.id,
-                Chunk.content,
-                Chunk.chunk_metadata,
-                Document.source_path,
-                distance.label("distance"),
-            )
-            .join(Document, Chunk.document_id == Document.id)
-            .where(Chunk.deleted.is_(False), Document.deleted.is_(False))
-            # The id breaks a tie, so equal distances come back in the same order every time.
-            .order_by(distance, Chunk.id)
-            .limit(k)
-        )
         try:
             async with self._session_factory() as session:
-                rows = (await session.execute(statement)).all()
+                if self._mode == "hybrid":
+                    rows = await self._hybrid_rows(session, question, vector, k)
+                else:
+                    rows = list(
+                        (await session.execute(self._vector_statement(vector, k))).all()
+                    )
         except _DATABASE_DOWN as error:
             logger.warning("database is down: %s", type(error).__name__)
             raise ServiceUnavailableError from error
@@ -104,3 +125,99 @@ class RetrievalService:
             )
             for row in rows
         ]
+
+    @staticmethod
+    def fuse(rankings: Sequence[Sequence[str]], k: int, rrf_k: int) -> list[str]:
+        """Reciprocal rank fusion: each list gives a chunk `1 / (rrf_k + rank)`, ranks counted from 1; the scores add up.
+
+        A chunk both lists rank high beats one that only a single list ranks first. The id breaks a tie, so equal scores
+        come back in the same order every time.
+        """
+        scores: dict[str, float] = {}
+        for ranking in rankings:
+            for rank, chunk_id in enumerate(ranking, start=1):
+                scores[chunk_id] = scores.get(chunk_id, 0.0) + 1.0 / (rrf_k + rank)
+        ordered = sorted(scores, key=lambda chunk_id: (-scores[chunk_id], chunk_id))
+        return ordered[:k]
+
+    @staticmethod
+    def _vector_statement(vector: list[float], k: int) -> Select[_ChunkRow]:
+        distance = Chunk.embedding.cosine_distance(vector)
+        return (
+            select(
+                Chunk.id,
+                Chunk.content,
+                Chunk.chunk_metadata,
+                Document.source_path,
+                distance.label("distance"),
+            )
+            .join(Document, Chunk.document_id == Document.id)
+            .where(Chunk.deleted.is_(False), Document.deleted.is_(False))
+            # The id breaks a tie, so equal distances come back in the same order every time.
+            .order_by(distance, Chunk.id)
+            .limit(k)
+        )
+
+    @staticmethod
+    def _keyword_statement(question: str, pool: int) -> Select[str]:
+        # `plainto_tsquery` joins the words with AND, which a whole sentence almost never satisfies (0 chunks for each of
+        # the 8 questions run 0 missed, docs/features/RAG-6.1/verification.md). The OR form matches a chunk that holds any
+        # word and `ts_rank_cd` puts the chunks with more of them, closer together, first.
+        both = func.plainto_tsquery(TEXT_SEARCH_CONFIG, question)
+        either = cast(func.replace(cast(both, Text), "&", "|"), TSQUERY)
+        return (
+            select(Chunk.id)
+            .join(Document, Chunk.document_id == Document.id)
+            .where(
+                Chunk.deleted.is_(False),
+                Document.deleted.is_(False),
+                Chunk.content_tsv.bool_op("@@")(either),
+            )
+            .order_by(func.ts_rank_cd(Chunk.content_tsv, either).desc(), Chunk.id)
+            .limit(pool)
+        )
+
+    @staticmethod
+    def _by_id_statement(vector: list[float], ids: Sequence[str]) -> Select[_ChunkRow]:
+        distance = Chunk.embedding.cosine_distance(vector)
+        return (
+            select(
+                Chunk.id,
+                Chunk.content,
+                Chunk.chunk_metadata,
+                Document.source_path,
+                distance.label("distance"),
+            )
+            .join(Document, Chunk.document_id == Document.id)
+            # The legs and this read are separate statements, so a re-ingestion (ADR-121) can soft-delete a chunk in
+            # between: it is skipped, never returned.
+            .where(
+                Chunk.id.in_(ids),
+                Chunk.deleted.is_(False),
+                Document.deleted.is_(False),
+            )
+        )
+
+    async def _hybrid_rows(
+        self, session: AsyncSession, question: str, vector: list[float], k: int
+    ) -> list[Row[_ChunkRow]]:
+        # The pool is never smaller than `k`, so a large `k` is not cut short by a small `RETRIEVAL_CANDIDATES`.
+        pool = max(k, self._candidates)
+        nearest = list(
+            (await session.execute(self._vector_statement(vector, pool))).all()
+        )
+        keyword_ids = list(
+            (await session.execute(self._keyword_statement(question, pool)))
+            .scalars()
+            .all()
+        )
+        chosen = self.fuse([[row.id for row in nearest], keyword_ids], k, self._rrf_k)
+        rows = {row.id: row for row in nearest}
+        # A chunk only the keyword leg found has no distance yet: it is read with the same expression as the vector leg.
+        missing = [chunk_id for chunk_id in chosen if chunk_id not in rows]
+        if missing:
+            for row in (
+                await session.execute(self._by_id_statement(vector, missing))
+            ).all():
+                rows[row.id] = row
+        return [rows[chunk_id] for chunk_id in chosen if chunk_id in rows]

@@ -83,7 +83,12 @@ def get_retrieval_service(
     if factory is None:
         raise RuntimeError("DATABASE_URL is not set, so there is nothing to search")
     return RetrievalService(
-        factory, request.app.state.embeddings, settings.vector_dimension
+        factory,
+        request.app.state.embeddings,
+        settings.vector_dimension,
+        mode=settings.retrieval_mode,
+        rrf_k=settings.retrieval_rrf_k,
+        candidates=settings.retrieval_candidates,
     )
 
 
