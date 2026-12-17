@@ -16,7 +16,7 @@ Run 0 (5.6) and every technique of Phase 6 are compared by the same numbers, so 
 - **Raw retrieval:** the scores read `RetrievalService.search` as `POST /search` does. `RETRIEVAL_MAX_DISTANCE` (ADR-123) is not applied, so a hit can be a question the chat still answers "not found in the docs".
 - **Not answerable cases** (6 of 46) are not searched and are in neither score; the report says how many were left out.
 - **k is the constant 5**, not `RETRIEVAL_TOP_K`: a chat setting must not move the metric.
-- **No floor:** nothing fails because a score is low. 5.6 adds one from run 0, as its own change.
+- **No floor:** nothing fails because a score is low. The floor from run 0 is in the unit tests, not in the eval (ADR-133).
 
 ## Rejected alternatives
 | Alternative | Why not |
@@ -29,7 +29,7 @@ Run 0 (5.6) and every technique of Phase 6 are compared by the same numbers, so 
 
 ## Consequences
 - Positive: three numbers anyone can recompute by hand from the report; one matching rule for the review and the scores.
-- Accepted cost: raw retrieval can overstate what the chat answers; a regression of search quality passes the test until 5.6 adds a floor.
+- Accepted cost: raw retrieval can overstate what the chat answers; a regression of search quality passes the eval test; the floor of ADR-133 catches it in the committed history.
 - Memory (P4): no new service or model.
 
 ## Revisit when

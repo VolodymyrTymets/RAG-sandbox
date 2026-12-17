@@ -1,7 +1,7 @@
 # ADR-131 — The scores of each full eval run are kept in a file, and a unit test fails on a worse run
 
 - **Date:** 2026-12-16
-- **Status:** accepted
+- **Status:** accepted; amended by ADR-133 (answer scores may drop 0.05, the mean 0.025, and the refused rule compares with the series' highest count)
 - **Deciders:** maintainer (allowed drops, comparison with the previous run, plain average, the write exception)
 - **Ticket:** RAG-5.4.a
 
@@ -36,4 +36,4 @@ The six scores (ADR-128, ADR-130) were printed to the terminal and typed by hand
 - The answer allowance was first 0.02. A third run of unchanged search and answers read faithfulness 0.9091, 0.0249 below the first run, so the maintainer raised it to 0.03 (2026-12-16). Noise beyond that can still fail an honest rerun.
 
 ## Revisit when
-5.6 freezes run 0 (compare with it as well), or an unchanged rerun fails on noise.
+Done in ADR-133 (run 0, and an unchanged rerun failed on noise). Revisit if an honest rerun falls outside the allowances again.
