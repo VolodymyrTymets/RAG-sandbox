@@ -34,7 +34,7 @@ def test_settings_without_a_technique_have_run_0s_values() -> None:
 
 
 def test_the_json_of_a_run_without_a_technique_has_none_of_the_new_keys() -> None:
-    assert not set(TECHNIQUE_KEYS) & set(SETTINGS.model_dump(mode="json"))
+    assert set(TECHNIQUE_KEYS) & set(SETTINGS.model_dump(mode="json")) == set()
 
 
 def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
@@ -111,3 +111,10 @@ def test_a_model_with_a_path_is_refused_because_the_file_is_public(model: str) -
 def test_an_unknown_mode_is_refused() -> None:
     with pytest.raises(ValueError, match="retrieval_mode"):
         with_(retrieval_mode="bm25")
+
+
+def test_a_dump_that_already_dropped_a_key_does_not_break_the_serializer() -> None:
+    # `exclude_none` removes the None keys before the wrap serializer sees them: it must not try to delete them again.
+    text = SETTINGS.model_dump_json(exclude_none=True)
+
+    assert "rrf_k" not in text

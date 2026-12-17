@@ -1,10 +1,12 @@
 """`get_retrieval_service` and `RetrievalService.from_settings` hand the retrieval settings to the service. Tasks: RAG-6.1 (ADR-134), RAG-6.2 (ADR-135), RAG-6.2.a (ADR-136)."""
 
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import cast
 
 import pytest
 from fastapi import Request
+from sqlalchemy.ext.asyncio import async_sessionmaker
+from utils.documents import FakeEmbeddings
 
 from app.config import Settings
 from app.core.rerank import RerankerClient
@@ -78,7 +80,7 @@ async def test_from_settings_is_what_the_eval_and_the_app_both_call() -> None:
     settings = Settings(retrieval_mode="hybrid", retrieval_rerank=True)
 
     service = RetrievalService.from_settings(
-        settings, cast(Any, object()), cast(Any, object()), reranker
+        settings, async_sessionmaker(), FakeEmbeddings([0.0]), reranker
     )
 
     assert (service.mode, service.reranker) == ("hybrid", reranker)
@@ -90,7 +92,7 @@ async def test_a_reranker_with_the_setting_off_is_refused() -> None:
 
     with pytest.raises(RuntimeError, match="disagree"):
         RetrievalService.from_settings(
-            Settings(), cast(Any, object()), cast(Any, object()), reranker
+            Settings(), async_sessionmaker(), FakeEmbeddings([0.0]), reranker
         )
     await reranker.aclose()
 
@@ -99,7 +101,7 @@ def test_the_setting_on_with_no_reranker_is_refused() -> None:
     with pytest.raises(RuntimeError, match="disagree"):
         RetrievalService.from_settings(
             Settings(retrieval_rerank=True),
-            cast(Any, object()),
-            cast(Any, object()),
+            async_sessionmaker(),
+            FakeEmbeddings([0.0]),
             None,
         )

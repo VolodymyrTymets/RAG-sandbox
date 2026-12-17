@@ -89,7 +89,7 @@ RETRIEVAL_RERANK=true EVAL_NEW_BASELINE="reranking" uv --directory api run --gro
 - Reranking needs the host `llama-server` (`docs/RUNBOOK.md`, Reranking), with `RERANK_URL` left at `http://localhost:8081` (pytest runs on the host). A missing server or another model file fails the run before the ingestion. The run is slower: about 1.5 s more per question, and the host swaps more with `qwen3:8b` loaded (P4).
 - **Hybrid search (RAG-6.1, ADR-134):** the keyword query form was chosen after reading the 8 questions run 0 missed, so the golden dataset is no longer blind to this technique: read the result with that in mind. Not BM25.
 - **Reranking (RAG-6.2, ADR-135):** a reranker only reorders its pool of 20; a miss whose source is outside it (RAG-3.6 question 5) stays a miss.
-- Checked while wiring (one module, nothing recorded, not a comparison): the retrieval part with the baseline settings gave run 0's scores exactly (0.8000, 0.6875, 0.1600).
+- Checked while wiring (one module, nothing recorded, not a comparison; `docs/features/RAG-6.2.a/verification.md`): the retrieval part with the baseline settings reproduced run 0's scores exactly, and the answer part ran with the baseline header.
 
 ## Log of runs
 Newest first. A run goes here when the code or a setting that can move a score changed, or when the scores are quoted somewhere. Add the commit, the numbers copied from the report, and one line on what changed since the row below.

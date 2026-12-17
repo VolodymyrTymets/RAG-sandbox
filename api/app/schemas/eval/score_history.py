@@ -109,7 +109,8 @@ class RunSettings(_Strict):
         # Only the JSON form (the files): the Python form keeps every key, which `ScoreRegression._changes` compares by name.
         if info.mode == "json":
             for name in TECHNIQUE_KEYS:
-                if data.get(name) == type(self).model_fields[name].default:
+                # `in`: a caller's `exclude_none` or `exclude` may have dropped the key already.
+                if name in data and data[name] == type(self).model_fields[name].default:
                     del data[name]
         return data
 

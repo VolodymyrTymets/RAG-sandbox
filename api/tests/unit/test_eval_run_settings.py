@@ -1,23 +1,27 @@
 """RunSettingsBuilder: the settings of a run come from the service the eval built, not from a second copy (RAG-6.2.a, ADR-136)."""
 
-from typing import Any, cast
+from typing import Any
 
 import pytest
+from sqlalchemy.ext.asyncio import async_sessionmaker
+from utils.documents import FakeEmbeddings
 from utils.eval.run_settings import RunSettingsBuilder
 from utils.eval.scores import SETTINGS
 from utils.rerank import FakeReranker
 
 from app.config import Settings
+from app.schemas.eval.score_history import RunSettings
 from app.services.chat.retrieval import RetrievalService
 
 MODEL = "bge-reranker-v2-m3-Q8_0.gguf"
 
 
 def service(**kwargs: Any) -> RetrievalService:
-    return RetrievalService(cast(Any, object()), cast(Any, object()), 1024, **kwargs)
+    # Nothing here searches: a session factory with no engine and a fixed-vector embeddings fake are enough.
+    return RetrievalService(async_sessionmaker(), FakeEmbeddings([0.0]), 1024, **kwargs)
 
 
-def build(retrieval: RetrievalService, model: str | None = None) -> Any:
+def build(retrieval: RetrievalService, model: str | None = None) -> RunSettings:
     return RunSettingsBuilder.build(
         Settings(
             chunk_size=SETTINGS.chunk_size,
@@ -80,13 +84,24 @@ def test_a_reranker_without_a_model_name_is_refused_not_guessed() -> None:
         build(service(reranker=FakeReranker()), None)
 
 
-def test_the_header_line_says_what_the_search_was() -> None:
+def test_the_header_line_of_the_baseline_says_no_reranker() -> None:
     assert (
         RunSettingsBuilder.describe(service(), None) == "retrieval vector · no reranker"
     )
-    assert (
-        RunSettingsBuilder.describe(
-            service(mode="hybrid", reranker=FakeReranker(), rerank_candidates=20), MODEL
-        )
-        == f"retrieval hybrid · rrf_k=60 candidates=20 · reranked by {MODEL} over a pool of 20"
+
+
+def test_the_header_line_keeps_the_fusion_and_the_pool_settings_apart() -> None:
+    line = RunSettingsBuilder.describe(
+        service(
+            mode="hybrid",
+            rrf_k=30,
+            candidates=40,
+            reranker=FakeReranker(),
+            rerank_candidates=15,
+        ),
+        MODEL,
+    )
+
+    assert line == (
+        f"retrieval hybrid · rrf_k=30 candidates=40 · reranked by {MODEL} over a pool of 15"
     )

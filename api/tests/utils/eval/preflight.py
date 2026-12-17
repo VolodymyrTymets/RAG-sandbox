@@ -52,6 +52,7 @@ class RerankPreflight:
         """Returns the file name of the model the reranker server runs; raises `AssertionError` naming the host when it is down or runs another model.
 
         Read from `GET /v1/models`, which reports a bare file name; the `/rerank` reply and `/props` hold the full path (R0 of RAG-6.2.a).
+        It confirms the file the server runs, not that it was started with `--reranking`: a server without the flag fails on its first `/rerank`.
         """
         where = urlparse(url).netloc
         try:

@@ -33,7 +33,7 @@ Pydantic 2.14.2; the wrap `model_serializer` with `info.mode` (`'python'` or `'j
 
 - `ruff check` All checks passed; `ruff format --check` 311 files already formatted; `mypy` no issues in 307 files; `tests/eval` still collects (9 tests).
 - (a) `RETRIEVAL_MODE=vector RETRIEVAL_RERANK=false pytest tests/eval/test_eval_search.py` → passed in 8m18s; header `retrieval vector · no reranker`; recall@5 0.8000 (32/40), MRR@5 0.6875, precision@5 0.1600 = run 0; nothing written to `scores.json`; `git status api/eval` empty.
-- (b) `RETRIEVAL_MODE=hybrid RETRIEVAL_RERANK=true`, host server up → passed in 9m19s; preflight line at +0.5 s (before ingestion): `reranker: bge-reranker-v2-m3-Q8_0.gguf at localhost:8081, pool of 20`; header `retrieval hybrid · rrf_k=60 candidates=20 · reranked by bge-reranker-v2-m3-Q8_0.gguf over a pool of 20`. Its scores (recall@5 0.9000, MRR@5 0.7342) are one unrecorded smoke run: not the comparison, nothing was written.
+- (b) `RETRIEVAL_MODE=hybrid RETRIEVAL_RERANK=true`, host server up → passed in 9m19s; preflight line at +0.5 s (before ingestion): `reranker: bge-reranker-v2-m3-Q8_0.gguf at localhost:8081, pool of 20`; header `retrieval hybrid · rrf_k=60 candidates=20 · reranked by bge-reranker-v2-m3-Q8_0.gguf over a pool of 20`. The run passed; its scores are not quoted here: it combined two techniques in one unrecorded run, which is not a comparison (P2), and nothing was written.
 - (b2) `RETRIEVAL_RERANK=true`, server stopped → exit 1 at setup at +0.7 s, before any ingestion: `the reranker at localhost:8081 is not answering (ConnectError): start llama-server ...` (AC4).
 - (c) `RETRIEVAL_MODE=vector RETRIEVAL_RERANK=false pytest tests/eval/test_eval_answer.py` → passed in 59m21s; header `retrieval vector · no reranker`; 37 judged, 3 refused; faithfulness 0.9468, answer relevancy 0.9820, context precision 0.8636 (within run 0's spread); nothing written to `scores.json` (one module), `git status api/eval` empty. `test_eval_answer.py` builds its service through `from_settings` (AC2).
 
@@ -43,10 +43,17 @@ ADR-136 written; `EVALUATION.md`, `RUNBOOK.md`, `ARCHITECTURE.md`, ADR-134 and A
 - `uv --directory api run ruff check .` → `All checks passed!`
 - `uv --directory api run ruff format --check .` → `311 files already formatted`
 - `uv --directory api run mypy` → `Success: no issues found in 307 source files`
-- `uv --directory api run pytest` → `1848 passed, 19 warnings in 101.73s`
+- `uv --directory api run pytest` → `1852 passed, 19 warnings in 104.11s` (after the self-review fixes)
 - `uv --directory api run python -m app.cli --export-openapi --check` → exit 0; `api/openapi.json` not in the diff; nothing under `api/eval/` in the diff (AC1, AC7).
 
 ## Not verified
-- No technique was measured: the numbers of run (b) (recall@5 0.9000, MRR@5 0.7342) are one unrecorded smoke run, not a comparison.
+- No technique was measured: run (b) was a wiring smoke test of two techniques at once, its scores deliberately not recorded.
 - The answer module with hybrid or reranking on was not run (the wiring is shared with the search module, which was).
 - Memory with `qwen3:8b`, the reranker and the eval together was not measured.
+
+## Self-review (`code-reviewer`: 0 blocking, 3 should-fix, 4 nits), all fixed
+- `test_baseline_frozen.py`: `FROZEN` now also ties `retrieval_mode` and `rerank` to the `Settings` defaults, so changing `RETRIEVAL_MODE` or `RETRIEVAL_RERANK` defaults fails a unit test (P2). This strengthens a frozen-settings test; nothing was loosened.
+- The smoke-run scores of two techniques at once are no longer quoted anywhere.
+- The `cast(Any, object())` stand-ins were replaced by `async_sessionmaker()` and the existing `FakeEmbeddings`; `build()` returns `RunSettings`.
+- Serializer: a key already dropped by `exclude_none` no longer raises `KeyError` (regression test added); header test uses distinct values; the preflight docstring says it confirms the file, not the `--reranking` flag.
+- Re-run, each on its own: `ruff check` All checks passed; `ruff format --check` 311 files already formatted; `mypy` no issues in 307 files; `pytest` 1852 passed; `--export-openapi --check` exit 0.
