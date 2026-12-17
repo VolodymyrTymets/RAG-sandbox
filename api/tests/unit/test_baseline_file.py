@@ -8,7 +8,7 @@ from utils.eval.scores import score_entry
 
 from app.schemas.eval.baseline import Baseline
 from app.services.eval.baseline_builder import BaselineBuilder
-from app.services.eval.baseline_file import BaselineError, BaselineFile
+from app.services.eval.baseline_file import BASELINE_PATH, BaselineError, BaselineFile
 
 
 def a_baseline() -> Baseline:
@@ -67,3 +67,10 @@ def test_an_invalid_file_is_an_error(tmp_path: Path, text: str) -> None:
 
     with pytest.raises(BaselineError, match="not a valid baseline"):
         BaselineFile.load(path)
+
+
+def test_the_committed_baseline_renders_to_its_own_bytes() -> None:
+    """AC1 of RAG-6.2.a: run 0 is frozen (P2); the new settings keys must not change its file."""
+    committed = BASELINE_PATH.read_text()
+
+    assert BaselineFile.render(BaselineFile.load()) == committed
