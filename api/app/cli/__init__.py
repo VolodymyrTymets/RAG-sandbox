@@ -1,5 +1,5 @@
 """Command-line entry points that need the whole app, run as `python -m app.cli`. One module per command:
-`export_openapi`, `publish_corpus`, `consume_documents`, `draft_golden_dataset` and `review_golden_dataset`."""
+`export_openapi`, `publish_corpus`, `consume_documents`, `draft_golden_dataset`, `review_golden_dataset` and `freeze_baseline`."""
 
 import argparse
 from collections.abc import Callable
@@ -12,6 +12,7 @@ from app.cli import (
     consume_documents,
     draft_golden_dataset,
     export_openapi,
+    freeze_baseline,
     publish_corpus,
     review_golden_dataset,
 )
@@ -60,6 +61,11 @@ def main(
         action="store_true",
         help="check the golden dataset against the corpus folder and print the sheet to review it from (read-only, needs no Ollama)",
     )
+    command.add_argument(
+        "--freeze-baseline",
+        action="store_true",
+        help="make run 0 (eval/baseline.json) from the last three runs of the score history (read-only on the history, needs no Ollama)",
+    )
     parser.add_argument("--check", action="store_true", help="compare, do not write")
     parser.add_argument(
         "--out",
@@ -74,14 +80,20 @@ def main(
         help="picks the passages",
     )
     parser.add_argument(
-        "--force", action="store_true", help="replace an existing dataset file"
+        "--force",
+        action="store_true",
+        help="replace an existing dataset file (--draft-golden-dataset) or baseline file (--freeze-baseline)",
     )
     parser.add_argument("--path", type=Path, default=export_openapi.OPENAPI_PATH)
     options = parser.parse_args(argv)
     if not options.draft_golden_dataset and (
-        options.out is not None or options.seed is not None or options.force
+        options.out is not None or options.seed is not None
     ):
-        parser.error("--out, --seed and --force only go with --draft-golden-dataset")
+        parser.error("--out and --seed only go with --draft-golden-dataset")
+    if options.force and not (options.draft_golden_dataset or options.freeze_baseline):
+        parser.error(
+            "--force only goes with --draft-golden-dataset or --freeze-baseline"
+        )
     if options.draft_golden_dataset:
         if options.check:
             parser.error("--check only goes with --export-openapi")
@@ -92,6 +104,10 @@ def main(
             force=options.force,
             model_factory=models_factory,
         )
+    if options.freeze_baseline:
+        if options.check:
+            parser.error("--check only goes with --export-openapi")
+        return freeze_baseline.freeze_baseline(force=options.force)
     if options.review_golden_dataset:
         if options.check:
             parser.error("--check only goes with --export-openapi")
