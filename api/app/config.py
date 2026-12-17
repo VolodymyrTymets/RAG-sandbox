@@ -167,6 +167,13 @@ class Settings(BaseSettings):
     # RAG-4.5 (ADR-123). When even the nearest chunk is farther than this cosine distance (0 to 2), the chat answers
     # "not found in the docs" without asking the model. A frozen baseline setting too (P2); 2 turns the limit off.
     retrieval_max_distance: float = Field(default=0.55, ge=0, le=2, allow_inf_nan=False)
+    # RAG-6.1 (ADR-134). `vector` is the baseline search (run 0); `hybrid` merges it with a keyword search by reciprocal
+    # rank fusion. Not in the frozen list of run 0, so the default must stay `vector` until a measured run says otherwise (P2).
+    retrieval_mode: Literal["vector", "hybrid"] = "vector"
+    # The constant of the fusion, `1 / (retrieval_rrf_k + rank)` per list; 60 is the value the technique is usually given.
+    retrieval_rrf_k: int = Field(default=60, ge=1)
+    # How many chunks each of the two searches hands to the fusion; `max(k, this)` is used, so a large `k` is never short.
+    retrieval_candidates: int = Field(default=20, ge=1, le=200)
 
     # Kafka. Every value the app gives to its Kafka clients is here (ADR-115, ADR-118); the broker's own settings are in
     # docker-compose.yml, and the health probe uses the timeout all probes share (app/core/health.py).

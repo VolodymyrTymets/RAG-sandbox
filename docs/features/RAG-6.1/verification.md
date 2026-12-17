@@ -50,3 +50,29 @@ dev volume had no `rag` database (it held an older `poc` one), so an empty `rag`
 | `pg_indexes` | `CREATE INDEX chunks_content_tsv_idx ON public.chunks USING gin (content_tsv)` |
 | `EXPLAIN` of the OR query (seq scan disabled) | `Bitmap Index Scan on chunks_content_tsv_idx` |
 | memory (P4) | index 2656 kB, table 9680 kB, `chunks` with indexes 98 MB (the HNSW index is most of it); no new service or model |
+
+## R2 — keyword leg and RRF in the service (2026-12-17)
+
+Static and tests (real commands, from the repo root with `--directory api`):
+- `ruff check .` → `All checks passed!`; `ruff format --check .` → `302 files already formatted`; `mypy` → `Success: no issues found in 298 source files`.
+- `pytest -m "not db and not redis"` → `1339 passed, 381 deselected`.
+- `pytest tests/unit/test_retrieval_fusion.py tests/integration/db/test_db_retrieval_service.py tests/unit/test_config.py tests/integration/http` → `450 passed`
+  (real Postgres: AC3 rare-word chunk reaches the top 3 in `hybrid` and not in `vector`; AC3 a chunk both legs like is first; AC4 a keyword-only hit
+  carries its cosine distance (1.0 for an orthogonal embedding), each chunk once, at most `k`, no deleted chunk or document, a stable order on ties;
+  AC5 a stop-word question gives the vector order; candidates 2 with `k` 5 still gives 5; AC6 Ollama down and Postgres down are 503 and the question is not logged).
+- One test failed on the first run, `test_the_scores_of_the_two_lists_add_up`: my made-up ranking put the compared chunk outside `k`. It was a test arithmetic
+  error, not the code; the test was corrected to state the comparison it meant (2/63 for rank 3 in both lists against 1/61 for rank 1 in one).
+
+Executed on the dev stack (`docker compose up -d --build api`, the 6489-chunk corpus of R1), the 5 sample questions of RAG-3.6 through
+`RetrievalService.search(q, 5)` inside the `api` container (the host `api/.env` points at another database, so the script ran in the container):
+
+| Q | AC2: `vector` mode, chunk ids before the change = after | `hybrid` top 5, file (cosine distance) |
+|---|------|------|
+| 1 | identical | passport 0.362, guards 0.407, guards 0.297, i18n 0.415, laravel 0.430 |
+| 2 | identical | exception-filters ×5 (0.358 to 0.398) |
+| 3 | identical | provider-scopes 0.434, dynamic-modules 0.439, provider-scopes ×3 |
+| 4 | identical | circular-dependency 0.280, errors ×3, circular-dependency 0.412 |
+| 5 | identical | authentication ×4, workflows (the expected `rate-limiting.md` is still missing, as in RAG-3.6) |
+
+Reading: `hybrid` reorders and changes the top 5; it is a smoke test, not a quality claim (the eval run is the follow-up PR, P2). In Q1 the nearest chunk
+by distance (0.297) drops from rank 1 to rank 3: this is the case R3 handles, because the chat's limit reads `chunks[0].distance` today.
