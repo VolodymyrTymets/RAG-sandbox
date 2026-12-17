@@ -17,6 +17,7 @@ from sqlalchemy import Computed, Index, Table
 
 from app.config import get_settings
 from app.core.db import Base
+from app.services.chat.retrieval import TEXT_SEARCH_CONFIG
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 ALEMBIC_INI = REPO_ROOT / "alembic.ini"
@@ -101,6 +102,18 @@ def test_upgrade_creates_a_gin_index_with_the_name_the_model_declares() -> None:
     assert re.findall(
         r"CREATE INDEX (\w+) ON chunks USING gin \(content_tsv\)", sql
     ) == ["chunks_content_tsv_idx"]
+
+
+def test_the_question_is_read_with_the_text_search_configuration_of_the_column() -> (
+    None
+):
+    # A column changed to another configuration while the service keeps stemming with `english` would lose matches silently.
+    column = chunks_table().c["content_tsv"]
+
+    assert isinstance(column.computed, Computed)
+    assert (
+        str(column.computed.sqltext) == f"to_tsvector('{TEXT_SEARCH_CONFIG}', content)"
+    )
 
 
 def test_the_model_generates_the_same_expression_as_the_revision() -> None:

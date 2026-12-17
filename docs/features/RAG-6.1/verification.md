@@ -110,3 +110,20 @@ unit cases are what pin the difference.
 - `test_hybrid_puts_a_chunk_both_legs_rank_high_first` was my test's fault: two chunks tied on cosine distance (same direction) and two on keyword rank, so the
   order fell back to a random id and it passed by luck the first time. The chunks now differ in direction and in how often the word occurs.
 After the fix: the retrieval test file passed 5 runs in a row (`19 passed` each) and `pytest tests/integration` → `539 passed`.
+
+## Self-review round (`code-reviewer`, 2026-12-17)
+
+1 blocking, 4 should-fix, 3 nits. Fixed:
+- **Blocking, soft delete:** `_by_id_statement` (the read of a keyword-only chunk's row) did not filter `Chunk.deleted` / `Document.deleted`, and a chunk soft-deleted between the leg
+  statements and that read would have been returned, or raised `KeyError`. It now filters both and `_hybrid_rows` skips ids it can no longer read. New integration test
+  `test_the_read_by_id_skips_a_chunk_deleted_after_the_legs_ran`. It was written together with the fix, not shown failing first on the old statement (not verified as failing-first).
+- Config: tests pin the `retrieval_mode` default to `vector` and reject a bad mode, `RETRIEVAL_RRF_K=0` and `RETRIEVAL_CANDIDATES` 0 and 201.
+- Provider: `tests/unit/test_retrieval_provider.py` shows `get_retrieval_service` passes the mode on (the service has a read-only `mode` property).
+- `TEXT_SEARCH_CONFIG` is tied by a test to the column's expression, so a later `simple` configuration cannot change one and miss the other.
+- The eval follow-up (ADR-134, EVALUATION.md) now says the two `RetrievalService` constructions in `tests/eval` must receive the mode, or `RETRIEVAL_MODE=hybrid` alone would still measure `vector`.
+  The eval code itself is not changed in this PR (P2, out of scope).
+- Glossary: the Search and Distance rows no longer contradict ADR-134; one `Literal` now defines the mode (`app.config.RetrievalMode`).
+- Accepted, written in ADR-134: the `&`-to-`|` rewrite also changes an `&` inside a quoted lexeme (a URL loses one word from the match).
+
+Re-run after the fixes, each on its own: `ruff check .` → `All checks passed!`; `ruff format --check .` → `303 files already formatted`; `mypy` → `Success: no issues found in 299 source files`;
+`pytest` (unit, integration, e2e) → `1735 passed`. On the rebuilt `api` image the 5 sample questions give the same `vector` lists as before the change (AC2) and the same `hybrid` lists as in R2.

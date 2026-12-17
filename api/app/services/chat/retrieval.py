@@ -13,7 +13,7 @@ normalisation); ADR-134 says what that costs.
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any
 
 from langchain_core.embeddings import Embeddings
 from sqlalchemy import Row, Select, Text, cast, func, select
@@ -21,13 +21,12 @@ from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.config import RetrievalMode
 from app.core.errors import ServiceUnavailableError
 from app.core.health import DEPENDENCY_ERRORS
 from app.models import Chunk, Document
 
 logger = logging.getLogger(__name__)
-
-RetrievalMode = Literal["vector", "hybrid"]
 
 # One row of the chunk queries: id, content, metadata, source path, cosine distance.
 _ChunkRow = tuple[str, str, dict[str, Any], str, float]
@@ -81,6 +80,10 @@ class RetrievalService:
         self._mode = mode
         self._rrf_k = rrf_k
         self._candidates = candidates
+
+    @property
+    def mode(self) -> RetrievalMode:
+        return self._mode
 
     async def search(self, question: str, k: int) -> list[RetrievedChunk]:
         """The `k` live chunks of live documents that best answer `question`, best first.
@@ -186,7 +189,13 @@ class RetrievalService:
                 distance.label("distance"),
             )
             .join(Document, Chunk.document_id == Document.id)
-            .where(Chunk.id.in_(ids))
+            # The legs and this read are separate statements, so a re-ingestion (ADR-121) can soft-delete a chunk in
+            # between: it is skipped, never returned.
+            .where(
+                Chunk.id.in_(ids),
+                Chunk.deleted.is_(False),
+                Document.deleted.is_(False),
+            )
         )
 
     async def _hybrid_rows(
@@ -211,4 +220,4 @@ class RetrievalService:
                 await session.execute(self._by_id_statement(vector, missing))
             ).all():
                 rows[row.id] = row
-        return [rows[chunk_id] for chunk_id in chosen]
+        return [rows[chunk_id] for chunk_id in chosen if chunk_id in rows]

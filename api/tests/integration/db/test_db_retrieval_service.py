@@ -426,6 +426,34 @@ async def test_a_pool_smaller_than_k_still_gives_k_chunks(
     assert len(found) == 5
 
 
+async def test_the_read_by_id_skips_a_chunk_deleted_after_the_legs_ran(
+    unseeded_session_factory: Factory,
+) -> None:
+    """A re-ingestion (ADR-121) can soft-delete a chunk between the leg statements and the read of its row."""
+    live_document = await add_document(unseeded_session_factory, "live.md")
+    gone_document = await add_document(
+        unseeded_session_factory, "gone.md", deleted=True
+    )
+    kept = await add_chunk(unseeded_session_factory, live_document, 0, one_hot(0))
+    deleted_chunk = await add_chunk(
+        unseeded_session_factory, live_document, 1, one_hot(0), deleted=True
+    )
+    of_deleted_document = await add_chunk(
+        unseeded_session_factory, gone_document, 2, one_hot(0)
+    )
+
+    async with unseeded_session_factory() as session:
+        rows = (
+            await session.execute(
+                RetrievalService._by_id_statement(
+                    one_hot(0), [kept, deleted_chunk, of_deleted_document]
+                )
+            )
+        ).all()
+
+    assert [row.id for row in rows] == [kept]
+
+
 async def test_hybrid_with_ollama_down_is_a_503_that_never_logs_the_question(
     unseeded_session_factory: Factory, caplog: pytest.LogCaptureFixture
 ) -> None:

@@ -695,6 +695,48 @@ def test_retrieval_max_distance_outside_zero_to_two_is_rejected(
         Settings()
 
 
+def test_retrieval_mode_defaults_to_the_baseline_search() -> None:
+    # P2: run 0 was measured with vector search, so the default must not become `hybrid` without a new measured baseline.
+    assert Settings.model_fields["retrieval_mode"].default == "vector"
+    assert Settings().retrieval_mode == "vector"
+
+
+def test_retrieval_mode_takes_hybrid(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RETRIEVAL_MODE", "hybrid")
+
+    assert Settings().retrieval_mode == "hybrid"
+
+
+def test_retrieval_mode_outside_vector_and_hybrid_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RETRIEVAL_MODE", "bm25")
+
+    with pytest.raises(ValidationError, match="retrieval_mode"):
+        Settings()
+
+
+def test_the_fusion_settings_default_to_sixty_and_twenty() -> None:
+    assert (Settings().retrieval_rrf_k, Settings().retrieval_candidates) == (60, 20)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("RETRIEVAL_RRF_K", "0"),
+        ("RETRIEVAL_CANDIDATES", "0"),
+        ("RETRIEVAL_CANDIDATES", "201"),
+    ],
+)
+def test_the_fusion_settings_outside_their_range_are_rejected(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError, match=name.lower()):
+        Settings()
+
+
 def test_the_embedding_batch_size_defaults_to_thirty_two() -> None:
     assert Settings().embedding_batch_size == 32
 

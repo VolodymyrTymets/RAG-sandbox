@@ -29,9 +29,9 @@ Read before building (docs/features/RAG-6.1/verification.md, R0): over the 6489 
 
 ## Consequences
 - Positive: the technique exists and is switchable with no change to run 0, the API shape or the client; existing chunks got `content_tsv` from the migration with no re-embedding.
-- Accepted cost: `ts_rank_cd` is a weak ranking (a natural-language question shares common words with thousands of chunks); the fusion with the vector leg is what keeps it usable. The `english` configuration stems code tokens such as `@Injectable()`.
+- Accepted cost: `ts_rank_cd` is a weak ranking (a natural-language question shares common words with thousands of chunks); the fusion with the vector leg is what keeps it usable. The `english` configuration stems code tokens such as `@Injectable()`. The OR query is built by replacing `&` in the text of the AND query, which also changes an `&` inside a quoted lexeme (a URL with a query string loses that word from the match); no error, one word less.
 - Accepted cost: the `chunks` table has one more column and a 2.6 MB index (9.7 MB table, 98 MB with all indexes); no new service or model.
-- Follow-ups: the eval run with `RETRIEVAL_MODE=hybrid` (needs `retrieval_mode`, `rrf_k` and `candidates` in `RunSettings` and the report header, or `scores.json` cannot tell a hybrid run from run 0, and `EVAL_NEW_BASELINE` is not used because the series continues); a row in `docs/EVALUATION.md`; a `simple` text-search configuration or true BM25 as separate one-change runs.
+- Follow-ups: the eval run with `RETRIEVAL_MODE=hybrid`. The eval tests build `RetrievalService` themselves (`tests/eval/test_eval_search.py`, `test_eval_answer.py`) without `mode`, so setting the variable alone would silently measure `vector`: the PR must pass `mode`, `rrf_k` and `candidates` from the settings into both, and add them to `RunSettings` and the report header ( or `scores.json` cannot tell a hybrid run from run 0, and `EVAL_NEW_BASELINE` is not used because the series continues); a row in `docs/EVALUATION.md`; a `simple` text-search configuration or true BM25 as separate one-change runs.
 
 ## Revisit when
 The eval run shows hybrid not better than run 0 by more than its spread, a candidate keyword leg with real BM25 fits the machine, or the corpus changes language or format.
