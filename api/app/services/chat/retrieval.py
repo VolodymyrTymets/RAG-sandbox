@@ -13,7 +13,7 @@ normalisation); ADR-134 says what that costs.
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Self
 
 from langchain_core.embeddings import Embeddings
 from sqlalchemy import Row, Select, Text, cast, func, select
@@ -21,7 +21,7 @@ from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.config import RetrievalMode
+from app.config import RetrievalMode, Settings
 from app.core.errors import ServiceUnavailableError
 from app.core.health import DEPENDENCY_ERRORS
 from app.core.rerank import Reranker, RerankUnavailable
@@ -87,9 +87,49 @@ class RetrievalService:
         self._reranker = reranker
         self._rerank_candidates = rerank_candidates
 
+    @classmethod
+    def from_settings(
+        cls,
+        settings: Settings,
+        session_factory: async_sessionmaker[AsyncSession],
+        embeddings: Embeddings,
+        reranker: Reranker | None,
+    ) -> Self:
+        """The one place that turns the retrieval settings into a service, for the app and for the eval (ADR-136).
+
+        Two copies of this list is how an eval run could measure `vector` while its settings said `hybrid`. The client is passed in,
+        because its owner closes it (`app/main.py`, the eval fixture); that it exists exactly when `RETRIEVAL_RERANK` is on is checked here.
+        """
+        if settings.retrieval_rerank != (reranker is not None):
+            raise RuntimeError(
+                "RETRIEVAL_RERANK and the reranker disagree: a run would not measure what its settings say"
+            )
+        return cls(
+            session_factory,
+            embeddings,
+            settings.vector_dimension,
+            mode=settings.retrieval_mode,
+            rrf_k=settings.retrieval_rrf_k,
+            candidates=settings.retrieval_candidates,
+            reranker=reranker,
+            rerank_candidates=settings.retrieval_rerank_candidates,
+        )
+
     @property
     def mode(self) -> RetrievalMode:
         return self._mode
+
+    @property
+    def rrf_k(self) -> int:
+        return self._rrf_k
+
+    @property
+    def candidates(self) -> int:
+        return self._candidates
+
+    @property
+    def rerank_candidates(self) -> int:
+        return self._rerank_candidates
 
     @property
     def reranker(self) -> Reranker | None:

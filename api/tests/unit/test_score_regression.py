@@ -4,7 +4,7 @@ import pytest
 from utils.eval.scores import SETTINGS, score_entry
 
 from app.schemas.eval.baseline import Baseline
-from app.schemas.eval.score_history import ScoreEntry
+from app.schemas.eval.score_history import RunSettings, ScoreEntry
 from app.services.eval.baseline_builder import BaselineBuilder
 from app.services.eval.score_regression import ScoreRegression
 
@@ -138,6 +138,38 @@ def test_runs_that_measure_different_things_are_not_compared_silently(
     (problem,) = ScoreRegression.problems(PREVIOUS, newest)
 
     assert problem.startswith(f"not comparable, {changed} changed")
+
+
+@pytest.mark.parametrize(
+    ("changes", "changed"),
+    [
+        ({"retrieval_mode": "hybrid", "rrf_k": 60, "candidates": 20}, "retrieval_mode"),
+        (
+            {
+                "rerank": True,
+                "rerank_candidates": 20,
+                "rerank_model": "bge-reranker-v2-m3-Q8_0.gguf",
+            },
+            "rerank",
+        ),
+    ],
+    ids=["hybrid", "reranked"],
+)
+def test_a_technique_run_is_not_comparable_with_run_0_without_a_reason(
+    changes: dict[str, object], changed: str
+) -> None:
+    technique = RunSettings.model_validate({**SETTINGS.model_dump(), **changes})
+
+    problems = ScoreRegression.problems(PREVIOUS, score_entry(settings=technique))
+
+    assert problems[0].startswith(f"not comparable, {changed}")
+
+
+def test_a_run_with_the_values_of_run_0_is_comparable_whatever_the_defaults() -> None:
+    # Settings written before the technique keys existed and settings built with them are the same measurement.
+    same = RunSettings.model_validate_json(SETTINGS.model_dump_json())
+
+    assert ScoreRegression.problems(PREVIOUS, score_entry(settings=same)) == []
 
 
 def test_a_new_baseline_is_not_compared() -> None:

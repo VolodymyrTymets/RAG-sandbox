@@ -1,9 +1,9 @@
-"""The history of eval runs, `eval/scores.json`: the six scores of each full run and the settings they were measured under. Task: RAG-5.4.a (ADR-131).
+"""The history of eval runs, `eval/scores.json`: the six scores of each full run and the settings they were measured under. Tasks: RAG-5.4.a (ADR-131), RAG-6.2.a (ADR-136).
 
 The module does no file I/O (`services/eval/score_history_file.py` reads and writes the file) and imports nothing from `services/`.
 """
 
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
     AfterValidator,
@@ -11,7 +11,10 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    SerializationInfo,
+    SerializerFunctionWrapHandler,
     StringConstraints,
+    model_serializer,
     model_validator,
 )
 
@@ -38,6 +41,18 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+# The settings of the two techniques of Phase 6 (ADR-134, ADR-135). A key that holds the value run 0 had is left out of the JSON,
+# so the committed `scores.json` and `baseline.json` keep their bytes and a run without a technique looks like run 0 (ADR-136).
+TECHNIQUE_KEYS = (
+    "retrieval_mode",
+    "rrf_k",
+    "candidates",
+    "rerank",
+    "rerank_candidates",
+    "rerank_model",
+)
+
+
 class RunSettings(_Strict):
     """What makes two runs comparable (P2): another value of any of these is another measurement."""
 
@@ -52,6 +67,52 @@ class RunSettings(_Strict):
     max_distance: float
     k: int
     ragas_version: Text
+    # RAG-6.1 (ADR-134): `rrf_k` and `candidates` belong to `hybrid` and are None in `vector` mode.
+    retrieval_mode: Literal["vector", "hybrid"] = "vector"
+    rrf_k: Annotated[int, Field(ge=1)] | None = None
+    candidates: Annotated[int, Field(ge=1)] | None = None
+    # RAG-6.2 (ADR-135): the pool and the model file belong to reranking and are None without it.
+    rerank: bool = False
+    rerank_candidates: Annotated[int, Field(ge=1)] | None = None
+    # A file name, never a path: `scores.json` is public.
+    rerank_model: Text | None = None
+
+    @model_validator(mode="after")
+    def _only_what_applies_is_set(self) -> Self:
+        # A value that does not apply would make two runs of the same measurement look different (P2): refused, not dropped, like an
+        # unknown key. `RunSettingsBuilder` (tests/utils/eval) leaves such a value out.
+        hybrid = {"rrf_k": self.rrf_k, "candidates": self.candidates}
+        reranked = {
+            "rerank_candidates": self.rerank_candidates,
+            "rerank_model": self.rerank_model,
+        }
+        for applies, group in (
+            (self.retrieval_mode == "hybrid", hybrid),
+            (self.rerank, reranked),
+        ):
+            for name, value in group.items():
+                if applies and value is None:
+                    raise ValueError(f"{name} is required for this run")
+                if not applies and value is not None:
+                    raise ValueError(f"{name} does not apply to this run")
+        if self.rerank_model is not None and (
+            "/" in self.rerank_model or "\\" in self.rerank_model
+        ):
+            raise ValueError("rerank_model is a file name, not a path")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _leave_out_run_0_values(
+        self, handler: SerializerFunctionWrapHandler, info: SerializationInfo
+    ) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        # Only the JSON form (the files): the Python form keeps every key, which `ScoreRegression._changes` compares by name.
+        if info.mode == "json":
+            for name in TECHNIQUE_KEYS:
+                # `in`: a caller's `exclude_none` or `exclude` may have dropped the key already.
+                if name in data and data[name] == type(self).model_fields[name].default:
+                    del data[name]
+        return data
 
 
 class Scores(_Strict):

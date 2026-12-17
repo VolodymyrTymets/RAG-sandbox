@@ -1,4 +1,4 @@
-"""The scores of the chat's answers on the golden dataset: faithfulness, answer relevancy and context precision. Tasks: RAG-5.4, RAG-5.4.a (ADR-130).
+"""The scores of the chat's answers on the golden dataset: faithfulness, answer relevancy and context precision. Tasks: RAG-5.4, RAG-5.4.a, RAG-6.2.a (ADR-130, ADR-136).
 
 Run with `uv --directory api run --group eval pytest tests/eval`: it needs Docker, Ollama with the embedding model and the chat model, the
 corpus folder and the `eval` dependency group (Ragas); it takes about an hour. The shared setup is in `conftest.py`. No quality floor.
@@ -11,14 +11,13 @@ from importlib.metadata import version
 from urllib.parse import urlparse
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncEngine
 from utils.eval.preflight import OllamaPreflight
 from utils.eval.progress import Progress
 from utils.eval.ragas_judge import RagasJudge
+from utils.eval.run_settings import RunSettingsBuilder
 from utils.eval.score_sheet import ScoreSheet
 
 from app.config import Settings
-from app.core.db import create_session_factory
 from app.core.llm import create_chat_model, create_embeddings
 from app.schemas.eval.golden_dataset import GoldenDataset
 from app.services.chat.chat import ChatService
@@ -52,8 +51,9 @@ async def test_the_chat_answers_are_scored_by_the_local_judge(
     score_sheet: ScoreSheet,
     chat_host_ready: None,
     ingested_settings: Settings,
+    retrieval_service: RetrievalService,
+    rerank_model: str | None,
     golden_dataset: GoldenDataset,
-    engine: AsyncEngine,
     record_property: Callable[[str, object], None],
     capsys: pytest.CaptureFixture[str],
     progress: Progress,
@@ -62,11 +62,7 @@ async def test_the_chat_answers_are_scored_by_the_local_judge(
     # temperature (the baseline is frozen, P2); the judge is the same model at temperature 0 and the embeddings answer relevancy needs.
     settings = ingested_settings
     chat = ChatService(
-        RetrievalService(
-            create_session_factory(engine),
-            create_embeddings(settings),
-            settings.vector_dimension,
-        ),
+        retrieval_service,
         create_chat_model(settings),
         settings.retrieval_top_k,
         settings.retrieval_max_distance,
@@ -95,6 +91,7 @@ async def test_the_chat_answers_are_scored_by_the_local_judge(
     header = [
         f"chat model {settings.ollama_llm_model} at {urlparse(settings.ollama_llm).netloc}, default temperature · top_k={settings.retrieval_top_k} max_distance={settings.retrieval_max_distance}",
         f"judge {settings.ollama_llm_model} at temperature 0 · answer relevancy embeddings {settings.ollama_emb_model} · ragas {version('ragas')}",
+        RunSettingsBuilder.describe(retrieval_service, rerank_model),
     ]
     with capsys.disabled():
         sys.stdout.write("\n" + AnswerReporter.render(report, header))

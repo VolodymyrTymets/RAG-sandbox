@@ -6,7 +6,11 @@ import pytest
 from utils.eval.scores import score_entry
 
 from app.schemas.eval.score_history import ScoreEntry, ScoreHistory
-from app.services.eval.score_history_file import ScoreHistoryError, ScoreHistoryFile
+from app.services.eval.score_history_file import (
+    SCORE_HISTORY_PATH,
+    ScoreHistoryError,
+    ScoreHistoryFile,
+)
 
 
 def history_file(folder: Path, *entries: ScoreEntry) -> Path:
@@ -84,3 +88,10 @@ def test_a_failed_write_keeps_the_old_file(
         ScoreHistoryFile.append(score_entry(commit="bbb"), path)
 
     assert (path.read_text(), list(tmp_path.glob(".*.tmp"))) == (before, [])
+
+
+def test_the_committed_history_renders_to_its_own_bytes() -> None:
+    """AC1 of RAG-6.2.a: the new settings keys must not rewrite the history that run 0 sits in (P2)."""
+    committed = SCORE_HISTORY_PATH.read_text()
+
+    assert ScoreHistoryFile.render(ScoreHistoryFile.load()) == committed

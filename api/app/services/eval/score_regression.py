@@ -57,8 +57,8 @@ class ScoreRegression:
     def _segments(entries: list[ScoreEntry]) -> list[list[ScoreEntry]]:
         """The history cut into series: an entry with a new-baseline reason starts one, the first entry starts the first.
 
-        A series is a place in the history, not only equal settings: a technique that changes code and no recorded setting (hybrid search, a
-        reranker, the prompt) is marked once, and every later run belongs to its series, not to the one before it (ADR-133).
+        A series is a place in the history, not only equal settings: a change that no recorded setting shows (the prompt; hybrid search and a
+        reranker are recorded since ADR-136) is marked once, and every later run belongs to its series, not to the one before it (ADR-133).
         """
         segments: list[list[ScoreEntry]] = []
         for entry in entries:

@@ -1,4 +1,4 @@
-"""The scores of the search on the golden dataset: recall@5, MRR@5 and precision@5. Tasks: RAG-5.3, RAG-5.4.a (ADR-128, ADR-129).
+"""The scores of the search on the golden dataset: recall@5, MRR@5 and precision@5. Tasks: RAG-5.3, RAG-5.4.a, RAG-6.2.a (ADR-128, ADR-129, ADR-136).
 
 Run with `uv --directory api run --group eval pytest tests/eval`: it needs Docker, Ollama with the embedding model, the corpus folder
 and the `eval` dependency group (the score entry names the Ragas version). The shared setup is in `conftest.py`. It sets no quality floor (run 0 is 5.6).
@@ -12,14 +12,12 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine
 from utils.eval.progress import Progress
+from utils.eval.run_settings import RunSettingsBuilder
 from utils.eval.score_sheet import ScoreSheet
 
 from app.config import Settings
-from app.core.db import create_session_factory
-from app.core.llm import create_embeddings
 from app.models import Chunk, Document
 from app.schemas.eval.golden_dataset import GoldenDataset
-from app.schemas.eval.score_history import RunSettings
 from app.services.chat.retrieval import RetrievalService
 from app.services.embedding.corpus_publisher import CorpusPublisherService
 from app.services.eval.retrieval_scorer import (
@@ -33,6 +31,8 @@ async def test_the_search_finds_the_source_of_each_answerable_case(
     score_sheet: ScoreSheet,
     ragas_version: str,
     ingested_settings: Settings,
+    retrieval_service: RetrievalService,
+    rerank_model: str | None,
     golden_dataset: GoldenDataset,
     engine: AsyncEngine,
     record_property: Callable[[str, object], None],
@@ -46,11 +46,7 @@ async def test_the_search_finds_the_source_of_each_answerable_case(
     files = CorpusPublisherService.list_corpus(ingested_settings.corpus_dir)
     assert documents == len(files), "the stored documents are not the corpus files"
     assert chunks, "no chunk was stored"
-    searcher = RetrievalService(
-        create_session_factory(engine),
-        create_embeddings(ingested_settings),
-        ingested_settings.vector_dimension,
-    )
+    searcher = retrieval_service
 
     # Act
     progress.phase(f"search: scoring {len(golden_dataset.cases)} cases (k={DEFAULT_K})")
@@ -66,6 +62,7 @@ async def test_the_search_finds_the_source_of_each_answerable_case(
         f"k={report.k} · chunk_size={ingested_settings.chunk_size} chunk_overlap={ingested_settings.chunk_overlap}",
         f"embedding model {ingested_settings.ollama_emb_model} at {urlparse(ingested_settings.ollama_emb).netloc}",
         f"stored {documents} documents, {chunks} chunks · corpus digest {golden_dataset.meta.corpus_digest[:12]}",
+        RunSettingsBuilder.describe(searcher, rerank_model),
     ]
     with capsys.disabled():
         sys.stdout.write("\n" + RetrievalReporter.render(report, header))
@@ -76,17 +73,13 @@ async def test_the_search_finds_the_source_of_each_answerable_case(
     record_property("left_out", report.left_out)
     score_sheet.search_done(
         report,
-        RunSettings(
-            chunk_size=ingested_settings.chunk_size,
-            chunk_overlap=ingested_settings.chunk_overlap,
+        RunSettingsBuilder.build(
+            ingested_settings,
+            searcher,
+            k=report.k,
             stored_chunks=chunks,
             corpus_digest=golden_dataset.meta.corpus_digest,
-            embedding_model=ingested_settings.ollama_emb_model,
-            chat_model=ingested_settings.ollama_llm_model,
-            judge_model=ingested_settings.ollama_llm_model,
-            top_k=ingested_settings.retrieval_top_k,
-            max_distance=ingested_settings.retrieval_max_distance,
-            k=report.k,
             ragas_version=ragas_version,
+            rerank_model=rerank_model,
         ),
     )

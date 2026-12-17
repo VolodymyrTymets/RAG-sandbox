@@ -19,6 +19,9 @@ FROZEN = {
     "max_distance": "retrieval_max_distance",
     "chat_model": "ollama_llm_model",
     "embedding_model": "ollama_emb_model",
+    # RAG-6.2.a: the search technique of run 0 is plain vector search with no reranker (ADR-136).
+    "retrieval_mode": "retrieval_mode",
+    "rerank": "retrieval_rerank",
 }
 
 HOW_TO_CHANGE = (

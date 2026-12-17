@@ -1,0 +1,120 @@
+"""RunSettings: the settings of the two techniques, and which of them reach a file. Task: RAG-6.2.a (ADR-136)."""
+
+import json
+from typing import Any
+
+import pytest
+from utils.eval.scores import SETTINGS
+
+from app.schemas.eval.score_history import TECHNIQUE_KEYS, RunSettings
+
+HYBRID = {"retrieval_mode": "hybrid", "rrf_k": 60, "candidates": 20}
+RERANKED = {
+    "rerank": True,
+    "rerank_candidates": 20,
+    "rerank_model": "bge-reranker-v2-m3-Q8_0.gguf",
+}
+
+
+def with_(**changes: object) -> RunSettings:
+    return RunSettings.model_validate({**SETTINGS.model_dump(), **changes})
+
+
+def test_settings_without_a_technique_have_run_0s_values() -> None:
+    technique = {name: SETTINGS.model_dump()[name] for name in TECHNIQUE_KEYS}
+
+    assert technique == {
+        "retrieval_mode": "vector",
+        "rrf_k": None,
+        "candidates": None,
+        "rerank": False,
+        "rerank_candidates": None,
+        "rerank_model": None,
+    }
+
+
+def test_the_json_of_a_run_without_a_technique_has_none_of_the_new_keys() -> None:
+    assert set(TECHNIQUE_KEYS) & set(SETTINGS.model_dump(mode="json")) == set()
+
+
+def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
+    assert set(TECHNIQUE_KEYS) <= set(SETTINGS.model_dump())
+
+
+@pytest.mark.parametrize(
+    ("changes", "keys"),
+    [
+        (HYBRID, {"retrieval_mode", "rrf_k", "candidates"}),
+        (RERANKED, {"rerank", "rerank_candidates", "rerank_model"}),
+        (
+            {**HYBRID, **RERANKED},
+            set(TECHNIQUE_KEYS),
+        ),
+    ],
+    ids=["hybrid", "reranked", "both"],
+)
+def test_a_technique_run_writes_its_keys_and_loads_back_equal(
+    changes: dict[str, Any], keys: set[str]
+) -> None:
+    settings = with_(**changes)
+
+    written = settings.model_dump(mode="json")
+
+    assert keys <= set(written)
+    assert RunSettings.model_validate_json(json.dumps(written)) == settings
+
+
+def test_a_file_without_the_keys_loads_as_run_0s_settings() -> None:
+    text = json.dumps(SETTINGS.model_dump(mode="json"))
+
+    assert RunSettings.model_validate_json(text) == SETTINGS
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"candidates": 20},
+        {"rrf_k": 60},
+        {"rerank_candidates": 20},
+        {"rerank_model": "bge-reranker-v2-m3-Q8_0.gguf"},
+    ],
+    ids=["candidates", "rrf_k", "rerank_candidates", "rerank_model"],
+)
+def test_a_value_that_does_not_apply_is_refused(changes: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="does not apply"):
+        with_(**changes)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"retrieval_mode": "hybrid", "rrf_k": 60},
+        {"retrieval_mode": "hybrid", "candidates": 20},
+        {"rerank": True, "rerank_candidates": 20},
+        {"rerank": True, "rerank_model": "m.gguf"},
+    ],
+    ids=["no-candidates", "no-rrf_k", "no-model", "no-pool"],
+)
+def test_a_technique_without_its_values_is_refused(changes: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="is required"):
+        with_(**changes)
+
+
+@pytest.mark.parametrize(
+    "model", ["/home/me/models/m.gguf", "C:\\models\\m.gguf", "models/m.gguf"]
+)
+def test_a_model_with_a_path_is_refused_because_the_file_is_public(model: str) -> None:
+    with pytest.raises(ValueError, match="not a path"):
+        with_(**{**RERANKED, "rerank_model": model})
+
+
+def test_an_unknown_mode_is_refused() -> None:
+    with pytest.raises(ValueError, match="retrieval_mode"):
+        with_(retrieval_mode="bm25")
+
+
+def test_a_dump_that_already_dropped_a_key_does_not_break_the_serializer() -> None:
+    # `exclude_none` removes the None keys before the wrap serializer sees them: it must not try to delete them again.
+    text = SETTINGS.model_dump_json(exclude_none=True)
+
+    assert "rrf_k" not in text
