@@ -83,7 +83,7 @@ Failing first (B5): the three new cases of `test_chat_service.py` failed on the 
 first one was refused, the nearest-is-last list was refused, and the refusal log named the first chunk's distance). After the change `retrieve` judges
 `min(distance)`: `tests/unit/test_chat_service.py tests/unit/test_chat_sources.py` → `31 passed`; the all-beyond-the-limit case passed before and after.
 In `vector` mode the list is sorted by distance, so the minimum is the first chunk and run 0 is unchanged (the older cases of that test pass untouched).
-Gate commands: `ruff check` clean, `ruff format --check` `302 files already formatted`, `mypy` clean, `pytest -m "not db and not redis"` → `1344 passed`.
+Gate commands: `ruff check` clean, `ruff format --check` `302 files already formatted`, `mypy` clean, `pytest -m "not db and not redis"` → `1343 passed`.
 
 Executed: `docker compose run -d --rm --service-ports -e RETRIEVAL_MODE=hybrid --name api-hybrid api` (the compose `api` service reads only `api/.env.development`,
 so a shell variable would not reach it; the normal `api` was stopped first and restarted afterwards). Proof of the mode, from inside the container:
