@@ -1,0 +1,31 @@
+# RAG-6.2 — verification
+
+Evidence per requirement, copied from real runs. Tokens and secrets: none were printed.
+
+## R0 — host setup and experiment (2026-12-17)
+
+Host steps (all run on this machine):
+- `brew install llama.cpp` → `llama-server --version`: `version: 1.2.0 (build 13368, commit 7b923e60a)`, AppleClang, Darwin arm64.
+- Download of `https://huggingface.co/gpustack/bge-reranker-v2-m3-GGUF/resolve/main/bge-reranker-v2-m3-Q8_0.gguf` to `~/.cache/rag-sandbox/models/`:
+  `635676416 bytes`, sha256 `a43c7c9b11a4c1517e5bf95151960e1621d1b72f7a493364b01e386cf1aaa1d3`: both equal to the values in the plan.
+- `llama-server -m <file> --reranking --host 127.0.0.1 --port 8081 -c 2048 --ubatch-size 2048 -np 1` → `GET /health` `{"status":"ok"}`.
+
+The server's real `/rerank` reply (differs from the llama.cpp docs in two points the client must respect):
+- body `{"query", "documents": [..]}` → `{"model", "object":"list", "usage", "results":[{"index", "relevance_score"}]}`, status 200;
+- **results are sorted by score, not in input order** (the client maps by `index`);
+- **`relevance_score` is a raw logit, not a probability in [0, 1]** (`7.26`, `-11.0`, `-11.04` for one right and two wrong documents). Only the order is used; scores are never compared with a threshold;
+- an empty document text is scored (`-4.1`), status 200.
+
+Experiment, a throwaway script run in the `api` container against the real database (vector top 20 of each RAG-3.6 sample question, rescored by the host server reached at `http://host.docker.internal:8081`, so a container does reach a server bound to `127.0.0.1`):
+
+| Question (RAG-3.6) | Expected file | Vector rank | Rerank rank | Time for 20 chunks |
+|---|---|---|---|---|
+| 1 guard | `guards.md` | 1 | 1 | 1.69 s |
+| 2 exception filter | `exception-filters.md` | 2 | 2 | 1.47 s |
+| 3 injection scopes | `fundamentals/provider-scopes.md` | 1 | 1 | 1.30 s |
+| 4 circular dependency | `fundamentals/circular-dependency.md` | 1 | 1 | 1.26 s |
+| 5 rate limiting | `security/rate-limiting.md` | not in top 20 | not in the pool | 1.50 s |
+
+- The 20 longest chunks of the corpus (1000 characters) in one call: status 200, 1.93 s, every score finite. No batch-size error.
+- Gate of the plan (scores random, a 500 on a real chunk, or more than 3 s for 20 chunks): none hit. The ordering is meaningful (question 4: the top three are all `circular-dependency.md`); the four samples that were already first or second stay there, so this experiment shows no gain, which is expected for questions the vector search already answers. Whether reranking helps the 8 misses of run 0 is the follow-up eval's question, and a miss whose file is outside the pool of 20 (question 5) cannot be fixed by reranking.
+- Memory (P4): `llama-server` resident set 676 MiB. Ollama had only `bge-m3` (0.64 GiB) loaded at the time; `qwen3:8b` loads on a chat request. Host swap was already at 3.7 GB of 5 GB used (`vm.swapusage`) before the chat model was loaded, so the machine has little headroom: the reranker is a cost, not a free addition.
