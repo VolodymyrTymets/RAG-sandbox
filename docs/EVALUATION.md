@@ -85,11 +85,20 @@ The eval can run both techniques since RAG-6.2.a (ADR-136): the search is built 
 RETRIEVAL_MODE=hybrid EVAL_NEW_BASELINE="hybrid search" uv --directory api run --group eval pytest tests/eval
 RETRIEVAL_RERANK=true EVAL_NEW_BASELINE="reranking" uv --directory api run --group eval pytest tests/eval
 ```
-- The first run of a technique has settings other than run 0's, so it needs `EVAL_NEW_BASELINE`; it starts a new series that run 0's floor does not hold. Compare it with run 0 by hand, by more than run 0's spread.
+- The first run of a technique has settings other than run 0's, so it needs `EVAL_NEW_BASELINE`; it starts a new series that run 0's floor does not hold. Compare it by hand with the previous best (run 0 for the first technique, the best technique so far for the next), by more than run 0's spread. A technique stays only if it beats the previous best; the next one is then run on top of it, so it differs from the previous best by that one change only.
 - Reranking needs the host `llama-server` (`docs/RUNBOOK.md`, Reranking), with `RERANK_URL` left at `http://localhost:8081` (pytest runs on the host). A missing server or another model file fails the run before the ingestion. The run is slower: about 1.5 s more per question, and the host swaps more with `qwen3:8b` loaded (P4).
 - **Hybrid search (RAG-6.1, ADR-134):** the keyword query form was chosen after reading the 8 questions run 0 missed, so the golden dataset is no longer blind to this technique: read the result with that in mind. Not BM25.
 - **Reranking (RAG-6.2, ADR-135):** a reranker only reorders its pool of 20; a miss whose source is outside it (RAG-3.6 question 5) stays a miss.
 - Checked while wiring (one module, nothing recorded, not a comparison; `docs/features/RAG-6.2.a/verification.md`): the retrieval part with the baseline settings reproduced run 0's scores exactly, and the answer part ran with the baseline header.
+
+### What really works
+One row per technique, updated when its run is compared. **Before** is the previous best, **After** the technique added to it; scores are recall@5 / MRR@5 / precision@5 and the three answer scores, copied from the log below. A technique that does not beat the previous best by more than its spread is marked "dropped" and stays off.
+
+| Technique | Before | After | How to enable |
+|-----------|--------|-------|---------------|
+| Vector search (baseline, run 0) | none | recall@5 0.8000, MRR@5 0.6875, precision@5 0.1600; faithfulness 0.9231, relevancy 0.9833, context precision 0.8578 | the defaults: `RETRIEVAL_MODE=vector`, no reranker |
+| Hybrid search (RAG-6.1, ADR-134) | run 0 | not measured yet | `RETRIEVAL_MODE=hybrid` (`RETRIEVAL_RRF_K`, `RETRIEVAL_CANDIDATES`) |
+| Reranking (RAG-6.2, ADR-135) | the best so far (run 0 until hybrid is decided) | not measured yet | `RETRIEVAL_RERANK=true` (`RETRIEVAL_RERANK_CANDIDATES`), host `llama-server` up |
 
 ## Log of runs
 Newest first. A run goes here when the code or a setting that can move a score changed, or when the scores are quoted somewhere. Add the commit, the numbers copied from the report, and one line on what changed since the row below.
