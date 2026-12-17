@@ -29,10 +29,24 @@ Pydantic 2.14.2; the wrap `model_serializer` with `info.mode` (`'python'` or `'j
 - Executed: image rebuilt from this branch, a one-off container with `RETRIEVAL_RERANK=false` (printed from inside: `rerank False | mode vector`), the 5 RAG-3.6 questions through `POST /api/v1/search`: the (file, distance) lists are identical to those the baseline code gave before RAG-6.2 for 5 of 5 questions.
 - Found on the way, not changed: the normal `api` container now reads `RETRIEVAL_RERANK=true` and `RERANK_URL=http://localhost:8081` from the maintainer's own `api/.env.development` (it said `False` after RAG-6.2's R3). From a container `localhost` is the container itself, so every search is a 503 there until the URL is `http://host.docker.internal:8081` and the host server is up, or the setting is off again. The file was not read or edited.
 
-## R3 — the eval builds the service from settings and records them (partial: run (c) still going, docs R4 not written)
+## R3 — the eval builds the service from settings and records them
 
 - `ruff check` All checks passed; `ruff format --check` 311 files already formatted; `mypy` no issues in 307 files; `tests/eval` still collects (9 tests).
 - (a) `RETRIEVAL_MODE=vector RETRIEVAL_RERANK=false pytest tests/eval/test_eval_search.py` → passed in 8m18s; header `retrieval vector · no reranker`; recall@5 0.8000 (32/40), MRR@5 0.6875, precision@5 0.1600 = run 0; nothing written to `scores.json`; `git status api/eval` empty.
 - (b) `RETRIEVAL_MODE=hybrid RETRIEVAL_RERANK=true`, host server up → passed in 9m19s; preflight line at +0.5 s (before ingestion): `reranker: bge-reranker-v2-m3-Q8_0.gguf at localhost:8081, pool of 20`; header `retrieval hybrid · rrf_k=60 candidates=20 · reranked by bge-reranker-v2-m3-Q8_0.gguf over a pool of 20`. Its scores (recall@5 0.9000, MRR@5 0.7342) are one unrecorded smoke run: not the comparison, nothing was written.
 - (b2) `RETRIEVAL_RERANK=true`, server stopped → exit 1 at setup at +0.7 s, before any ingestion: `the reranker at localhost:8081 is not answering (ConnectError): start llama-server ...` (AC4).
-- (c) answer module with the defaults: started, result not yet recorded.
+- (c) `RETRIEVAL_MODE=vector RETRIEVAL_RERANK=false pytest tests/eval/test_eval_answer.py` → passed in 59m21s; header `retrieval vector · no reranker`; 37 judged, 3 refused; faithfulness 0.9468, answer relevancy 0.9820, context precision 0.8636 (within run 0's spread); nothing written to `scores.json` (one module), `git status api/eval` empty. `test_eval_answer.py` builds its service through `from_settings` (AC2).
+
+## R4 — docs, ADR and the full check run
+
+ADR-136 written; `EVALUATION.md`, `RUNBOOK.md`, `ARCHITECTURE.md`, ADR-134 and ADR-135 updated; the stale docstring of `ScoreRegression._segments` fixed. Each check on its own, after the last code change:
+- `uv --directory api run ruff check .` → `All checks passed!`
+- `uv --directory api run ruff format --check .` → `311 files already formatted`
+- `uv --directory api run mypy` → `Success: no issues found in 307 source files`
+- `uv --directory api run pytest` → `1848 passed, 19 warnings in 101.73s`
+- `uv --directory api run python -m app.cli --export-openapi --check` → exit 0; `api/openapi.json` not in the diff; nothing under `api/eval/` in the diff (AC1, AC7).
+
+## Not verified
+- No technique was measured: the numbers of run (b) (recall@5 0.9000, MRR@5 0.7342) are one unrecorded smoke run, not a comparison.
+- The answer module with hybrid or reranking on was not run (the wiring is shared with the search module, which was).
+- Memory with `qwen3:8b`, the reranker and the eval together was not measured.
