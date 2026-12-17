@@ -635,19 +635,39 @@ async def test_hybrid_mode_hands_its_fused_pool_to_the_reranker(
 ) -> None:
     """The edge case "hybrid with reranking": the fused list is cut to the pool, then rescored."""
     document_id = await add_document(unseeded_session_factory, "a.md")
-    await add_fillers(unseeded_session_factory, document_id, 8)
-    reranker = FakeReranker({"filler text number 6": 5.0})
+    await add_fillers(unseeded_session_factory, document_id, 7)
+    # Last of 8 for the vector leg, the only hit of the keyword leg: fusion puts it first.
+    await add_chunk(
+        unseeded_session_factory,
+        document_id,
+        99,
+        one_hot(5),
+        content="The zebracorn adapter is wired in the module",
+    )
+    reranker = FakeReranker({"filler text number 1": 5.0})
 
     found = await reranking_service(
         unseeded_session_factory,
         one_hot(0),
         reranker,
-        rerank_candidates=5,
+        rerank_candidates=3,
         mode="hybrid",
-    ).search(QUESTION, 2)
+    ).search(RARE_QUESTION, 2)
 
-    assert len(reranker.calls[0][1]) == 5
-    assert len(found) == 2
+    assert reranker.calls == [
+        (
+            RARE_QUESTION,
+            [
+                "The zebracorn adapter is wired in the module",
+                "filler text number 0",
+                "filler text number 1",
+            ],
+        )
+    ]
+    assert [chunk.content for chunk in found] == [
+        "filler text number 1",
+        "The zebracorn adapter is wired in the module",
+    ]
 
 
 async def test_a_reranker_that_is_down_is_a_503_with_no_fallback_and_no_question_in_the_log(

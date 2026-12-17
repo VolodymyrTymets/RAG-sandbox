@@ -37,7 +37,7 @@ makes it switchable. It does not measure it (see out of scope). All local (P1); 
 - [x] AC6 Given `RERANK_URL` names a host that is not on this machine, then the app refuses to start (P1), as for the Langfuse host.
 - [x] AC7 Given an off-topic question with reranking on, then the chat still answers "not found in the docs" (P3): the gate reads the smallest
       cosine distance of the returned chunks.
-- [ ] AC8 `ruff`, `format`, `mypy`, the unit suite, `pytest` and `--export-openapi --check` pass; `api/openapi.json` is unchanged.
+- [x] AC8 `ruff`, `format`, `mypy`, the unit suite, `pytest` and `--export-openapi --check` pass; `api/openapi.json` is unchanged.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

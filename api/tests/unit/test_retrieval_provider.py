@@ -32,7 +32,7 @@ def test_the_provider_passes_the_hybrid_mode_on() -> None:
 
 
 def test_the_provider_builds_a_service_without_a_reranker_by_default() -> None:
-    assert get_retrieval_service(request_with_state(), Settings()).reranks is False
+    assert get_retrieval_service(request_with_state(), Settings()).reranker is None
 
 
 async def test_the_provider_hands_the_reranker_of_the_app_state_to_the_service() -> (
@@ -43,5 +43,6 @@ async def test_the_provider_hands_the_reranker_of_the_app_state_to_the_service()
 
     service = get_retrieval_service(request_with_state(reranker), settings)
 
-    assert service.reranks is True
+    # The very object of the app state: a client built per request would never be closed (ADR-135).
+    assert service.reranker is reranker
     await reranker.aclose()

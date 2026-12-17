@@ -19,14 +19,16 @@ def test_the_app_builds_no_reranker_while_reranking_is_off() -> None:
     assert create_app(Settings()).state.reranker is None
 
 
-def test_the_app_builds_one_reranker_when_reranking_is_on() -> None:
+async def test_the_app_builds_one_reranker_when_reranking_is_on() -> None:
     app = create_app(Settings(retrieval_rerank=True))
 
     assert isinstance(app.state.reranker, RerankerClient)
+    await app.state.reranker.aclose()
 
 
 async def test_the_reranker_is_closed_when_the_app_shuts_down() -> None:
     app = create_app(Settings(retrieval_rerank=True))
+    await app.state.reranker.aclose()
     app.state.reranker = ClosingSpy("http://localhost:8081", 5)
     ClosingSpy.closed = 0
 

@@ -81,3 +81,9 @@ Added lines contain no `noqa`, `type: ignore`, skip or xfail. No existing test w
 - Memory without the reranker under the same chat load (the swap figure has no baseline).
 - The `RUNBOOK` install commands on a machine without llama.cpp: they are the commands R0 ran, but a fresh install was not repeated.
 - The client (`client/`) was not touched or run.
+
+## After the self-review (`code-reviewer`: 0 blocking, 2 should-fix, 4 nits)
+
+Fixed: the hybrid rerank test now has a keyword-only chunk and asserts the exact fused pool and the final order; the provider test asserts that the service holds the very reranker of the app state (`RetrievalService.reranker` replaces the `reranks` bool); `test_main_reranker.py` closes the clients it builds; AC8 ticked; the RUNBOOK no longer states a 4xx for an over-long pair (not observed). Left as is, flagged in the PR: `httpx` is imported at runtime but declared only in the `dev` group (`health.py` and `dataset_drafter.py` already do the same).
+
+Re-run after that change, each on its own: `ruff check` → `All checks passed!`; `ruff format --check` → `308 files already formatted`; `mypy` → `Success: no issues found in 304 source files`; `pytest` → `1805 passed`. Executed again on a rebuilt image with reranking on: `POST /api/v1/search` ×5 → 200, 1.3 to 3.0 s (the first call slower), same order as before; then the stack restored (`rerank False | mode vector`), the one-off container and the host `llama-server` stopped.

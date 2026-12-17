@@ -92,8 +92,8 @@ class RetrievalService:
         return self._mode
 
     @property
-    def reranks(self) -> bool:
-        return self._reranker is not None
+    def reranker(self) -> Reranker | None:
+        return self._reranker
 
     async def search(self, question: str, k: int) -> list[RetrievedChunk]:
         """The `k` live chunks of live documents that best answer `question`, best first.
