@@ -1,6 +1,6 @@
 # RAG-5.6 — verification
 
-## R1 — three full eval runs (2026-12-17)
+## R1 — three full eval runs (2026-12-17; in commit `cfbb598` with R2)
 Command, three times in a row, each alone: `uv --directory api run --group eval pytest tests/eval -q --junitxml=<file>`.
 Commit `771bec9` (clean `api/`), Python 3.14.6, `CHUNK_*`, `RETRIEVAL_*`, `OLLAMA_*_MODEL` not set in the shell. Settings of the entries equal the defaults of
 `app/config.py` (1000/200, top_k 5, max_distance 0.55, `bge-m3`, `qwen3:8b`, Ragas 0.4.4); `api/.env` could not be read here, the entries show it sets none of them.
@@ -21,7 +21,7 @@ Checks after run 3: search scores equal in all three; faithfulness spread 0.0486
 every metric (closest: faithfulness 0.9091 against 0.9231).
 `test_committed_scores.py` fails on the committed history until R3 changes the allowances: expected, see the plan.
 
-## R2 — run 0 schema, file, builder and command (commit `ad81a06`)
+## R2 — run 0 schema, file, builder and command (commit `cfbb598`)
 `uv --directory api run --group eval python -m app.cli --freeze-baseline` on the committed history:
 ```
 run 0 written to .../api/eval/baseline.json: mean score 0.7353 from 3 runs on 771bec9      (exit 0)
@@ -35,7 +35,7 @@ refused first; the test now keeps the mean right.
 Gates: `ruff check .` all passed, `ruff format --check .` 298 files formatted, `mypy` no issues in 294 files, unit suite 1289 passed, 1 failed:
 `test_committed_scores.py` (run 3 refused 3 after run 2 refused 2: the old rule), the failure R3 resolves.
 
-## R3 — allowances and the floor (commit `6e47504`)
+## R3 — allowances and the floor (commit `c883980`)
 `ALLOWED_DROPS`: answer scores 0.03 to 0.05, mean 0.01 to 0.025 (maintainer, 2026-12-17). `refused_ceiling`, `below_baseline` added.
 Executed on a temporary copy of the committed files (`scores.json` untouched, `git diff --exit-code` empty):
 ```
@@ -49,7 +49,7 @@ newest vs previous (refused 2 -> 3, ceiling 3): no problem
 Gates: ruff, format, mypy clean; unit suite 1304 passed. The mean's limit equals the sum of the three answer limits over six (3 x 0.05 / 6), so it can
 no longer fail alone; a test shows it and ADR-133 says it.
 
-## R4 — freeze checks (commit `c52e2c0`)
+## R4 — freeze checks (commit `3420e24`)
 `test_baseline_frozen.py`: 8 passed (the dataset digest, six defaults, and the field names on both sides). With the default of `chunk_size` patched in memory
 to 500 the same test function fails: `the default of CHUNK_SIZE is not 1000, the value of run 0: run 0 is frozen: a change is a new baseline, in its own PR with
 an ADR; run the eval with EVAL_NEW_BASELINE="why" and see docs/RUNBOOK.md`. Unit suite 1312 passed.
