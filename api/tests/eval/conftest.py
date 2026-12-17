@@ -1,4 +1,4 @@
-"""What the two eval modules share: the settings, the reviewed dataset and one ingested database for the whole run. Tasks: RAG-5.3, RAG-5.4.a (ADR-129, ADR-131).
+"""What the two eval modules share: the settings, the reviewed dataset, one ingested database for the whole run, and the retrieval service built from the settings. Tasks: RAG-5.3, RAG-5.4.a, RAG-6.2.a (ADR-129, ADR-131, ADR-136).
 
 The fixtures are session-scoped, so a run of both modules ingests the corpus once (minutes). They are sync on purpose: an async
 fixture of a wider scope would run on another loop than the tests.
@@ -21,13 +21,16 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine
 from utils.db import create_database, database_url_for, drop_database, new_database_name
 from utils.eval.ingestion import ingest_corpus
+from utils.eval.preflight import RerankPreflight
 from utils.eval.progress import Progress
 from utils.eval.score_sheet import ScoreSheet, current_commit
 
 from app.config import Settings
-from app.core.db import create_engine
+from app.core.db import create_engine, create_session_factory
 from app.core.llm import create_embeddings, forbid_cloud_tracing
+from app.core.rerank import Reranker, create_reranker
 from app.schemas.eval.golden_dataset import GoldenDataset
+from app.services.chat.retrieval import RetrievalService
 from app.services.embedding.corpus_publisher import CorpusPublisherService
 from app.services.eval.golden_dataset_file import (
     GOLDEN_DATASET_PATH,
@@ -126,11 +129,28 @@ def eval_database_url(database_url: str, template_database: str) -> Iterator[str
 
 
 @pytest.fixture(scope="session")
+def rerank_model(eval_settings: Settings, progress: Progress) -> str | None:
+    """The model file the reranker server runs, or None when reranking is off (RETRIEVAL_RERANK).
+
+    Asked for by `ingested_settings`, so a missing or wrong reranker stops the run before the minutes of embedding (ADR-136). A sync fixture
+    on purpose, like the ingestion: an async session fixture would run on another loop than the tests.
+    """
+    if not eval_settings.retrieval_rerank:
+        return None
+    name = asyncio.run(RerankPreflight.check(eval_settings.rerank_url))
+    progress.phase(
+        f"reranker: {name} at {urlparse(eval_settings.rerank_url).netloc}, pool of {eval_settings.retrieval_rerank_candidates}"
+    )
+    return name
+
+
+@pytest.fixture(scope="session")
 def ingested_settings(
     eval_settings: Settings,
     golden_dataset: GoldenDataset,
     eval_database_url: str,
     progress: Progress,
+    rerank_model: str | None,
 ) -> Settings:
     """`eval_settings` pointing at a fresh database of the run's own, with every file of the corpus ingested.
 
@@ -165,6 +185,30 @@ async def engine(
         yield created
     finally:
         await created.dispose()
+
+
+@pytest.fixture
+async def reranker(ingested_settings: Settings) -> AsyncIterator[Reranker | None]:
+    """The reranker client the settings ask for, closed after the test (None while RETRIEVAL_RERANK is off)."""
+    client = create_reranker(ingested_settings)
+    try:
+        yield client
+    finally:
+        if client is not None:
+            await client.aclose()
+
+
+@pytest.fixture
+def retrieval_service(
+    ingested_settings: Settings, engine: AsyncEngine, reranker: Reranker | None
+) -> RetrievalService:
+    """The search of the run: the same `from_settings` the app uses, so what the settings say is what is measured (ADR-136)."""
+    return RetrievalService.from_settings(
+        ingested_settings,
+        create_session_factory(engine),
+        create_embeddings(ingested_settings),
+        reranker,
+    )
 
 
 @pytest.fixture(scope="session")

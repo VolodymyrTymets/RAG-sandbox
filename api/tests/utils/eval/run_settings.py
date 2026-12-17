@@ -1,0 +1,73 @@
+"""What a run measured with, read from the retrieval service the eval built, and a line to print about it. Task: RAG-6.2.a (ADR-136).
+
+The values come from the service object and not from `Settings`: a second copy of the settings is how a run could say `vector` and measure
+`hybrid`, which is the bug this class exists to rule out (P2).
+"""
+
+from app.config import Settings
+from app.schemas.eval.score_history import RunSettings
+from app.services.chat.retrieval import RetrievalService
+from utils.eval.preflight import RerankPreflight
+
+
+class RunSettingsBuilder:
+    @staticmethod
+    def technique(
+        service: RetrievalService, rerank_model: str | None
+    ) -> dict[str, object]:
+        """The settings of the two techniques; a value that does not apply is left out, so it takes run 0's value."""
+        values: dict[str, object] = {"retrieval_mode": service.mode}
+        if service.mode == "hybrid":
+            values |= {"rrf_k": service.rrf_k, "candidates": service.candidates}
+        if service.reranker is not None:
+            values |= {
+                "rerank": True,
+                "rerank_candidates": service.rerank_candidates,
+                # Missing here is refused by `RunSettings` ("is required"), not guessed.
+                "rerank_model": None
+                if rerank_model is None
+                else RerankPreflight.file_name(rerank_model),
+            }
+        return values
+
+    @staticmethod
+    def build(
+        settings: Settings,
+        service: RetrievalService,
+        *,
+        k: int,
+        stored_chunks: int,
+        corpus_digest: str,
+        ragas_version: str,
+        rerank_model: str | None,
+    ) -> RunSettings:
+        return RunSettings.model_validate(
+            {
+                "chunk_size": settings.chunk_size,
+                "chunk_overlap": settings.chunk_overlap,
+                "stored_chunks": stored_chunks,
+                "corpus_digest": corpus_digest,
+                "embedding_model": settings.ollama_emb_model,
+                "chat_model": settings.ollama_llm_model,
+                "judge_model": settings.ollama_llm_model,
+                "top_k": settings.retrieval_top_k,
+                "max_distance": settings.retrieval_max_distance,
+                "k": k,
+                "ragas_version": ragas_version,
+                **RunSettingsBuilder.technique(service, rerank_model),
+            }
+        )
+
+    @staticmethod
+    def describe(service: RetrievalService, rerank_model: str | None) -> str:
+        """The line of the report header: what the search was, in words."""
+        parts = [f"retrieval {service.mode}"]
+        if service.mode == "hybrid":
+            parts.append(f"rrf_k={service.rrf_k} candidates={service.candidates}")
+        if service.reranker is None:
+            parts.append("no reranker")
+        else:
+            parts.append(
+                f"reranked by {rerank_model} over a pool of {service.rerank_candidates}"
+            )
+        return " · ".join(parts)
