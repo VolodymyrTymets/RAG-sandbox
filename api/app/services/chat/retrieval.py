@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.config import RetrievalMode
 from app.core.errors import ServiceUnavailableError
 from app.core.health import DEPENDENCY_ERRORS
+from app.core.rerank import Reranker, RerankUnavailable
 from app.models import Chunk, Document
 
 logger = logging.getLogger(__name__)
@@ -71,6 +72,8 @@ class RetrievalService:
         mode: RetrievalMode = "vector",
         rrf_k: int = 60,
         candidates: int = 20,
+        reranker: Reranker | None = None,
+        rerank_candidates: int = 20,
     ) -> None:
         self._session_factory = session_factory
         self._embeddings = embeddings
@@ -80,6 +83,9 @@ class RetrievalService:
         self._mode = mode
         self._rrf_k = rrf_k
         self._candidates = candidates
+        # `RETRIEVAL_RERANK` and `RETRIEVAL_RERANK_CANDIDATES` (ADR-135). No reranker is the baseline: nothing below changes.
+        self._reranker = reranker
+        self._rerank_candidates = rerank_candidates
 
     @property
     def mode(self) -> RetrievalMode:
@@ -94,6 +100,10 @@ class RetrievalService:
         Ollama or Postgres being unreachable is a 503. Anything else is a bug and propagates as one (ADR-110): a vector
         of the wrong length (the embedding model and `VECTOR_DIMENSION` disagree) raises `RuntimeError`, and a database
         error that is not a lost connection is not mapped either. The log names the class of the error, never the question.
+
+        With a reranker, the mode gives a pool of `max(k, rerank_candidates)` chunks, a cross-encoder rescores them against the
+        question, and the best `k` come back, each still with its cosine distance. A reranker that does not answer is a 503: no
+        fallback to the first-stage order, which would make a measured run measure something else (ADR-135).
         """
         try:
             vector = await self._embeddings.aembed_query(question)
@@ -104,18 +114,21 @@ class RetrievalService:
             raise RuntimeError(
                 f"the embedding has {len(vector)} values, but VECTOR_DIMENSION is {self._dimension}"
             )
+        pool = k if self._reranker is None else max(k, self._rerank_candidates)
         try:
             async with self._session_factory() as session:
                 if self._mode == "hybrid":
-                    rows = await self._hybrid_rows(session, question, vector, k)
+                    rows = await self._hybrid_rows(session, question, vector, pool)
                 else:
                     rows = list(
-                        (await session.execute(self._vector_statement(vector, k))).all()
+                        (
+                            await session.execute(self._vector_statement(vector, pool))
+                        ).all()
                     )
         except _DATABASE_DOWN as error:
             logger.warning("database is down: %s", type(error).__name__)
             raise ServiceUnavailableError from error
-        return [
+        chunks = [
             RetrievedChunk(
                 chunk_id=row.id,
                 source_path=row.source_path,
@@ -125,6 +138,21 @@ class RetrievalService:
             )
             for row in rows
         ]
+        if self._reranker is None or len(chunks) < 2:
+            return chunks[:k]
+        # The session is closed: a slow reranker must not hold a database connection.
+        try:
+            scores = await self._reranker.score(
+                question, [chunk.content for chunk in chunks]
+            )
+        except RerankUnavailable as error:
+            raise ServiceUnavailableError from error
+        return [chunks[index] for index in self.rerank_order(scores, k)]
+
+    @staticmethod
+    def rerank_order(scores: Sequence[float], k: int) -> list[int]:
+        """The positions of the `k` highest scores, best first; equal scores keep their first-stage order."""
+        return sorted(range(len(scores)), key=lambda index: (-scores[index], index))[:k]
 
     @staticmethod
     def fuse(rankings: Sequence[Sequence[str]], k: int, rrf_k: int) -> list[str]:

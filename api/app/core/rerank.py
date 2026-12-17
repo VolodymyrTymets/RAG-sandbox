@@ -6,6 +6,7 @@ Building the client opens no connection, so the app boots with the reranker down
 import logging
 import math
 from collections.abc import Sequence
+from typing import Protocol
 
 import httpx
 
@@ -23,6 +24,12 @@ class RerankUnavailable(Exception):
 
 class RerankError(RuntimeError):
     """The reranker answered 2xx, but not with one finite score per sent text. A bug, never a 503 (rule D5)."""
+
+
+class Reranker(Protocol):
+    """What the search needs of a reranker: the client below, or a fake in tests."""
+
+    async def score(self, query: str, texts: Sequence[str]) -> list[float]: ...
 
 
 class RerankerClient:

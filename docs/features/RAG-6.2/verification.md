@@ -37,3 +37,11 @@ Experiment, a throwaway script run in the `api` container against the real datab
 - `uv --directory api run mypy` → `Success: no issues found in 301 source files`
 - `uv --directory api run pytest -m "not db and not redis"` → `1399 passed, 382 deselected` (new: `tests/unit/test_rerank_client.py`, config cases in `test_config.py`)
 - Executed: the real `RerankerClient` against the host server (`http://localhost:8081`): `scores: [-11.04, 7.26, -11.01]` for the panda / Paris / guard texts (input order, the right text highest); a closed port gives `RerankUnavailable: the reranker is unreachable`, and the log line holds the error class only (`reranker unreachable: ConnectError`).
+
+## R2 — the rerank step in `RetrievalService`
+
+- `ruff check` → `All checks passed!`; `ruff format --check` → `307 files already formatted`; `mypy` → `Success: no issues found in 303 source files`.
+- `uv --directory api run pytest` (everything, real Postgres through testcontainers) → `1799 passed`. New: `tests/unit/test_retrieval_rerank_order.py` (order, ties, cut to k), ten rerank cases at the end of `tests/integration/db/test_db_retrieval_service.py` (AC2 rank-15 chunk first, distances kept, deleted chunk never scored or returned; AC3 pool texts and `max(k, rerank_candidates)`, no call for 0 or 1 chunk; hybrid pool; AC4 `RerankUnavailable` is a `ServiceUnavailableError` with no question in the log; AC5 `RerankError` propagates).
+- Executed on the real corpus, in the `api` container (before: the container's baseline code; after: the three changed files copied in; the 5 RAG-3.6 questions, k = 5, `RETRIEVAL_MODE=vector`):
+  - **AC1:** reranking off → the `chunk_id` lists of all 5 questions are identical to the baseline code's (`identical off==before: True` ×5).
+  - Reranking on (host server, pool 20) → the lists change for all 5; this run does not judge whether that is better. Q1 and Q4 keep their file first; Q2 puts `application/validation.md` above `exception-filters.md` (the vector search had `kafka.md` first and the file second); Q3 keeps `provider-scopes.md` first; Q5 stays a miss (its file is not in the pool of 20). Five hand-picked questions say nothing about quality: that is the follow-up eval's job.
