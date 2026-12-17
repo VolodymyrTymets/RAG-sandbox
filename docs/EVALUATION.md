@@ -79,6 +79,9 @@ Judged 37 at the fewest, refused 3 at the most. The search scores and the eight 
 
 Since ADR-133 the allowed drops are 0 for a search metric, 0.05 for an answer metric and 0.025 for the mean, and refused answers may not rise above the most any earlier run of the same series refused. A second unit test, in the same file, holds every committed run with run 0's settings and dataset to run 0 by the same allowances (the floor); a run of another series is exempt. A series is a place in the history: a run with `EVAL_NEW_BASELINE` starts one, and the runs after it belong to it even when their recorded settings equal run 0's (a technique that changes code only).
 
+## Techniques built, not yet measured
+- **Hybrid search (RAG-6.1, ADR-134):** built and switchable with `RETRIEVAL_MODE=hybrid`; the default stays `vector`, so run 0 and its floor are unchanged. No eval run has used it yet: the comparison with run 0 is a follow-up PR with its own row below. That PR must first add `retrieval_mode`, `rrf_k` and `candidates` to `RunSettings` and the report header, or `scores.json` cannot tell its run from run 0. The keyword query form was chosen after reading the 8 questions run 0 missed (R0 in `docs/features/RAG-6.1/verification.md`), so the golden dataset is no longer blind to this technique: read the result with that in mind. Not BM25.
+
 ## Log of runs
 Newest first. A run goes here when the code or a setting that can move a score changed, or when the scores are quoted somewhere. Add the commit, the numbers copied from the report, and one line on what changed since the row below.
 

@@ -82,12 +82,12 @@ pattern; the ADR records a technique choice (the keyword leg is not BM25), not a
 - test: none. executed how: the RUNBOOK commands are the ones R3 ran.
 
 ## Docs to update in this PR
-- [ ] docs/features/RAG-6.1/spec.md (criteria checked off) and `verification.md` (the evidence of R1 to R3, tokens `<redacted>`)
-- [ ] docs/ARCHITECTURE.md — data truth (`content_tsv`), chat flow 5 and search flow 6 (two legs, RRF), config
-- [ ] docs/DOMAIN_GLOSSARY.md — Hybrid search, Keyword leg, RRF, Retrieval mode
-- [ ] docs/decisions/ADR-134 — keyword leg is Postgres FTS with `ts_rank_cd`, not BM25; OR query; `english` config; RRF 60/20; default stays `vector`; refines ADR-123: the gate judges the nearest of the returned chunks, which in hybrid mode may be farther than the nearest chunk overall; the query form was checked on the 8 missed golden questions
-- [ ] docs/RUNBOOK.md — switching `RETRIEVAL_MODE`, reading a keyword-only hit
-- [ ] docs/EVALUATION.md — one line: hybrid exists, unmeasured, follow-up run; the follow-up PR adds `retrieval_mode`, `rrf_k` and `candidates` to `RunSettings` and the report header, so `scores.json` can tell a hybrid run from run 0 (also in ADR-134)
+- [x] docs/features/RAG-6.1/spec.md (criteria checked off) and `verification.md` (the evidence of R1 to R3, tokens `<redacted>`)
+- [x] docs/ARCHITECTURE.md — data truth (`content_tsv`), chat flow 5 and search flow 6 (two legs, RRF), config
+- [x] docs/DOMAIN_GLOSSARY.md — Hybrid search, Keyword leg, RRF, Retrieval mode
+- [x] docs/decisions/ADR-134 — keyword leg is Postgres FTS with `ts_rank_cd`, not BM25; OR query; `english` config; RRF 60/20; default stays `vector`; refines ADR-123: the gate judges the nearest of the returned chunks, which in hybrid mode may be farther than the nearest chunk overall; the query form was checked on the 8 missed golden questions
+- [x] docs/RUNBOOK.md — switching `RETRIEVAL_MODE`, reading a keyword-only hit
+- [x] docs/EVALUATION.md — one line: hybrid exists, unmeasured, follow-up run; the follow-up PR adds `retrieval_mode`, `rrf_k` and `candidates` to `RunSettings` and the report header, so `scores.json` can tell a hybrid run from run 0 (also in ADR-134)
 
 ## Risks
 | Risk | Impact | Cheapest way to find out early |

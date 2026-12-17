@@ -21,21 +21,21 @@ technique and makes it switchable. It does not measure it (see out of scope).
   - Re-ingestion of the corpus; a reranker (6.2); changing the `/search` request or response shape; client changes.
 
 ## Acceptance criteria
-- [ ] AC1 Given the migration is applied to a database that holds chunks, then every chunk has a `content_tsv` value without
+- [x] AC1 Given the migration is applied to a database that holds chunks, then every chunk has a `content_tsv` value without
       re-ingestion, a GIN index exists on it, and `alembic downgrade` removes both and keeps the rows.
-- [ ] AC2 Given `RETRIEVAL_MODE=vector` (the default), then `RetrievalService.search` returns exactly what it returns today:
+- [x] AC2 Given `RETRIEVAL_MODE=vector` (the default), then `RetrievalService.search` returns exactly what it returns today:
       the same `chunk_id` lists for the 5 sample questions of RAG-3.6 before and after the change.
-- [ ] AC3 Given `hybrid`, when a question's rare word is in only one chunk that the vector leg ranks low, then that chunk is
+- [x] AC3 Given `hybrid`, when a question's rare word is in only one chunk that the vector leg ranks low, then that chunk is
       in the top `k`; and a chunk both legs rank high is first.
-- [ ] AC4 Given `hybrid`, then each result still carries its cosine distance, the list has at most `k` chunks, each once,
+- [x] AC4 Given `hybrid`, then each result still carries its cosine distance, the list has at most `k` chunks, each once,
       soft-deleted chunks and documents never appear, and ties break by chunk id (same order every call).
-- [ ] AC5 Given `hybrid` and a question with no word in the vocabulary of any chunk (empty keyword match), then the result
+- [x] AC5 Given `hybrid` and a question with no word in the vocabulary of any chunk (empty keyword match), then the result
       is the vector leg alone, no error.
-- [ ] AC5b Given the keyword experiment of R0 (the 8 missed questions of run 0), then it is recorded and read before any migration is written.
-- [ ] AC6 Given `hybrid`, when Ollama or Postgres is unreachable, then 503 as today; the question is never logged (D8).
-- [ ] AC7 Given `hybrid` and an off-topic question, then the chat still answers "not found in the docs" (P3): the gate
+- [x] AC5b Given the keyword experiment of R0 (the 8 missed questions of run 0), then it is recorded and read before any migration is written.
+- [x] AC6 Given `hybrid`, when Ollama or Postgres is unreachable, then 503 as today; the question is never logged (D8).
+- [x] AC7 Given `hybrid` and an off-topic question, then the chat still answers "not found in the docs" (P3): the gate
       reads the nearest cosine distance among the returned chunks, as before.
-- [ ] AC8 `ruff`, `mypy`, the unit suite and the affected integration tests pass; `api/openapi.json` unchanged.
+- [x] AC8 `ruff`, `mypy`, the unit suite and the affected integration tests pass; `api/openapi.json` unchanged.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |
