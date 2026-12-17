@@ -82,16 +82,12 @@ def get_retrieval_service(
     factory = request.app.state.session_factory
     if factory is None:
         raise RuntimeError("DATABASE_URL is not set, so there is nothing to search")
-    return RetrievalService(
+    return RetrievalService.from_settings(
+        settings,
         factory,
         request.app.state.embeddings,
-        settings.vector_dimension,
-        mode=settings.retrieval_mode,
-        rrf_k=settings.retrieval_rrf_k,
-        candidates=settings.retrieval_candidates,
         # Built once at startup (app/main.py), never per request: it owns a connection pool.
-        reranker=request.app.state.reranker,
-        rerank_candidates=settings.retrieval_rerank_candidates,
+        request.app.state.reranker,
     )
 
 

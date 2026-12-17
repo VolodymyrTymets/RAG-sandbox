@@ -1,13 +1,15 @@
-"""`get_retrieval_service` hands the retrieval settings to the service. Tasks: RAG-6.1 (ADR-134), RAG-6.2 (ADR-135)."""
+"""`get_retrieval_service` and `RetrievalService.from_settings` hand the retrieval settings to the service. Tasks: RAG-6.1 (ADR-134), RAG-6.2 (ADR-135), RAG-6.2.a (ADR-136)."""
 
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 
+import pytest
 from fastapi import Request
 
 from app.config import Settings
 from app.core.rerank import RerankerClient
 from app.dependencies import get_retrieval_service
+from app.services.chat.retrieval import RetrievalService
 
 
 def request_with_state(reranker: RerankerClient | None = None) -> Request:
@@ -46,3 +48,58 @@ async def test_the_provider_hands_the_reranker_of_the_app_state_to_the_service()
     # The very object of the app state: a client built per request would never be closed (ADR-135).
     assert service.reranker is reranker
     await reranker.aclose()
+
+
+def test_every_retrieval_setting_arrives_in_the_service() -> None:
+    settings = Settings(
+        retrieval_mode="hybrid",
+        retrieval_rrf_k=30,
+        retrieval_candidates=40,
+        retrieval_rerank_candidates=15,
+    )
+
+    service = get_retrieval_service(request_with_state(), settings)
+
+    assert (
+        service.mode,
+        service.rrf_k,
+        service.candidates,
+        service.rerank_candidates,
+    ) == (
+        "hybrid",
+        30,
+        40,
+        15,
+    )
+
+
+async def test_from_settings_is_what_the_eval_and_the_app_both_call() -> None:
+    reranker = RerankerClient("http://localhost:8081", 5)
+    settings = Settings(retrieval_mode="hybrid", retrieval_rerank=True)
+
+    service = RetrievalService.from_settings(
+        settings, cast(Any, object()), cast(Any, object()), reranker
+    )
+
+    assert (service.mode, service.reranker) == ("hybrid", reranker)
+    await reranker.aclose()
+
+
+async def test_a_reranker_with_the_setting_off_is_refused() -> None:
+    reranker = RerankerClient("http://localhost:8081", 5)
+
+    with pytest.raises(RuntimeError, match="disagree"):
+        RetrievalService.from_settings(
+            Settings(), cast(Any, object()), cast(Any, object()), reranker
+        )
+    await reranker.aclose()
+
+
+def test_the_setting_on_with_no_reranker_is_refused() -> None:
+    with pytest.raises(RuntimeError, match="disagree"):
+        RetrievalService.from_settings(
+            Settings(retrieval_rerank=True),
+            cast(Any, object()),
+            cast(Any, object()),
+            None,
+        )
