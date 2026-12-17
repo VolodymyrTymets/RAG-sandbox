@@ -46,13 +46,17 @@ class ChatService:
         """The chunks to answer from; none when even the nearest is farther than `max_distance` (ADR-123).
 
         Only the nearest one is judged: the chunks of an answered question are not trimmed, so the context stays the
-        `top_k` of the baseline.
+        `top_k` of the baseline. The nearest is the smallest distance in the list, not the first chunk: in `vector` mode
+        the two are the same chunk, but `hybrid` mode returns the chunks in fused order (ADR-134, refining ADR-123).
         """
         chunks = await self._retriever.search(question, self._top_k)
-        if chunks and chunks[0].distance > self._max_distance:
+        if not chunks:
+            return chunks
+        nearest = min(chunk.distance for chunk in chunks)
+        if nearest > self._max_distance:
             logger.info(
                 "nothing relevant: the nearest chunk is at %.3f, the limit is %.3f",
-                chunks[0].distance,
+                nearest,
                 self._max_distance,
             )
             return []

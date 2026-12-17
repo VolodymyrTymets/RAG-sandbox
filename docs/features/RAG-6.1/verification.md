@@ -76,3 +76,28 @@ Executed on the dev stack (`docker compose up -d --build api`, the 6489-chunk co
 
 Reading: `hybrid` reorders and changes the top 5; it is a smoke test, not a quality claim (the eval run is the follow-up PR, P2). In Q1 the nearest chunk
 by distance (0.297) drops from rank 1 to rank 3: this is the case R3 handles, because the chat's limit reads `chunks[0].distance` today.
+
+## R3 — the chat gate and `/search` under hybrid (2026-12-17)
+
+Failing first (B5): the three new cases of `test_chat_service.py` failed on the unchanged `ChatService.retrieve` (`3 failed, 16 passed`: a near chunk after a far
+first one was refused, the nearest-is-last list was refused, and the refusal log named the first chunk's distance). After the change `retrieve` judges
+`min(distance)`: `tests/unit/test_chat_service.py tests/unit/test_chat_sources.py` → `31 passed`; the all-beyond-the-limit case passed before and after.
+In `vector` mode the list is sorted by distance, so the minimum is the first chunk and run 0 is unchanged (the older cases of that test pass untouched).
+Gate commands: `ruff check` clean, `ruff format --check` `302 files already formatted`, `mypy` clean, `pytest -m "not db and not redis"` → `1344 passed`.
+
+Executed: `docker compose run -d --rm --service-ports -e RETRIEVAL_MODE=hybrid --name api-hybrid api` (the compose `api` service reads only `api/.env.development`,
+so a shell variable would not reach it; the normal `api` was stopped first and restarted afterwards). Proof of the mode, from inside the container:
+`python -c "... get_settings() ..."` printed `mode in container: hybrid 60 20`. Signed in as the seeded client (token never printed or stored), then:
+
+| Call | Result |
+|------|--------|
+| `POST /search`, sample Q1 (guard) | `passport 0.362, guards 0.407, guards 0.297, i18n 0.415, laravel 0.430`: the same list as R2's `hybrid` script; the i18n and laravel chunks are not in the `vector` top 5, so they come from the keyword leg |
+| `POST /search`, sample Q2 (exception filter) | exception-filters ×5, distances 0.358 to 0.397 |
+| `POST /search`, off-topic "capital of Australia" | grpc 0.763, booking-system 0.595, i18n 0.626, booking-system 0.634, 0.638: nearest 0.595, every chunk returned, no limit on `/search` |
+| `POST /chat/stream`, the same off-topic question | events `token`, `sources`, `done`; `token` text `not found in the docs`, `sources` empty (AC7, P3) |
+| `POST /chat/stream`, covered Q1 | answered: `sources` lists passport.md and guards.md first, 148 `token` events |
+| container log | `nothing relevant: the nearest chunk is at 0.595, the limit is 0.550`; the question text and chunk text appear 0 times (D8) |
+| memory (P4) | `api` container 137.8 MiB; no new service or model |
+
+Not shown: the off-topic refusal would have been the same with the old first-chunk gate here (first chunk 0.763, nearest 0.595, both beyond 0.55); the new
+unit cases are what pin the difference.
