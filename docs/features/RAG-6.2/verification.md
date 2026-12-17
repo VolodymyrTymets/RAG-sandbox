@@ -45,3 +45,21 @@ Experiment, a throwaway script run in the `api` container against the real datab
 - Executed on the real corpus, in the `api` container (before: the container's baseline code; after: the three changed files copied in; the 5 RAG-3.6 questions, k = 5, `RETRIEVAL_MODE=vector`):
   - **AC1:** reranking off → the `chunk_id` lists of all 5 questions are identical to the baseline code's (`identical off==before: True` ×5).
   - Reranking on (host server, pool 20) → the lists change for all 5; this run does not judge whether that is better. Q1 and Q4 keep their file first; Q2 puts `application/validation.md` above `exception-filters.md` (the vector search had `kafka.md` first and the file second); Q3 keeps `provider-scopes.md` first; Q5 stays a miss (its file is not in the pool of 20). Five hand-picked questions say nothing about quality: that is the follow-up eval's job.
+
+## R3 — wiring, the gate and the real run
+
+Static checks and tests after the last code change of R3 are in "Final run" below.
+
+Executed on the real stack: `docker compose stop api`, then `docker compose run --build -d --rm --service-ports -e RETRIEVAL_RERANK=true -e RERANK_URL=http://host.docker.internal:8081 --name api-rerank api` (the image built from this branch); printed from inside the container: `True 20 http://host.docker.internal:8081 vector`. Signed in as the seeded client (token held in a script variable, never printed). Reranker: the host `llama-server` of R0.
+
+| Call | Result |
+|---|---|
+| `POST /api/v1/search` ×5 (the RAG-3.6 questions), reranking on | 200 each, 1.36 to 1.77 s; order as the R0 experiment; each chunk still has its cosine distance (e.g. Q4 `circular-dependency.md` 0.28 first) |
+| the same ×5, reranking off (normal `api`) | 200 each, 0.05 to 0.13 s; baseline order (Q2 `kafka.md` first, `exception-filters.md` second) |
+| `POST /api/v1/chat/stream`, off-topic ("What is the best recipe for a chocolate cake?"), reranking on | events `token` ×1, `sources` (`{"sources":[]}`), `done`: "not found in the docs", the model is not called (AC7, P3) |
+| `POST /api/v1/chat/stream`, covered Q1, reranking on | 200, 20.4 s, `token` ×151, `sources` with `guards.md` first, then `recipes/passport.md`; `done` |
+| `llama-server` stopped, `POST /api/v1/search` | **503** `{"error":{"code":"SERVICE_UNAVAILABLE",...}}`, twice (AC4); no fallback to the vector order |
+
+- D8: `docker logs api-rerank` (32 lines) holds 0 matches for the off-topic question, the covered question or a chunk sentence; the failure line is `reranker unreachable: ConnectError` and nothing else of the call.
+- P4, memory, measured with the chat model loaded: `llama-server` resident 676 MiB when idle in R0, 317 MiB after the OS paged it out during the chat; `api-rerank` container 157.6 MiB of the 7.75 GiB Docker VM; Ollama had `qwen3:8b` (5.2 GiB) loaded and `bge-m3` unloaded; **host swap 6.5 GB of 7.2 GB used**, 0.6 GB free. The 16 GB machine is under memory pressure with the chat model and the reranker both resident; reranking adds about 0.7 GB and 1.4 to 1.8 s per search. Whether the baseline stack alone showed the same swap was not measured.
+- Afterwards: `docker stop api-rerank`, the normal `api` recreated from the same image (`sha256:fcf25513aaf8` both), `rerank False | mode vector` printed from it; `api-rerank` removed (`--rm`); the host `llama-server` stopped.
