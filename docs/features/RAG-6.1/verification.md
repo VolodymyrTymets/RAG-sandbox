@@ -101,3 +101,12 @@ so a shell variable would not reach it; the normal `api` was stopped first and r
 
 Not shown: the off-topic refusal would have been the same with the old first-chunk gate here (first chunk 0.763, nearest 0.595, both beyond 0.55); the new
 unit cases are what pin the difference.
+
+## Whole integration suite and two corrections (2026-12-17)
+
+`pytest tests/integration` first gave `2 failed, 537 passed`, which the narrower runs above had not shown:
+- `test_db_account_models.py::test_the_database_holds_exactly_the_prisma_indexes` lists every index of the schema and so saw `chunks_content_tsv_idx`.
+  The expected set gains that index with a `# WHY: RAG-6.1` line. This file was not in the plan's R1 list: a deviation, an index added to a closed set and nothing removed.
+- `test_hybrid_puts_a_chunk_both_legs_rank_high_first` was my test's fault: two chunks tied on cosine distance (same direction) and two on keyword rank, so the
+  order fell back to a random id and it passed by luck the first time. The chunks now differ in direction and in how often the word occurs.
+After the fix: the retrieval test file passed 5 runs in a row (`19 passed` each) and `pytest tests/integration` → `539 passed`.

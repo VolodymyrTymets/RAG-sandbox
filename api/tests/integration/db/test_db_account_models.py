@@ -121,6 +121,8 @@ INDEX_DEFINITIONS = {
     "chunks_document_id_idx": "CREATE INDEX chunks_document_id_idx ON chunks USING btree (document_id)",
     "chunks_parent_id_idx": "CREATE INDEX chunks_parent_id_idx ON chunks USING btree (parent_id)",
     "chunks_embedding_idx": "CREATE INDEX chunks_embedding_idx ON chunks USING hnsw (embedding vector_cosine_ops) WITH (m='16', ef_construction='64')",
+    # WHY: RAG-6.1 fourth revision. The keyword leg of the hybrid search reads this GIN index (ADR-134).
+    "chunks_content_tsv_idx": "CREATE INDEX chunks_content_tsv_idx ON chunks USING gin (content_tsv)",
     # WHY: RAG-2.3 extends the closed set with the chat tables.
     "chat_sessions_pkey": "CREATE UNIQUE INDEX chat_sessions_pkey ON chat_sessions USING btree (id)",
     "chat_sessions_account_id_idx": "CREATE INDEX chat_sessions_account_id_idx ON chat_sessions USING btree (account_id)",

@@ -293,10 +293,15 @@ async def test_hybrid_puts_a_chunk_both_legs_rank_high_first(
         document_id,
         1,
         one_hot(0),
-        content="the zebracorn adapter in detail",
+        # More occurrences of the word rank it first in the keyword leg; without that, two equal ranks fall back to the
+        # random id and the test would not say what it means.
+        content="the zebracorn adapter and the zebracorn adapter again",
     )
+    # Not the same direction as `both`, so the vector leg ranks `both` first by distance and not by id.
+    slanted = one_hot(0)
+    slanted[1] = 0.5
     vector_only = await add_chunk(
-        unseeded_session_factory, document_id, 2, one_hot(0, 0.9), content="unrelated"
+        unseeded_session_factory, document_id, 2, slanted, content="unrelated"
     )
 
     found = await hybrid_service(unseeded_session_factory, one_hot(0)).search(
