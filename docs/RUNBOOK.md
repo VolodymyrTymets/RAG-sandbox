@@ -57,6 +57,22 @@ curl -s localhost:3001/api/v1/search -H "authorization: Bearer $TOKEN" \
 
 **Hybrid search (RAG-6.1, ADR-134).** `RETRIEVAL_MODE` is `vector` unless set (the baseline of run 0); `hybrid` merges the vector ranking with a Postgres full-text one by reciprocal rank fusion, for `/search` and the chat alike. `RETRIEVAL_RRF_K` (60) and `RETRIEVAL_CANDIDATES` (20) tune it. Set it in `api/.env.development` (a person edits that file) and restart `api`; to try it once without editing a file, stop `api` and run `docker compose run -d --rm --service-ports -e RETRIEVAL_MODE=hybrid --name api-hybrid api`, then `docker stop api-hybrid` and `docker compose up -d api` afterwards (a shell variable before `docker compose up` does not reach the container, which reads only the env file). To prove which mode runs: `docker exec api-hybrid python -c "from app.config import get_settings as g; print(g().retrieval_mode)"`. In `hybrid` mode the results come in fused order, so their distances need not rise, and a chunk with a large distance near the top is a keyword hit (it holds a word of the question); the chat refuses by the smallest distance of the list. The keyword leg reads `chunks.content_tsv` (`english` text search, an OR of the question's words); to see what it finds for one question, run the `@@` query in `psql`. This is not BM25. The compose database in a volume made before `POSTGRES_DB=rag` may have no `rag` database: `docker compose exec db psql -U postgres -d postgres -c 'create database rag'` once, and the API boot migrates it.
 
+**Reranking (RAG-6.2, ADR-135).** Off unless `RETRIEVAL_RERANK=true`; it needs a cross-encoder server on the host, started by hand (it is not in `docker-compose.yml`). Once:
+```bash
+brew install llama.cpp          # 1.2.0 was installed
+mkdir -p ~/.cache/rag-sandbox/models && cd ~/.cache/rag-sandbox/models
+curl -L --fail -o bge-reranker-v2-m3-Q8_0.gguf https://huggingface.co/gpustack/bge-reranker-v2-m3-GGUF/resolve/main/bge-reranker-v2-m3-Q8_0.gguf
+ls -l bge-reranker-v2-m3-Q8_0.gguf   # 635676416 bytes
+shasum -a 256 bge-reranker-v2-m3-Q8_0.gguf   # a43c7c9b11a4c1517e5bf95151960e1621d1b72f7a493364b01e386cf1aaa1d3
+```
+Run it (about 0.7 GB; keep it running while the API serves):
+```bash
+llama-server -m ~/.cache/rag-sandbox/models/bge-reranker-v2-m3-Q8_0.gguf --reranking --host 127.0.0.1 --port 8081 -c 2048 --ubatch-size 2048 -np 1
+curl -s localhost:8081/health   # {"status":"ok"}
+curl -s localhost:8081/rerank -H 'content-type: application/json' -d '{"query":"capital of France?","documents":["pandas live in China","Paris is the capital of France"]}'   # the second has the higher relevance_score
+```
+In `api/.env.development` (yours, not in git) set `RETRIEVAL_RERANK=true` and `RERANK_URL=http://host.docker.internal:8081` (from a container, `localhost` is the container itself), then `docker compose up -d --build api`. `RETRIEVAL_RERANK_CANDIDATES` (20) is the pool. A search then takes 1.4 to 1.8 s instead of 0.05 s, and the host swaps more with `qwen3:8b` loaded (P4). The reranker being down is a 503 `SERVICE_UNAVAILABLE` on `/search` and `/chat/stream` (the log says `reranker unreachable: ConnectError` or `reranker refused the call with status N`, never the question): start it, or set `RETRIEVAL_RERANK=false`. A pair that does not fit `--ubatch-size` is a 4xx from the server, also a 503; raise the size.
+
 ## Drafting the golden dataset
 Needs Ollama on the host with `qwen3:8b` pulled and the corpus folder (`./fetch-corpus.sh`); no Postgres, Kafka or API. About 3 to 4 minutes.
 ```bash
@@ -146,6 +162,8 @@ Before RAG-1.1 the stack was started from `api/`, as compose project `api`. Its 
 | Seeded user gets 401 with the development password | database seeded before RAG-1.1 | reset the database |
 | Seeded client gets 401, or the seed fails on the role enum | database built before RAG-2.1 (old role name, ADR-111) | the maintainer resets the database (see "Resetting the database") |
 | Database tests fail with `extension "vector" is not available` | the test env file sets `TEST_DATABASE_URL` to a Postgres without pgvector | install pgvector on that server, or run with `TEST_DATABASE_URL=` to use a container |
+| `/search` or `/chat/stream` is 503 and the log says `reranker unreachable` | `RETRIEVAL_RERANK=true` but no `llama-server` on port 8081, or `RERANK_URL` says `localhost` inside a container | start the server ("Reranking" above), or use `http://host.docker.internal:8081`, or set `RETRIEVAL_RERANK=false` |
+| The API refuses to start: `rerank_url must be ... on this machine` | `RERANK_URL` names another host (P1) | use `localhost`, `127.0.0.1` or `host.docker.internal` |
 | `/health` is 503 for `ollama` | Ollama is not running, a model is not pulled, or `OLLAMA_*` says `localhost` in a container | see the next row; `ollama list` shows the models |
 | `/health` is 503 for `kafka` in the stack | `KAFKA_BOOTSTRAP_SERVERS` is missing from `api/.env.development` | set it to `kafka:19092` |
 | `--publish-corpus` prints `cannot reach Kafka: ...` | Kafka is stopped, or `KAFKA_BOOTSTRAP_SERVERS` in `api/.env` is not the published port (`docker ps` shows it) | `docker compose up -d kafka`; fix the value, or set it for one run |

@@ -1,7 +1,7 @@
 # ADR-123 — Answer "not found" without the model when the nearest chunk is too far
 
 - **Date:** 2026-12-10
-- **Status:** accepted; refined by ADR-134 (the nearest chunk is the smallest distance of the list, which in `hybrid` mode need not be the first)
+- **Status:** accepted; refined by ADR-134 (the nearest chunk is the smallest distance of the list, which in `hybrid` mode need not be the first) and ADR-135 (reranking keeps each chunk's cosine distance, so this check is unchanged; whether it refuses more is for the eval)
 - **Deciders:** maintainer
 - **Ticket:** RAG-4.5
 

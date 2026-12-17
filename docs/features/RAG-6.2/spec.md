@@ -23,19 +23,19 @@ makes it switchable. It does not measure it (see out of scope). All local (P1); 
   - Reranker fine-tuning, an LLM-as-reranker, a cloud reranker.
 
 ## Acceptance criteria
-- [ ] AC1 Given `RETRIEVAL_RERANK` unset or false, then `RetrievalService.search` returns exactly what it returns today in `vector` and in `hybrid`
+- [x] AC1 Given `RETRIEVAL_RERANK` unset or false, then `RetrievalService.search` returns exactly what it returns today in `vector` and in `hybrid`
       mode (same `chunk_id` lists for the 5 RAG-3.6 sample questions before and after), and no request goes to the reranker.
-- [ ] AC2 Given it is on, when the pool holds more than `k` chunks, then the `k` chunks with the highest reranker score are returned, best first;
+- [x] AC2 Given it is on, when the pool holds more than `k` chunks, then the `k` chunks with the highest reranker score are returned, best first;
       equal scores keep their order from the first-stage ranking; each chunk still carries its cosine distance; no soft-deleted chunk appears.
-- [ ] AC3 Given it is on, then the reranker gets the question and only the text of the pool chunks, the pool is `max(k, RETRIEVAL_RERANK_CANDIDATES)`
+- [x] AC3 Given it is on, then the reranker gets the question and only the text of the pool chunks, the pool is `max(k, RETRIEVAL_RERANK_CANDIDATES)`
       chunks, and a pool of at most one chunk makes no request.
-- [ ] AC4 Given it is on and the reranker is unreachable, times out or answers with an error status, then the search is a 503 `SERVICE_UNAVAILABLE`
+- [x] AC4 Given it is on and the reranker is unreachable, times out or answers with an error status, then the search is a 503 `SERVICE_UNAVAILABLE`
       (a 4xx from the server, such as a pair too long for its batch, is the same 503, and its status is logged) and nothing falls back silently to the first-stage order (a silent fallback would make an eval run measure something else, P2). The question
       and chunk text are never logged (D8).
-- [ ] AC5 Given a reply that does not hold one finite score per sent chunk (wrong count, duplicate or missing index, NaN), then it is a bug that
+- [x] AC5 Given a reply that does not hold one finite score per sent chunk (wrong count, duplicate or missing index, NaN), then it is a bug that
       propagates as a 500, not a 503 and not a guess.
-- [ ] AC6 Given `RERANK_URL` names a host that is not on this machine, then the app refuses to start (P1), as for the Langfuse host.
-- [ ] AC7 Given an off-topic question with reranking on, then the chat still answers "not found in the docs" (P3): the gate reads the smallest
+- [x] AC6 Given `RERANK_URL` names a host that is not on this machine, then the app refuses to start (P1), as for the Langfuse host.
+- [x] AC7 Given an off-topic question with reranking on, then the chat still answers "not found in the docs" (P3): the gate reads the smallest
       cosine distance of the returned chunks.
 - [ ] AC8 `ruff`, `format`, `mypy`, the unit suite, `pytest` and `--export-openapi --check` pass; `api/openapi.json` is unchanged.
 
