@@ -18,8 +18,7 @@ from collections.abc import Sequence
 from typing import Self
 
 from langchain_core.embeddings import Embeddings
-from sqlalchemy import Row, Select, Text, cast, func, select
-from sqlalchemy.dialects.postgresql import TSQUERY
+from sqlalchemy import Row, Select
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -27,15 +26,12 @@ from app.config import RetrievalMode, Settings
 from app.core.errors import ServiceUnavailableError
 from app.core.health import DEPENDENCY_ERRORS
 from app.core.rerank import Reranker, RerankUnavailable
-from app.models import Chunk, Document
 from app.services.chat.query_expander import QueryExpanding, QueryExpansionUnavailable
 from app.services.chat.retrieval.chunks import ChunkRow, RetrievedChunk, headings_of
+from app.services.chat.retrieval.ranking import HybridRanking, VectorRanking, fuse
+from app.services.chat.retrieval.strategies import FirstStageRanking
 
 logger = logging.getLogger(__name__)
-
-# The text-search configuration of `chunks.content_tsv` (revision 0004_chunks_fts). The question must be read with the
-# same one, or its words would not match the stored ones.
-TEXT_SEARCH_CONFIG = "english"
 
 # What "Postgres is down" looks like here: a connection that cannot be made or kept. The wider DEPENDENCY_ERRORS of
 # ADR-110 would also catch a wrong vector length or a missing table (`DataError`, `ProgrammingError`), which are
@@ -63,6 +59,9 @@ class RetrievalService:
         self._dimension = dimension
         # `RETRIEVAL_MODE`, `RETRIEVAL_RRF_K` and `RETRIEVAL_CANDIDATES` (ADR-134). The defaults are the baseline.
         self._mode = mode
+        self._ranking: FirstStageRanking = (
+            HybridRanking(candidates, rrf_k) if mode == "hybrid" else VectorRanking()
+        )
         self._rrf_k = rrf_k
         self._candidates = candidates
         # `RETRIEVAL_RERANK` and `RETRIEVAL_RERANK_CANDIDATES` (ADR-135). No reranker is the baseline: nothing below changes.
@@ -108,6 +107,10 @@ class RetrievalService:
     @property
     def mode(self) -> RetrievalMode:
         return self._mode
+
+    @property
+    def ranking(self) -> FirstStageRanking:
+        return self._ranking
 
     @property
     def rrf_k(self) -> int:
@@ -207,9 +210,7 @@ class RetrievalService:
         self, session: AsyncSession, question: str, vector: list[float], pool: int
     ) -> list[Row[ChunkRow]]:
         """The first-stage ranking of one query in the current mode."""
-        if self._mode == "hybrid":
-            return await self._hybrid_rows(session, question, vector, pool)
-        return list((await session.execute(self._vector_statement(vector, pool))).all())
+        return await self._ranking.rank(session, question, vector, pool)
 
     async def _fuse_variants(
         self,
@@ -224,13 +225,13 @@ class RetrievalService:
         for wording, variant_vector in variants:
             ranked = await self._ranked_rows(session, wording, variant_vector, pool)
             rankings.append([row.id for row in ranked])
-        chosen = self.fuse(rankings, pool, self._rrf_k)
+        chosen = fuse(rankings, pool, self._rrf_k)
         by_id = {row.id: row for row in rows}
         # A chunk only a variant found has no distance to the question yet: it is read with the same expression as the first leg.
         missing = [chunk_id for chunk_id in chosen if chunk_id not in by_id]
         if missing:
             for row in (
-                await session.execute(self._by_id_statement(vector, missing))
+                await session.execute(HybridRanking.by_id_statement(vector, missing))
             ).all():
                 by_id[row.id] = row
         return [by_id[chunk_id] for chunk_id in chosen if chunk_id in by_id]
@@ -242,96 +243,9 @@ class RetrievalService:
 
     @staticmethod
     def fuse(rankings: Sequence[Sequence[str]], k: int, rrf_k: int) -> list[str]:
-        """Reciprocal rank fusion: each list gives a chunk `1 / (rrf_k + rank)`, ranks counted from 1; the scores add up.
-
-        A chunk both lists rank high beats one that only a single list ranks first. The id breaks a tie, so equal scores
-        come back in the same order every time.
-        """
-        scores: dict[str, float] = {}
-        for ranking in rankings:
-            for rank, chunk_id in enumerate(ranking, start=1):
-                scores[chunk_id] = scores.get(chunk_id, 0.0) + 1.0 / (rrf_k + rank)
-        ordered = sorted(scores, key=lambda chunk_id: (-scores[chunk_id], chunk_id))
-        return ordered[:k]
-
-    @staticmethod
-    def _vector_statement(vector: list[float], k: int) -> Select[ChunkRow]:
-        distance = Chunk.embedding.cosine_distance(vector)
-        return (
-            select(
-                Chunk.id,
-                Chunk.content,
-                Chunk.chunk_metadata,
-                Document.source_path,
-                distance.label("distance"),
-            )
-            .join(Document, Chunk.document_id == Document.id)
-            .where(Chunk.deleted.is_(False), Document.deleted.is_(False))
-            # The id breaks a tie, so equal distances come back in the same order every time.
-            .order_by(distance, Chunk.id)
-            .limit(k)
-        )
-
-    @staticmethod
-    def _keyword_statement(question: str, pool: int) -> Select[str]:
-        # `plainto_tsquery` joins the words with AND, which a whole sentence almost never satisfies (0 chunks for each of
-        # the 8 questions run 0 missed, docs/features/RAG-6.1/verification.md). The OR form matches a chunk that holds any
-        # word and `ts_rank_cd` puts the chunks with more of them, closer together, first.
-        both = func.plainto_tsquery(TEXT_SEARCH_CONFIG, question)
-        either = cast(func.replace(cast(both, Text), "&", "|"), TSQUERY)
-        return (
-            select(Chunk.id)
-            .join(Document, Chunk.document_id == Document.id)
-            .where(
-                Chunk.deleted.is_(False),
-                Document.deleted.is_(False),
-                Chunk.content_tsv.bool_op("@@")(either),
-            )
-            .order_by(func.ts_rank_cd(Chunk.content_tsv, either).desc(), Chunk.id)
-            .limit(pool)
-        )
+        """Reciprocal rank fusion (moved to `retrieval/ranking.py`; the tests and the multi-query step call it here)."""
+        return fuse(rankings, k, rrf_k)
 
     @staticmethod
     def _by_id_statement(vector: list[float], ids: Sequence[str]) -> Select[ChunkRow]:
-        distance = Chunk.embedding.cosine_distance(vector)
-        return (
-            select(
-                Chunk.id,
-                Chunk.content,
-                Chunk.chunk_metadata,
-                Document.source_path,
-                distance.label("distance"),
-            )
-            .join(Document, Chunk.document_id == Document.id)
-            # The legs and this read are separate statements, so a re-ingestion (ADR-121) can soft-delete a chunk in
-            # between: it is skipped, never returned.
-            .where(
-                Chunk.id.in_(ids),
-                Chunk.deleted.is_(False),
-                Document.deleted.is_(False),
-            )
-        )
-
-    async def _hybrid_rows(
-        self, session: AsyncSession, question: str, vector: list[float], k: int
-    ) -> list[Row[ChunkRow]]:
-        # The pool is never smaller than `k`, so a large `k` is not cut short by a small `RETRIEVAL_CANDIDATES`.
-        pool = max(k, self._candidates)
-        nearest = list(
-            (await session.execute(self._vector_statement(vector, pool))).all()
-        )
-        keyword_ids = list(
-            (await session.execute(self._keyword_statement(question, pool)))
-            .scalars()
-            .all()
-        )
-        chosen = self.fuse([[row.id for row in nearest], keyword_ids], k, self._rrf_k)
-        rows = {row.id: row for row in nearest}
-        # A chunk only the keyword leg found has no distance yet: it is read with the same expression as the vector leg.
-        missing = [chunk_id for chunk_id in chosen if chunk_id not in rows]
-        if missing:
-            for row in (
-                await session.execute(self._by_id_statement(vector, missing))
-            ).all():
-                rows[row.id] = row
-        return [rows[chunk_id] for chunk_id in chosen if chunk_id in rows]
+        return HybridRanking.by_id_statement(vector, ids)

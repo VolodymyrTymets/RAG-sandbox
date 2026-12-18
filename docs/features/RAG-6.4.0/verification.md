@@ -396,3 +396,9 @@ Lists (`before.json`, the script's output):
 (`docker compose up -d --build api`; `import app.services.chat.retrieval.service` shows `/app/app/services/chat/retrieval/service.py`). The same script rerun: **all 8 lists byte-identical to the "before"** (`cmp`).
 `ruff check`, `ruff format --check`, `mypy` (315 files) clean; `pytest -m "not db and not redis"`: 1509 passed; `tests/integration/db/test_db_retrieval_service.py`, `test_revision_chunks_fts.py`, `test_feature_layout.py`: 119 passed.
 `service.py` is 337 lines at this point; the strategy code leaves it in R3 to R5.
+
+## R3 — first-stage strategies
+`retrieval/ranking.py`: `fuse`, `VectorRanking`, `HybridRanking` (`keyword_statement`, `by_id_statement`), `TEXT_SEARCH_CONFIG`. `RetrievalService` builds one of the two from `mode` and keeps `fuse` and `_by_id_statement` as delegating static
+methods (tests call them); the only test edit is the `TEXT_SEARCH_CONFIG` import line in `test_revision_chunks_fts.py`. New `tests/unit/test_retrieval_ranking.py` (2 tests: `vector` builds `VectorRanking`, `hybrid` builds `HybridRanking`; the service has a read-only `ranking` property for it).
+Stack rebuilt from the tree of this commit (`import app.services.chat.retrieval.ranking` loads from `/app/app/services/chat/retrieval/ranking.py`), the script rerun: **all 8 lists byte-identical to the "before"**.
+`ruff check`, `ruff format --check`, `mypy` clean; `tests/unit` and `tests/integration/db/test_db_retrieval_service.py` pass. `service.py` is 250 lines.
