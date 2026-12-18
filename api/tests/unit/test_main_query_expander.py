@@ -16,5 +16,5 @@ def test_the_app_builds_one_expander_with_the_variant_count_when_multi_query_is_
         Settings(retrieval_multi_query=True, retrieval_multi_query_variants=2)
     )
 
-    assert isinstance(app.state.query_expander, QueryExpander)
+    assert type(app.state.query_expander) is QueryExpander
     assert app.state.query_expander.variants == 2

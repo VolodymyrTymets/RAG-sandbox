@@ -2,6 +2,7 @@
 
 import httpx
 import pytest
+from langchain_core.exceptions import OutputParserException
 from ollama import ResponseError
 
 from app.config import Settings
@@ -134,7 +135,7 @@ async def test_the_log_never_holds_the_question_or_a_wording(
     with caplog.at_level("DEBUG"), pytest.raises(QueryExpansionUnavailable):
         await QueryExpander(model, 3).expand(QUESTION)
 
-    assert caplog.messages != []
+    assert [message.split(":")[0] for message in caplog.messages] == ["query expansion"]
     assert [
         message
         for message in caplog.messages
@@ -156,3 +157,18 @@ def test_from_settings_builds_an_expander_with_the_variant_count_when_on(
 
     assert expander is not None
     assert expander.variants == 2
+
+
+async def test_a_reply_the_parser_refuses_is_unavailable_and_its_text_is_never_logged_or_chained(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """`with_structured_output` parses inside `ainvoke`: the real parser raises `OutputParserException` with the model's raw text in it."""
+    raw = "a wording the parser quotes back"
+    model = FakeStructuredModel(error=OutputParserException(f"Failed to parse: {raw}"))
+
+    with caplog.at_level("DEBUG"), pytest.raises(QueryExpansionUnavailable) as caught:
+        await QueryExpander(model, 3).expand(QUESTION)
+
+    assert caught.value.__cause__ is None
+    assert [message for message in caplog.messages if raw in message] == []
+    assert [message.split(":")[0] for message in caplog.messages] == ["query expansion"]

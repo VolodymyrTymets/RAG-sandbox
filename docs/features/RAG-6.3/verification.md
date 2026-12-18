@@ -53,3 +53,9 @@ Two findings, neither a defect of this ticket:
   search and chat today (log: `reranker unreachable: ConnectError`). Seen before any multi-query setting was on; the one-off containers above turn it off.
 - With multi-query on, the nearest chunk of the question can fall out of the fused top 5 (Q1: guards 0.297 is no longer first). The chat's "not found" check reads the smallest
   distance of the returned chunks, so a covered question whose only near chunks drop out could be refused. Not seen here (Q1 answered); 6.3.a should count refused answers.
+
+## Self-review (`/review-pr`, 2026-12-18)
+`code-reviewer` on `git diff main...HEAD`: 1 blocking, 3 should-fix, 4 nits. All acted on:
+- **Blocking, fixed:** `with_structured_output` parses the reply inside `ainvoke` and raises `OutputParserException` (a `ValueError` whose message quotes the model's raw text), which the expander did not catch: a malformed reply would have been a 500 that logged the wordings (D5, D8), not the 503 of AC5. Checked on the installed `langchain-core` parser. The expander now catches it, logs the class only and raises `QueryExpansionUnavailable` unchained (`from None`, as for a Pydantic `ValidationError`, whose message also quotes the input). New unit test with a fake that raises the real exception class.
+- **Test strength, fixed:** the hybrid-variant test no longer depends on random chunk ids (the chunk points away from the question, so only the variant's keyword leg can put it in the top 3; with the leg reading the question's text instead, the test fails: checked by mutation, then restored); the reranker test uses a pool of 2 and asserts the fused pool is exactly `{chunk 0, chunk 5}`.
+- **Docs, fixed:** the plan said one `aembed_documents` call; the code and ADR-137 embed each variant with `aembed_query`. Plan corrected, its docs checklist ticked, a no-timeout note added to ADR-137. Boolean assertions and a stale docstring tidied.

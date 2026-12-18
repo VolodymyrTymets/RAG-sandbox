@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from typing import Protocol, Self
 
 import httpx
+from langchain_core.exceptions import OutputParserException
 from ollama import ResponseError
 from pydantic import BaseModel, ValidationError
 
@@ -117,6 +118,13 @@ class QueryExpander:
                 "query expansion: the chat model is down: %s", type(error).__name__
             )
             raise QueryExpansionUnavailable from error
+        except OutputParserException:
+            # `with_structured_output` parses the reply inside `ainvoke`, and the parser's message holds the model's raw text, which is
+            # the rewordings of the user's question (D8): so neither the message is logged nor the exception chained.
+            logger.warning(
+                "query expansion: the reply is not usable: OutputParserException"
+            )
+            raise QueryExpansionUnavailable from None
         try:
             parsed = VariantsReply.model_validate(
                 reply.model_dump() if isinstance(reply, BaseModel) else reply
@@ -125,7 +133,8 @@ class QueryExpander:
             logger.warning(
                 "query expansion: the reply is not usable: %s", type(error).__name__
             )
-            raise QueryExpansionUnavailable from error
+            # Pydantic's message quotes the input value, which is the model's raw text (D8): not chained.
+            raise QueryExpansionUnavailable from None
         variants = self.clean(question, parsed.queries, self._variants)
         if not variants:
             logger.warning("query expansion: the reply holds no usable variant")

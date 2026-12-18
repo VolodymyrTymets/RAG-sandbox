@@ -744,6 +744,7 @@ def multi_query_service(
     *,
     mode: str = "vector",
     reranker: FakeReranker | None = None,
+    rerank_candidates: int = 20,
 ) -> RetrievalService:
     return RetrievalService(
         factory,
@@ -751,6 +752,7 @@ def multi_query_service(
         DIMENSION,
         mode="hybrid" if mode == "hybrid" else "vector",
         reranker=reranker,
+        rerank_candidates=rerank_candidates,
         expander=expander,
     )
 
@@ -842,14 +844,18 @@ async def test_a_deleted_chunk_a_variant_would_find_is_never_returned(
 async def test_hybrid_mode_ranks_each_variant_with_its_own_words(
     unseeded_session_factory: Factory,
 ) -> None:
-    """The keyword leg of a variant reads the variant: no word of the question is in the chunk, the word of the variant is."""
+    """The keyword leg of a variant reads the variant: no word of the question is in the chunk, the word of the variant is.
+
+    The chunk points away from the question (distance about 2), so only the variant's keyword leg can put it in the top 3: with the
+    question's own words it would rank last, whatever the random chunk ids do to the ties among the other chunks.
+    """
     document_id = await add_document(unseeded_session_factory, "a.md")
     await add_axis_chunks(unseeded_session_factory, document_id, 4)
     rare = await add_chunk(
         unseeded_session_factory,
         document_id,
         50,
-        one_hot(9),
+        one_hot(0, weight=-1.0),
         content="The zebracorn adapter is wired in the module",
     )
     embeddings = WordingEmbeddings({}, near(0, second=1))
@@ -871,19 +877,21 @@ async def test_the_reranker_gets_the_original_question_and_the_fused_pool(
     embeddings = WordingEmbeddings(
         {"other words": near(5, second=6)}, near(0, second=1)
     )
-    reranker = FakeReranker({"chunk 6": 9.0})
+    reranker = FakeReranker({"chunk 5": 9.0})
 
+    # A pool of 2: the question ranks chunks 0 and 1, the variant 5 and 6, and the fusion keeps one of each top pair.
     found = await multi_query_service(
         unseeded_session_factory,
         embeddings,
         FakeQueryExpander(["other words"]),
         reranker=reranker,
+        rerank_candidates=2,
     ).search(QUESTION, 2)
 
     (query, texts) = reranker.calls[0]
     assert query == QUESTION
-    assert {"chunk 0", "chunk 1", "chunk 5", "chunk 6"} <= set(texts)
-    assert found[0].content == "chunk 6"
+    assert set(texts) == {"chunk 0", "chunk 5"}
+    assert [chunk.content for chunk in found] == ["chunk 5", "chunk 0"]
 
 
 async def test_an_expander_that_cannot_answer_is_a_503_with_no_fallback_and_no_question_in_the_log(

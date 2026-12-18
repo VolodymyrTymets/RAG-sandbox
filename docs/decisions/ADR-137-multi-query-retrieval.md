@@ -30,6 +30,7 @@ A question worded unlike its source passage lands far from it in embedding space
 - Positive: a switchable technique with run 0 unchanged (the id lists of the 5 sample questions are identical with it off).
 - Accepted cost: one chat-model call per search (3 to 4 s against 0.1 s measured), and `N` more embeddings and searches.
 - Risk to watch in 6.3.a: the question's nearest chunk can drop out of the fused top `k`, and the chat refuses by the smallest returned distance; count refused answers.
+- The call to the chat model has no timeout of its own, as the chat path has none; a model that hangs while Ollama swaps (P4) makes `/search` wait instead of answer 503. Add one if it is seen.
 - Follow-ups: RAG-6.3.a (the retrieval-only eval run, which needs the retrieval-only mode of the eval first).
 
 ## Revisit when

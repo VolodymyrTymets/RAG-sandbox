@@ -49,7 +49,7 @@ Branch: `feat/RAG-6.3-multi-query`.
 
 ### R3 — The multi-query step in `RetrievalService` (M)
 - files: `api/app/services/chat/retrieval.py` (change: optional `expander`, `variants`; the mode's ranking moves into one private method `_ranked_rows`
-  that both paths use, so the off path is the same code; with an expander, one `aembed_documents` call embeds the variants, each query is ranked with the
+  that both paths use, so the off path is the same code; with an expander, each variant is embedded with `aembed_query` like the question (ADR-137), each query is ranked with the
   mode over the same pool, `fuse` merges the id lists, and the distance of every kept chunk is read against the **original** vector, reusing
   `_by_id_statement`; properties for the recorder), `api/tests/utils/` (change: a `FakeQueryExpander`).
 - layer: service.
@@ -78,11 +78,11 @@ Branch: `feat/RAG-6.3-multi-query`.
 - risk: the eval fixture needs a chat model when on; the retrieval-only eval run itself stays 6.3.a's.
 
 ## Docs to update in this PR
-- [ ] docs/features/RAG-6.3/spec.md (acceptance criteria checked off) and `verification.md`
-- [ ] docs/ARCHITECTURE.md (flow 5: the step; flow 6: it applies to `/search`, fused order, distances need not rise; boundary "API to Ollama": one more small call per question when on)
-- [ ] docs/DOMAIN_GLOSSARY.md (Multi-query, Query variant, `QueryExpander`)
-- [ ] docs/decisions/ADR-137 (technique, one expander at temperature 0, mode per query, fusion across queries, no fallback)
-- [ ] docs/RUNBOOK.md (how to turn it on and what a 503 from it means); docs/EVALUATION.md: a line that 6.3.a will run it (no scores)
+- [x] docs/features/RAG-6.3/spec.md (acceptance criteria checked off) and `verification.md`
+- [x] docs/ARCHITECTURE.md (flow 5: the step; flow 6: it applies to `/search`, fused order, distances need not rise; boundary "API to Ollama": one more small call per question when on)
+- [x] docs/DOMAIN_GLOSSARY.md (Multi-query, Query variant, `QueryExpander`)
+- [x] docs/decisions/ADR-137 (technique, one expander at temperature 0, mode per query, fusion across queries, no fallback)
+- [x] docs/RUNBOOK.md (how to turn it on and what a 503 from it means); docs/EVALUATION.md: a line that 6.3.a will run it (no scores)
 
 ## Risks
 | Risk | Impact | Cheapest way to find out early |

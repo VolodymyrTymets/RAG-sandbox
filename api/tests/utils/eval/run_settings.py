@@ -15,7 +15,7 @@ class RunSettingsBuilder:
     def technique(
         service: RetrievalService, rerank_model: str | None
     ) -> dict[str, object]:
-        """The settings of the two techniques; a value that does not apply is left out, so it takes run 0's value."""
+        """The settings of the techniques; a value that does not apply is left out, so it takes run 0's value."""
         values: dict[str, object] = {"retrieval_mode": service.mode}
         if service.mode == "hybrid":
             values |= {"rrf_k": service.rrf_k, "candidates": service.candidates}
