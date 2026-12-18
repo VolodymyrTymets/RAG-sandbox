@@ -3,6 +3,11 @@
 from pathlib import Path
 
 from app.schemas.eval.golden_dataset import GoldenCase, GoldenDataset, GoldenMeta
+from app.schemas.eval.multi_turn_dataset import (
+    MultiTurnCase,
+    MultiTurnDataset,
+    MultiTurnMeta,
+)
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 from app.services.eval.passage_picker import PassagePicker
 
@@ -59,6 +64,39 @@ def dataset_of(
             prompt_version="v1",
             corpus_digest=digest or PassagePicker.corpus_digest(corpus),
             reviewed=False,
+        ),
+        cases=list(cases),
+    )
+
+
+def multi_turn_case(
+    case_id: str = "m001", *, path: str = "p.md", excerpt: str = EXCERPT
+) -> MultiTurnCase:
+    """A follow-up whose source is the provider paragraph of `FILE_TEXT` (RAG-6.4)."""
+    return MultiTurnCase.model_validate(
+        {
+            "id": case_id,
+            "history": [
+                {
+                    "question": "What is a module?",
+                    "answer": "A module groups providers.",
+                }
+            ],
+            "question": "Can Nest inject it into other classes?",
+            "expected_answer": "Yes, as a dependency.",
+            "sources": [
+                {"source_path": path, "headings": ["Providers"], "excerpt": excerpt}
+            ],
+        }
+    )
+
+
+def multi_turn_dataset_of(
+    corpus: Path, *cases: MultiTurnCase, digest: str | None = None
+) -> MultiTurnDataset:
+    return MultiTurnDataset(
+        meta=MultiTurnMeta(
+            corpus_digest=digest or PassagePicker.corpus_digest(corpus), reviewed=False
         ),
         cases=list(cases),
     )
