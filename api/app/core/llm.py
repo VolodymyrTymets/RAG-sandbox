@@ -41,7 +41,7 @@ def create_chat_model(
 ) -> ChatOllama:
     # reasoning=False: qwen3 would stream its thinking first, which delays the first visible token (ADR-117).
     # `temperature` is left to the model's default unless given: the chat is a frozen baseline (P2), and only the dataset
-    # drafting (RAG-5.1) passes 0 so that its wording varies as little as possible.
+    # drafting (RAG-5.1) and the query expander (RAG-6.3) pass 0 so that their wording varies as little as possible.
     return ChatOllama(
         model=settings.ollama_llm_model,
         base_url=settings.ollama_llm,
