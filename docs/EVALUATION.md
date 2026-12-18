@@ -79,8 +79,8 @@ Judged 37 at the fewest, refused 3 at the most. The search scores and the eight 
 
 Since ADR-133 the allowed drops are 0 for a search metric, 0.05 for an answer metric and 0.025 for the mean, and refused answers may not rise above the most any earlier run of the same series refused. A second unit test, in the same file, holds every committed run with run 0's settings and dataset to run 0 by the same allowances (the floor); a run of another series is exempt. A series is a place in the history: a run with `EVAL_NEW_BASELINE` starts one, and the runs after it belong to it even when their recorded settings equal run 0's (a technique that changes code only).
 
-## Techniques wired, not yet measured
-The eval can run both techniques since RAG-6.2.a (ADR-136): the search is built from the settings by `RetrievalService.from_settings`, and `scores.json` records the technique in `settings`. The defaults stay `vector` and no reranker, so run 0 and its floor are unchanged. No eval run has used either yet; each is its own PR, one technique per run (P2), with a row in the log below.
+## Techniques wired and first measured
+The eval can run both techniques since RAG-6.2.a (ADR-136): the search is built from the settings by `RetrievalService.from_settings`, and `scores.json` records the technique in `settings`. The defaults stay `vector` and no reranker, so run 0 and its floor are unchanged. Each technique is its own run, one change from the previous best (P2); the results are in the table "What really works" below and in `scores.json`.
 ```
 RETRIEVAL_MODE=hybrid EVAL_NEW_BASELINE="hybrid search" uv --directory api run --group eval pytest tests/eval
 RETRIEVAL_RERANK=true EVAL_NEW_BASELINE="reranking" uv --directory api run --group eval pytest tests/eval
@@ -92,13 +92,17 @@ RETRIEVAL_RERANK=true EVAL_NEW_BASELINE="reranking" uv --directory api run --gro
 - Checked while wiring (one module, nothing recorded, not a comparison; `docs/features/RAG-6.2.a/verification.md`): the retrieval part with the baseline settings reproduced run 0's scores exactly, and the answer part ran with the baseline header.
 
 ### What really works
-One row per technique, updated when its run is compared. **Before** is the previous best, **After** the technique added to it; scores are recall@5 / MRR@5 / precision@5 and the three answer scores, copied from the log below. A technique that does not beat the previous best by more than its spread is marked "dropped" and stays off.
+One row per technique. **Without** is the previous best (the scores before the technique), **With** the scores of the run with the technique added; both are copied from `scores.json`. A technique that does not beat the previous best by more than its spread is marked "dropped" and stays off.
 
-| Technique | Before | After | How to enable |
-|-----------|--------|-------|---------------|
-| Vector search (baseline, run 0) | none | recall@5 0.8000, MRR@5 0.6875, precision@5 0.1600; faithfulness 0.9231, relevancy 0.9833, context precision 0.8578 | the defaults: `RETRIEVAL_MODE=vector`, no reranker |
-| Hybrid search (RAG-6.1, ADR-134) | run 0 | not measured yet | `RETRIEVAL_MODE=hybrid` (`RETRIEVAL_RRF_K`, `RETRIEVAL_CANDIDATES`) |
-| Reranking (RAG-6.2, ADR-135) | the best so far (run 0 until hybrid is decided) | not measured yet | `RETRIEVAL_RERANK=true` (`RETRIEVAL_RERANK_CANDIDATES`), host `llama-server` up |
+| Technique | Without | With | How to enable |
+|-----------|---------|------|---------------|
+| Hybrid search (RAG-6.1, ADR-134), 1 run | run 0 (vector only):<br>recall@5 0.8000<br>MRR@5 0.6875<br>precision@5 0.1600<br>faithfulness 0.9231<br>answer relevancy 0.9833<br>context precision 0.8578<br>mean score 0.7353 | recall@5 0.8750<br>MRR@5 0.6854<br>precision@5 0.1750<br>faithfulness 0.9671<br>answer relevancy 0.9765<br>context precision 0.8802<br>mean score 0.7599 | `RETRIEVAL_MODE=hybrid` (`RETRIEVAL_RRF_K`, `RETRIEVAL_CANDIDATES`) |
+| Reranking (RAG-6.2, ADR-135) on top of hybrid, mean of 3 runs | hybrid:<br>recall@5 0.8750<br>MRR@5 0.6854<br>precision@5 0.1750<br>faithfulness 0.9671<br>answer relevancy 0.9765<br>context precision 0.8802<br>mean score 0.7599 | recall@5 0.9000<br>MRR@5 0.7342<br>precision@5 0.1800<br>faithfulness 0.9380<br>answer relevancy 0.9564<br>context precision 0.9018<br>mean score 0.7684 | `RETRIEVAL_RERANK=true` (`RETRIEVAL_RERANK_CANDIDATES`), host `llama-server` up |
+
+- **Hybrid works on retrieval:** +3 sources found (recall@5), MRR@5 flat. The keyword query form was tuned after reading run 0's 8 misses, and its answer scores are one sampled run.
+- **Reranking works on ranking:** the search scores are the same in all three runs (MRR@5 +0.049). Answer quality is not shown better: relevancy is about 0.02 lower in all three runs, faithfulness ranges 0.9215 to 0.9590 (inside the noise), and the mean gain (+0.0085) is near run 0's spread (0.0105). It costs the host server and about 12 minutes more per run.
+
+**Decision (maintainer, 2026-12-18):** hybrid search becomes the default; reranking stays off. It improves ranking but needs the host `llama-server` next to Ollama, which costs development time, and its answer gain is not shown. It is to be added later in task 1.6 of the scope breakdown. Making hybrid the default is a new baseline (a changed frozen default, ADR-133): its own PR, with an ADR and three runs; this PR only records the measurements.
 
 ## Log of runs
 Newest first. A run goes here when the code or a setting that can move a score changed, or when the scores are quoted somewhere. Add the commit, the numbers copied from the report, and one line on what changed since the row below.
