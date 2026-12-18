@@ -889,3 +889,39 @@ def test_some_of_the_langfuse_settings_are_refused_by_name(
     message = str(caught.value)
     assert "missing: langfuse_base_url, langfuse_secret_key" in message
     assert "hunter2" not in message
+
+
+def test_multi_query_is_off_by_default_so_the_baseline_search_is_unchanged() -> None:
+    settings = Settings()
+
+    assert (
+        settings.retrieval_multi_query,
+        settings.retrieval_multi_query_variants,
+    ) == (False, 3)
+
+
+def test_multi_query_is_switched_on_by_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RETRIEVAL_MULTI_QUERY", "true")
+    monkeypatch.setenv("RETRIEVAL_MULTI_QUERY_VARIANTS", "5")
+
+    settings = Settings()
+
+    assert (
+        settings.retrieval_multi_query,
+        settings.retrieval_multi_query_variants,
+    ) == (
+        True,
+        5,
+    )
+
+
+@pytest.mark.parametrize("value", ["0", "6", "-1"])
+def test_the_multi_query_variant_count_outside_one_to_five_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("RETRIEVAL_MULTI_QUERY_VARIANTS", value)
+
+    with pytest.raises(ValidationError, match="retrieval_multi_query_variants"):
+        Settings()
