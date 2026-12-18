@@ -1,0 +1,1 @@
+"""Hybrid search, task 6.1 (ADR-134), with the vector search it builds on, the baseline of run 0. One module per search: `vector.py`, `hybrid.py`, and `factory.py` that picks by `RETRIEVAL_MODE` (ADR-141)."""

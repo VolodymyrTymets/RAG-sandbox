@@ -1,8 +1,6 @@
-"""The first stage: rank the live chunks for one query. Tasks: RAG-4.2 (ADR-117), RAG-6.1 (ADR-134); moved here by RAG-6.4.0 (ADR-138).
+"""The hybrid search: the vector ranking and a Postgres full-text one merged by reciprocal rank fusion (RRF). Task: RAG-6.1 (ADR-134); moved here by RAG-6.5.0 (ADR-141).
 
-`vector` is the baseline of run 0: the chunks nearest to the query's embedding. `hybrid` also asks Postgres full-text search for the chunks that hold
-the query's words, and merges the two rankings by reciprocal rank fusion (RRF). The keyword leg is `ts_rank_cd` over a stored `tsvector`, which is not
-BM25 (no inverse document frequency, no length normalisation); ADR-134 says what that costs.
+The keyword leg is `ts_rank_cd` over a stored `tsvector`, which is not BM25 (no inverse document frequency, no length normalisation); ADR-134 says what that costs.
 """
 
 from collections.abc import Sequence
@@ -11,44 +9,16 @@ from sqlalchemy import Row, Select, Text, cast, func, select
 from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import RetrievalMode
 from app.models import Chunk, Document
 from app.services.retrievals.chunks import ChunkRow
-from app.services.retrievals.strategies import FirstStageRanking
+from app.services.retrievals.hybrid_search.vector import VectorSearch
 
 # The text-search configuration of `chunks.content_tsv` (revision 0004_chunks_fts). The question must be read with the
 # same one, or its words would not match the stored ones.
 TEXT_SEARCH_CONFIG = "english"
 
 
-class VectorRanking:
-    """The nearest chunks by cosine distance."""
-
-    @staticmethod
-    def statement(vector: list[float], k: int) -> Select[ChunkRow]:
-        distance = Chunk.embedding.cosine_distance(vector)
-        return (
-            select(
-                Chunk.id,
-                Chunk.content,
-                Chunk.chunk_metadata,
-                Document.source_path,
-                distance.label("distance"),
-            )
-            .join(Document, Chunk.document_id == Document.id)
-            .where(Chunk.deleted.is_(False), Document.deleted.is_(False))
-            # The id breaks a tie, so equal distances come back in the same order every time.
-            .order_by(distance, Chunk.id)
-            .limit(k)
-        )
-
-    async def rank(
-        self, session: AsyncSession, question: str, vector: list[float], pool: int
-    ) -> list[Row[ChunkRow]]:
-        return list((await session.execute(self.statement(vector, pool))).all())
-
-
-class HybridRanking:
+class HybridSearch:
     """The best chunks by reciprocal rank fusion of the vector ranking and the keyword one (ADR-134)."""
 
     def __init__(self, candidates: int, rrf_k: int) -> None:
@@ -117,7 +87,7 @@ class HybridRanking:
         # The pool is never smaller than `k`, so a large `k` is not cut short by a small `RETRIEVAL_CANDIDATES`.
         size = max(pool, self._candidates)
         nearest = list(
-            (await session.execute(VectorRanking.statement(vector, size))).all()
+            (await session.execute(VectorSearch.statement(vector, size))).all()
         )
         keyword_ids = list(
             (await session.execute(self.keyword_statement(question, size)))
@@ -136,13 +106,3 @@ class HybridRanking:
             ).all():
                 rows[row.id] = row
         return [rows[chunk_id] for chunk_id in chosen if chunk_id in rows]
-
-
-class RankingFactory:
-    """Builds the first-stage ranking the mode asks for (`RETRIEVAL_MODE`)."""
-
-    @staticmethod
-    def create(mode: RetrievalMode, candidates: int, rrf_k: int) -> FirstStageRanking:
-        if mode == "hybrid":
-            return HybridRanking(candidates, rrf_k)
-        return VectorRanking()

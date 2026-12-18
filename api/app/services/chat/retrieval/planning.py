@@ -12,9 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ServiceUnavailableError
 from app.services.chat.query_expander import QueryExpanding, QueryExpansionUnavailable
-from app.services.chat.retrieval.ranking import HybridRanking
 from app.services.retrievals.chunks import ChunkRow
-from app.services.retrievals.strategies import FirstStageRanking, QueryVector
+from app.services.retrievals.hybrid_search.hybrid import HybridSearch
+from app.services.retrievals.strategies import FirstStageSearch, QueryVector
 
 
 class MultiQueryPlanning:
@@ -22,7 +22,7 @@ class MultiQueryPlanning:
         self,
         expander: QueryExpanding | None,
         embed: Callable[[str], Awaitable[list[float]]],
-        ranking: FirstStageRanking,
+        ranking: FirstStageSearch,
         rrf_k: int,
     ) -> None:
         self._expander = expander
@@ -59,13 +59,13 @@ class MultiQueryPlanning:
         for wording, query_vector in queries:
             ranked = await self._ranking.rank(session, wording, query_vector, pool)
             rankings.append([row.id for row in ranked])
-        chosen = HybridRanking.fuse(rankings, pool, self._rrf_k)
+        chosen = HybridSearch.fuse(rankings, pool, self._rrf_k)
         by_id = {row.id: row for row in rows}
         # A chunk only a variant found has no distance to the question yet: it is read with the same expression as the first leg.
         missing = [chunk_id for chunk_id in chosen if chunk_id not in by_id]
         if missing:
             for row in (
-                await session.execute(HybridRanking.by_id_statement(vector, missing))
+                await session.execute(HybridSearch.by_id_statement(vector, missing))
             ).all():
                 by_id[row.id] = row
         return [by_id[chunk_id] for chunk_id in chosen if chunk_id in by_id]

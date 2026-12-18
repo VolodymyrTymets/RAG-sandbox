@@ -11,7 +11,7 @@ from app.config import Settings
 from app.dependencies import get_retrieval_service
 from app.services.chat.query_expander import QueryExpanding
 from app.services.chat.retrieval.planning import MultiQueryPlanning
-from app.services.chat.retrieval.ranking import VectorRanking
+from app.services.retrievals.hybrid_search.vector import VectorSearch
 
 
 def request_with_expander(expander: QueryExpanding | None) -> Request:
@@ -40,7 +40,7 @@ async def test_with_multi_query_on_the_planning_asks_the_expander() -> None:
     async def embed(text: str) -> list[float]:
         return [0.0]
 
-    planning = MultiQueryPlanning(expander, embed, VectorRanking(), 60)
+    planning = MultiQueryPlanning(expander, embed, VectorSearch(), 60)
 
     queries = await planning.queries("a question")
 

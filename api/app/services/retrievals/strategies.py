@@ -17,7 +17,7 @@ from app.services.retrievals.chunks import ChunkRow, RetrievedChunk
 QueryVector = tuple[str, list[float]]
 
 
-class FirstStageRanking(Protocol):
+class FirstStageSearch(Protocol):
     """Ranks the live chunks for one query: `vector` (the baseline of run 0) or `hybrid` (ADR-134)."""
 
     async def rank(
