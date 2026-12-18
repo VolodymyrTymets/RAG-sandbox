@@ -180,6 +180,39 @@
       "answers_judged": 37,
       "answers_refused": 3,
       "new_baseline_reason": null
+    },
+    {
+      "recorded_at": "2026-12-17T21:11:06Z",
+      "commit": "e2f5f5a",
+      "dataset_sha256": "9ca3ff4a79cbbf59ad8434cb8bc04f240d214e8d4e4d1283ff604fad7ea5a747",
+      "settings": {
+        "chunk_size": 1000,
+        "chunk_overlap": 200,
+        "stored_chunks": 6489,
+        "corpus_digest": "74f4474ddc44a986eb6a221d0c299da50589647e2ff9b21c534ad874133e99fd",
+        "embedding_model": "bge-m3",
+        "chat_model": "qwen3:8b",
+        "judge_model": "qwen3:8b",
+        "top_k": 5,
+        "max_distance": 0.55,
+        "k": 5,
+        "ragas_version": "0.4.4",
+        "retrieval_mode": "hybrid",
+        "rrf_k": 60,
+        "candidates": 20
+      },
+      "scores": {
+        "recall_at_5": 0.875,
+        "mrr_at_5": 0.6854,
+        "precision_at_5": 0.175,
+        "faithfulness": 0.9671,
+        "answer_relevancy": 0.9765,
+        "context_precision": 0.8802
+      },
+      "mean_score": 0.7599,
+      "answers_judged": 38,
+      "answers_refused": 2,
+      "new_baseline_reason": "hybrid search"
     }
   ]
 }
