@@ -5,7 +5,7 @@ model generates, and a request session stays open until the stream ends, so it w
 This departs from "a service is a class over an `AsyncSession`", as `HealthService` does (ADR-110).
 
 It embeds the question and runs the stages that are enabled: the first-stage search (`hybrid_search/`: `vector`, the baseline of run 0, or
-`hybrid`, ADR-134), query planning (`planning.py`: multi-query, ADR-137) and reranking (`reranking/`: ADR-135).
+`hybrid`, ADR-134), query planning (`multi_query/`: ADR-137) and reranking (`reranking/`: ADR-135).
 """
 
 import logging

@@ -33,7 +33,7 @@ and nothing said where a new one goes. Task I1 of the scope breakdown asks for f
 - Accepted cost: longer import paths, some with a repeated word (`app.services.chat.chat`); logger names follow the
   new module paths; older ADRs and feature plans keep the old paths.
 - Follow-ups: none.
-- Amended by ADR-141 (RAG-6.5.0): retrieval is no longer in `chat`; it is the fifth feature folder `retrievals/`, and the folders are `auth`, `files`, `embedding`, `chat`, `eval` and `retrievals`.
+- Amended by ADR-141 (RAG-6.5.0): retrieval is no longer in `chat`; it is the sixth feature folder `retrievals/`, and the folders are `auth`, `files`, `embedding`, `chat`, `eval` and `retrievals`.
 
 ## Revisit when
 A feature folder grows past what can be read at a glance, or routers need the same split.

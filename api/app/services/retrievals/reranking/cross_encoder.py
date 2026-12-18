@@ -1,4 +1,4 @@
-"""Reranking: a second pass over the pool the first stage returned. Task: RAG-6.2 (ADR-135); moved here by RAG-6.4.0 (ADR-138).
+"""Reranking: a second pass over the pool the first stage returned. Task: RAG-6.2 (ADR-135); moved here by RAG-6.5.0 (ADR-141).
 
 A cross-encoder on the host scores each chunk against the question, and the best `k` are kept, each still with its cosine distance. A reranker that does
 not answer is a 503: no fallback to the first-stage order, which would make a measured run measure something else (ADR-135).
