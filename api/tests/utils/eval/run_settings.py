@@ -6,7 +6,7 @@ The values come from the service object and not from `Settings`: a second copy o
 
 from app.config import Settings
 from app.schemas.eval.score_history import RunSettings
-from app.services.chat.retrieval.service import RetrievalService
+from app.services.retrievals.service import RetrievalService
 from utils.eval.preflight import RerankPreflight
 
 

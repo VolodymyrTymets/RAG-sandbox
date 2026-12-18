@@ -12,9 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ServiceUnavailableError
 from app.services.chat.query_expander import QueryExpanding, QueryExpansionUnavailable
-from app.services.chat.retrieval.chunks import ChunkRow
 from app.services.chat.retrieval.ranking import HybridRanking
-from app.services.chat.retrieval.strategies import FirstStageRanking, QueryVector
+from app.services.retrievals.chunks import ChunkRow
+from app.services.retrievals.strategies import FirstStageRanking, QueryVector
 
 
 class MultiQueryPlanning:

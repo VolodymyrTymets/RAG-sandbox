@@ -7,7 +7,7 @@ from app.services.chat.chat_sources import (
     distinct_sources,
     list_sources,
 )
-from app.services.chat.retrieval.chunks import RetrievedChunk
+from app.services.retrievals.chunks import RetrievedChunk
 
 ANSWER = "A guard decides whether a request goes on."
 

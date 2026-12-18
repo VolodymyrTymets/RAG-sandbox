@@ -11,7 +11,7 @@ from typing import Protocol
 from sqlalchemy import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.chat.retrieval.chunks import ChunkRow, RetrievedChunk
+from app.services.retrievals.chunks import ChunkRow, RetrievedChunk
 
 # A query to search and its embedding: the question itself, or a wording of it.
 QueryVector = tuple[str, list[float]]

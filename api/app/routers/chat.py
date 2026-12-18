@@ -51,7 +51,7 @@ from app.schemas.chat.chat import (
 from app.schemas.chat.history import ChatMessageItem, ChatSessionItem
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history import ChatHistoryService, StoredTurn
-from app.services.chat.retrieval.chunks import RetrievedChunk
+from app.services.retrievals.chunks import RetrievedChunk
 
 logger = logging.getLogger(__name__)
 

@@ -8,7 +8,7 @@ from collections.abc import Sequence
 
 from app.core.errors import ServiceUnavailableError
 from app.core.rerank import Reranker, RerankUnavailable
-from app.services.chat.retrieval.chunks import RetrievedChunk
+from app.services.retrievals.chunks import RetrievedChunk
 
 
 class CrossEncoderRescoring:

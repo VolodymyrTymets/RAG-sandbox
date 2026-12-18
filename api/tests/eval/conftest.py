@@ -33,7 +33,6 @@ from app.schemas.eval.golden_dataset import GoldenDataset
 from app.schemas.eval.multi_turn_dataset import MultiTurnDataset
 from app.services.chat.query_expander import QueryExpander
 from app.services.chat.query_rewriter import QueryRewriter
-from app.services.chat.retrieval.service import RetrievalService
 from app.services.embedding.corpus_publisher import CorpusPublisherService
 from app.services.eval.golden_dataset_file import (
     GOLDEN_DATASET_PATH,
@@ -42,6 +41,7 @@ from app.services.eval.golden_dataset_file import (
 from app.services.eval.multi_turn_dataset_file import MultiTurnDatasetFile
 from app.services.eval.passage_picker import PassagePicker
 from app.services.eval.score_history_file import ScoreHistoryFile
+from app.services.retrievals.service import RetrievalService
 
 # api/, where the `.env` of the app lives.
 API_ROOT = Path(__file__).resolve().parents[2]

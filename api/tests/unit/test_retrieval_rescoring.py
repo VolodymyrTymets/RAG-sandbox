@@ -8,8 +8,8 @@ from fastapi import Request
 from app.config import Settings
 from app.core.rerank import RerankerClient
 from app.dependencies import get_retrieval_service
-from app.services.chat.retrieval.chunks import RetrievedChunk
 from app.services.chat.retrieval.rescoring import CrossEncoderRescoring
+from app.services.retrievals.chunks import RetrievedChunk
 
 
 def request_with_reranker(reranker: RerankerClient | None) -> Request:

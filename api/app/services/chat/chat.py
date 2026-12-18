@@ -20,7 +20,7 @@ from app.services.chat.query_rewriter import (
     QueryRewriteUnavailable,
     QueryRewriting,
 )
-from app.services.chat.retrieval.chunks import RetrievedChunk
+from app.services.retrievals.chunks import RetrievedChunk
 
 logger = logging.getLogger(__name__)
 

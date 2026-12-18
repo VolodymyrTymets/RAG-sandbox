@@ -12,12 +12,12 @@ from utils.eval.reviewing import (
 )
 
 from app.schemas.eval.golden_dataset import GoldenCase
-from app.services.chat.retrieval.chunks import RetrievedChunk
 from app.services.eval.retrieval_scorer import (
     NothingToScoreError,
     RetrievalReporter,
     RetrievalScorer,
 )
+from app.services.retrievals.chunks import RetrievedChunk
 
 RIGHT = f"# Providers\n\n{EXCERPT}"
 

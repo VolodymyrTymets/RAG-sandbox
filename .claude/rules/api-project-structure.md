@@ -14,10 +14,11 @@ paths:
 | `auth/` | sign-in, passwords, tokens, accounts, roles, profiles |
 | `files/` | uploaded files and their checks |
 | `embedding/` | ingestion of the corpus: documents, chunks, chunking, the `document.added` event, and storing embeddings |
-| `chat/` | chat sessions and messages, prompt, answering, and `retrieval/`, the search and one module per technique (ADR-138) |
+| `chat/` | chat sessions and messages, prompt, answering (the `POST /search` schemas stay here too, `schemas/chat/search.py`) |
+| `retrievals/` | the search (`service.py`, `chunks.py`, `strategies.py`) and one sub-folder per technique, named after its scope task (ADR-141): `hybrid_search/` (6.1, with the vector baseline), `reranking/` (6.2), `multi_query/` (6.3), `query_rewriting/` (6.4), `hyde/` (6.5). No models or schemas: those two packages are empty on purpose |
 | `eval/` | evaluation: the golden dataset (schema, file, drafting, review), the retrieval scores (`RetrievalScorer`), the multi-turn set with its scorer and review (`MultiTurnDatasetFile`, `MultiTurnScorer`, `MultiTurnReviewer`, ADR-139, ADR-140) and the answer scores (`AnswerScorer`, `ChatAnswerer`; Ragas is only in test code, ADR-130), and the score history with its regression check (`ScoreHistoryFile`, `ScoreRegression`, ADR-131) and run 0 (`Baseline`, `BaselineBuilder`, `BaselineFile`, ADR-133). No model yet |
 
-1. **A new module goes in its feature's folder**, named after what it does: `app/services/chat/retrieval/service.py`.
+1. **A new module goes in its feature's folder**, named after what it does: `app/services/retrievals/service.py`. A retrieval technique is a sub-folder of `retrievals/` with its own docstring-only `__init__.py`.
 2. **Only cross-cutting modules stay at the top of a package:** `services/health.py`, `schemas/health.py`,
    `models/system.py`. Code with no feature and no business rule belongs in `app/core/`.
 3. **Imports use the full module path** (`from app.services.auth.tokens import TokenService`). A feature
