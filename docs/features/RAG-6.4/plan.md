@@ -80,11 +80,11 @@ because only the chat has history, and it is not a retrieval strategy.
 - risk: hand-writing 12 good cases is the slowest step; the review command is the guard. The meaning of each case (does the follow-up really need its history?) is judged by a person.
 
 ## Docs to update in this PR
-- [ ] docs/features/RAG-6.4/spec.md (acceptance criteria checked off) and `verification.md`
-- [ ] docs/ARCHITECTURE.md (flow 5: the step before retrieval, that earlier turns still do not reach the prompt, and that with it on the trace shows the original question and its retrieval time excludes the rewrite; layout: `eval/multi_turn_dataset.json`; boundary "API to Ollama": one more small call per follow-up when on)
-- [ ] docs/DOMAIN_GLOSSARY.md (Query rewriting, Standalone question, `QueryRewriter`, Multi-turn case)
-- [ ] docs/decisions/ADR-139 (technique, rewrite only with history, always built with an empty state when off (ADR-138), chat path not `RetrievalService`, original question in prompt and storage, distance to the rewrite, no fallback, hand-written set)
-- [ ] docs/RUNBOOK.md (turning it on, what a 503 from it means, the review command); docs/EVALUATION.md (one line: 6.4.a will run it on the multi-turn set; no scores)
+- [x] docs/features/RAG-6.4/spec.md (acceptance criteria checked off) and `verification.md`
+- [x] docs/ARCHITECTURE.md (flow 5: the step before retrieval, that earlier turns still do not reach the prompt, and that with it on the trace shows the original question and its retrieval time excludes the rewrite; layout: `eval/multi_turn_dataset.json`; boundary "API to Ollama": one more small call per follow-up when on)
+- [x] docs/DOMAIN_GLOSSARY.md (Query rewriting, Standalone question, `QueryRewriter`, Multi-turn case)
+- [x] docs/decisions/ADR-139 (technique, rewrite only with history, always built with an empty state when off (ADR-138), chat path not `RetrievalService`, original question in prompt and storage, distance to the rewrite, no fallback, hand-written set)
+- [x] docs/RUNBOOK.md (turning it on, what a 503 from it means, the review command); docs/EVALUATION.md (one line: 6.4.a will run it on the multi-turn set; no scores)
 
 ## Risks
 | Risk | Impact | Cheapest way to find out early |

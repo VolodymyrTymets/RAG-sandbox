@@ -83,3 +83,16 @@ Rebuilt `api` (`docker compose up -d --build api`) before each check; one-off co
 | first question, no history | `POST /chat/stream` "What is a pipe?" on the same container | `HTTP/1.1 200`: no history read, no rewrite call |
 
 Unit and integration: `test_config.py`, `test_query_rewriter.py` (26), `test_chat_service.py` and `test_http_chat_stream.py` (68 with the new cases), `test_db_chat_history_service.py` (13).
+
+## R5 and the whole change — executed (2026-12-18)
+| Check | Command | Output |
+|-------|---------|--------|
+| multi-turn set against the corpus (AC8) | `uv --directory api run python -m app.cli --review-multi-turn-dataset` | exit 0; `12 cases; 0 with a PROBLEM; reviewed: false.`; 12 lines `Check: ok`; no `WARNING` (digest `74f4474ddc44` matches) |
+| baseline unchanged with the setting off (P2) | the 40 `chunk_id` lists of `docs/features/RAG-6.4.0/verification.md`, after `docker compose up -d --build api` | `cmp before.json after_64.json`: identical (9232 bytes both) |
+| frozen files (AC8) | `git diff --exit-code -- api/openapi.json api/eval/golden_dataset.json api/eval/scores.json api/eval/baseline.json` | no output, exit 0 |
+| `ruff check` / `ruff format` / `mypy` | the command map | all checks passed / 331 files unchanged / no issues in 329 source files |
+| unit suite | `pytest -m "not db and not redis"` | 1587 passed, 407 deselected |
+| everything, with Docker | `pytest` | 1994 passed |
+| OpenAPI (AC9) | `pytest tests/unit/test_openapi_stale.py` | 1 passed (no route or schema changed; not regenerated) |
+
+Read by a person, not a result: the 12 cases were written by the agent from the corpus, so `reviewed` is `false`; a person has to read the sheet before 6.4.a scores against them.
