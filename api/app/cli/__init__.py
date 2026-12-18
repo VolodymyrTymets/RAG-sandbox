@@ -1,5 +1,5 @@
 """Command-line entry points that need the whole app, run as `python -m app.cli`. One module per command:
-`export_openapi`, `publish_corpus`, `consume_documents`, `draft_golden_dataset`, `review_golden_dataset` and `freeze_baseline`."""
+`export_openapi`, `publish_corpus`, `consume_documents`, `draft_golden_dataset`, `review_golden_dataset`, `review_multi_turn_dataset` and `freeze_baseline`."""
 
 import argparse
 from collections.abc import Callable
@@ -15,12 +15,14 @@ from app.cli import (
     freeze_baseline,
     publish_corpus,
     review_golden_dataset,
+    review_multi_turn_dataset,
 )
 from app.config import Settings
 from app.core.events import EventConsumer, EventPublisher, KafkaEventPublisher
 from app.core.llm import create_embeddings
 from app.services.embedding.document_store import DocumentStore
 from app.services.eval.golden_dataset_file import GOLDEN_DATASET_PATH
+from app.services.eval.multi_turn_dataset_file import MULTI_TURN_DATASET_PATH
 
 
 def main(
@@ -60,6 +62,11 @@ def main(
         "--review-golden-dataset",
         action="store_true",
         help="check the golden dataset against the corpus folder and print the sheet to review it from (read-only, needs no Ollama)",
+    )
+    command.add_argument(
+        "--review-multi-turn-dataset",
+        action="store_true",
+        help="check the multi-turn dataset (RAG-6.4) against the corpus folder and print the sheet to review it from (read-only, needs no Ollama)",
     )
     command.add_argument(
         "--freeze-baseline",
@@ -113,6 +120,12 @@ def main(
             parser.error("--check only goes with --export-openapi")
         return review_golden_dataset.review_golden_dataset(
             Settings(), GOLDEN_DATASET_PATH
+        )
+    if options.review_multi_turn_dataset:
+        if options.check:
+            parser.error("--check only goes with --export-openapi")
+        return review_multi_turn_dataset.review_multi_turn_dataset(
+            Settings(), MULTI_TURN_DATASET_PATH
         )
     if options.publish_corpus or options.consume_documents:
         if options.check:

@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.schemas.eval.golden_dataset import GoldenCase, GoldenDataset
+from app.schemas.eval.golden_dataset import GoldenCase, GoldenDataset, GoldenSource
 from app.services.embedding.chunking import MarkdownChunker
 from app.services.embedding.corpus_publisher import CorpusPublisherService
 from app.services.eval.passage_picker import PassagePicker
@@ -82,36 +82,50 @@ class DatasetReviewer:
             for draft in self._chunker.chunk(source_path, text)
         )
 
-    def _review_source(self, case: GoldenCase, known: dict[str, Path]) -> CaseReview:
-        source = case.sources[0]
+    @staticmethod
+    def known_files(corpus_dir: Path) -> dict[str, Path]:
+        """The corpus files by the exact `documents.source_path` a retrieved chunk carries."""
+        return {
+            file.source_path: file.path
+            for file in CorpusPublisherService.list_corpus(corpus_dir)
+        }
+
+    def locate(
+        self, source: GoldenSource, known: dict[str, Path]
+    ) -> tuple[tuple[str, ...], tuple[str, ...], int]:
+        """Whether `source` can be found the way 5.3 looks for it: its problems (none when fine), the passage around it, and the excerpt's line in it.
+
+        Shared by the golden dataset's review and the multi-turn one (RAG-6.4), so the two cannot disagree on what a found source is.
+        """
         # The files ingestion knows, by the exact `documents.source_path` a retrieved chunk carries: a hand-edited path that only
         # resolves to a file (`./p.md`, a symlink, outside the folder) would be a silent recall miss in 5.3.
         path = known.get(source.source_path)
         if path is None:
-            return CaseReview(case, ("the source file is not in the corpus",), (), -1)
+            return ("the source file is not in the corpus",), (), -1
         try:
             text = path.read_text(encoding="utf-8")
         except OSError, UnicodeDecodeError:
-            return CaseReview(case, ("the source file cannot be read",), (), -1)
+            return ("the source file cannot be read",), (), -1
         lines = text.splitlines()
         index = next(
             (number for number, line in enumerate(lines) if source.excerpt in line), -1
         )
         if index < 0:
-            return CaseReview(case, ("the excerpt is not in the source file",), (), -1)
+            return ("the excerpt is not in the source file",), (), -1
         passage, position = self.section(lines, index)
         problems = (
             ()
             if self._in_a_chunk(source.source_path, text, source.excerpt)
             else ("the excerpt is in the file but in no chunk of it",)
         )
-        return CaseReview(case, problems, tuple(passage), position)
+        return problems, tuple(passage), position
+
+    def _review_source(self, case: GoldenCase, known: dict[str, Path]) -> CaseReview:
+        problems, passage, position = self.locate(case.sources[0], known)
+        return CaseReview(case, problems, passage, position)
 
     def check(self, dataset: GoldenDataset, corpus_dir: Path) -> ReviewReport:
-        known = {
-            file.source_path: file.path
-            for file in CorpusPublisherService.list_corpus(corpus_dir)
-        }
+        known = self.known_files(corpus_dir)
         reviews = tuple(
             self._review_source(case, known)
             if case.answerable

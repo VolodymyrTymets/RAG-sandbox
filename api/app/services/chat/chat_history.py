@@ -50,6 +50,14 @@ class StoredMessage:
     sources: list[SourceEntry]
 
 
+@dataclass(frozen=True)
+class StoredTurn:
+    """A question and the answer it got, as stored: what the query rewriting reads (RAG-6.4)."""
+
+    question: str
+    answer: str
+
+
 class ChatHistoryService:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
@@ -135,6 +143,36 @@ class ChatHistoryService:
                 for rank, chunk_id in enumerate(chunk_ids, start=1)
             )
         return session_id
+
+    async def recent_turns(
+        self, account_id: str, session_id: str, n: int
+    ) -> list[StoredTurn]:
+        """The last `n` complete turns of a live chat of this account, oldest first; none for an `n` below 1, with no database call.
+
+        A turn is a question and the answer stored right after it (ADR-124 writes both in one transaction), so a question without an
+        answer is not a turn and is left out. Raises `NotFoundError` for a chat that is not the account's, as `list_messages` does.
+        """
+        if n < 1:
+            return []
+        # Two messages make a turn, so the last 2n rows hold the last n turns.
+        statement = (
+            select(ChatMessage.role, ChatMessage.content)
+            .where(ChatMessage.session_id == session_id, ChatMessage.deleted.is_(False))
+            .order_by(ChatMessage.seq.desc())
+            .limit(2 * n)
+        )
+        async with self._database() as session:
+            await _require_session(session, account_id, session_id)
+            rows = list((await session.execute(statement)).all())
+        turns: list[StoredTurn] = []
+        question: str | None = None
+        for role, content in reversed(rows):
+            if role == ChatMessageRole.USER:
+                question = content
+            elif question is not None:
+                turns.append(StoredTurn(question, content))
+                question = None
+        return turns
 
     async def list_sessions(
         self, account_id: str, params: PageParams

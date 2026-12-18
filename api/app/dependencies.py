@@ -104,6 +104,8 @@ def get_chat_service(
         request.app.state.chat_model,
         settings.retrieval_top_k,
         settings.retrieval_max_distance,
+        # Built once at startup (app/main.py); it has no model while `CHAT_QUERY_REWRITE` is off.
+        request.app.state.query_rewriter,
     )
 
 

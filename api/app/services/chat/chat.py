@@ -12,8 +12,14 @@ from langchain_core.messages import AIMessageChunk, BaseMessage
 
 from app.core.errors import ServiceUnavailableError
 from app.core.health import DEPENDENCY_ERRORS
+from app.services.chat.chat_history import StoredTurn
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT, build_messages
 from app.services.chat.chat_sources import SourceEntry, list_sources
+from app.services.chat.query_rewriter import (
+    QueryRewriter,
+    QueryRewriteUnavailable,
+    QueryRewriting,
+)
 from app.services.chat.retrieval.chunks import RetrievedChunk
 
 logger = logging.getLogger(__name__)
@@ -36,11 +42,34 @@ class ChatService:
         model: ChatModel,
         top_k: int,
         max_distance: float,
+        rewriter: QueryRewriting | None = None,
     ) -> None:
         self._retriever = retriever
         self._model = model
         self._top_k = top_k
         self._max_distance = max_distance
+        # Always there (RAG-6.4, ADR-139): with `CHAT_QUERY_REWRITE` off it has no model, gives the question back and asks for no history.
+        self._rewriter: QueryRewriting = (
+            rewriter if rewriter is not None else QueryRewriter(None, 0)
+        )
+
+    @property
+    def history_turns(self) -> int:
+        """How many earlier turns the rewrite reads; 0 while it is off, so the route reads no history for it."""
+        return self._rewriter.history_turns
+
+    async def standalone_question(
+        self, question: str, turns: Sequence[StoredTurn]
+    ) -> str:
+        """The question to search with: a follow-up made standalone from the earlier turns, or `question` itself (RAG-6.4, ADR-139).
+
+        Only the search reads it: the prompt, the stored turn and the trace keep the user's question. A rewriter that cannot answer is a 503,
+        with no fallback to the raw question, which would make a measured run measure something else (P2).
+        """
+        try:
+            return await self._rewriter.rewrite(question, turns)
+        except QueryRewriteUnavailable as error:
+            raise ServiceUnavailableError from error
 
     async def retrieve(self, question: str) -> list[RetrievedChunk]:
         """The chunks to answer from; none when even the nearest is farther than `max_distance` (ADR-123).

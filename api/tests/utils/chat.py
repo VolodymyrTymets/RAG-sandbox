@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator, Sequence
 from langchain_core.messages import AIMessageChunk, BaseMessage
 
 from app.core.errors import NotFoundError
+from app.services.chat.chat_history import StoredTurn
 from app.services.chat.retrieval.chunks import RetrievedChunk
 
 NEW_SESSION_ID = "chat-1"
@@ -39,6 +40,9 @@ class FakeHistory:
         self.live = True
         # (account_id, session_id, question, answer, chunk_ids) of each stored turn.
         self.turns: list[tuple[str, str | None, str, str, list[str]]] = []
+        # The turns `recent_turns` hands out, and the `n` of each call.
+        self.earlier: list[StoredTurn] = []
+        self.recent_calls: list[int] = []
 
     async def is_live_account(self, account_id: str) -> bool:
         return self.live
@@ -46,6 +50,12 @@ class FakeHistory:
     async def require_session(self, account_id: str, session_id: str) -> None:
         if session_id not in self.sessions:
             raise NotFoundError
+
+    async def recent_turns(
+        self, account_id: str, session_id: str, n: int
+    ) -> list[StoredTurn]:
+        self.recent_calls.append(n)
+        return self.earlier[-n:] if n >= 1 else []
 
     async def record_turn(
         self,

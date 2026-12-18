@@ -19,12 +19,13 @@ from app.core.pagination import PageParams
 from app.models import (
     Account,
     ChatMessage,
+    ChatMessageRole,
     ChatMessageSource,
     ChatSession,
     Chunk,
     Document,
 )
-from app.services.chat.chat_history import ChatHistoryService
+from app.services.chat.chat_history import ChatHistoryService, StoredTurn
 from app.services.chat.chat_sources import SourceEntry
 
 Factory = async_sessionmaker[AsyncSession]
@@ -243,3 +244,71 @@ async def test_two_turns_finishing_at_once_do_not_mix_their_messages(
 
     messages, _total = await service.list_messages(owner, session_id, ALL)
     assert [m.content for m in messages] == ["q0", "a0", "q1", "a1", "q2", "a2"]
+
+
+async def test_the_last_turns_come_back_oldest_first_and_no_more_than_asked(
+    unseeded_session_factory: Factory,
+) -> None:
+    service = ChatHistoryService(unseeded_session_factory)
+    owner = await add_account(unseeded_session_factory)
+    chat = await service.record_turn(owner, None, "q1", "a1", [])
+    for number in (2, 3, 4):
+        await service.record_turn(owner, chat, f"q{number}", f"a{number}", [])
+
+    turns = await service.recent_turns(owner, chat, 3)
+
+    assert turns == [
+        StoredTurn("q2", "a2"),
+        StoredTurn("q3", "a3"),
+        StoredTurn("q4", "a4"),
+    ]
+
+
+async def test_a_chat_with_fewer_turns_than_asked_gives_all_of_them(
+    unseeded_session_factory: Factory,
+) -> None:
+    service = ChatHistoryService(unseeded_session_factory)
+    owner = await add_account(unseeded_session_factory)
+    chat = await service.record_turn(owner, None, "q1", "a1", [])
+
+    assert await service.recent_turns(owner, chat, 5) == [StoredTurn("q1", "a1")]
+
+
+async def test_a_question_without_a_stored_answer_is_not_a_turn(
+    unseeded_session_factory: Factory,
+) -> None:
+    service = ChatHistoryService(unseeded_session_factory)
+    owner = await add_account(unseeded_session_factory)
+    chat = await service.record_turn(owner, None, "q1", "a1", [])
+    async with unseeded_session_factory() as session, session.begin():
+        session.add(
+            ChatMessage(session_id=chat, role=ChatMessageRole.USER, content="alone")
+        )
+
+    assert await service.recent_turns(owner, chat, 3) == [StoredTurn("q1", "a1")]
+
+
+async def test_the_turns_of_another_account_s_chat_or_a_deleted_one_are_not_found(
+    unseeded_session_factory: Factory,
+) -> None:
+    service = ChatHistoryService(unseeded_session_factory)
+    owner = await add_account(unseeded_session_factory)
+    other = await add_account(unseeded_session_factory)
+    theirs = await service.record_turn(other, None, "q", "a", [])
+    removed = await service.record_turn(owner, None, "q", "a", [])
+    async with unseeded_session_factory() as session, session.begin():
+        chat = await session.get_one(ChatSession, removed)
+        chat.deleted = True
+
+    for session_id in (theirs, removed, "no-such-chat"):
+        with pytest.raises(NotFoundError):
+            await service.recent_turns(owner, session_id, 3)
+
+
+async def test_asking_for_no_turns_reads_nothing(
+    unseeded_session_factory: Factory,
+) -> None:
+    service = ChatHistoryService(unseeded_session_factory)
+    owner = await add_account(unseeded_session_factory)
+
+    assert await service.recent_turns(owner, "no-such-chat", 0) == []

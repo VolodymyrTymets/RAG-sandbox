@@ -1,0 +1,280 @@
+{
+  "meta": {
+    "schema_version": 1,
+    "corpus_digest": "74f4474ddc44a986eb6a221d0c299da50589647e2ff9b21c534ad874133e99fd",
+    "reviewed": false,
+    "note": "Written by hand for RAG-6.4 (the history, the follow-up, the expected answer and the excerpt); reviewed stays false until a person has read every case."
+  },
+  "cases": [
+    {
+      "id": "m001",
+      "history": [
+        {
+          "question": "What is a guard in NestJS?",
+          "answer": "A guard is a class annotated with @Injectable() that implements CanActivate. It decides whether a request is handled by the route handler."
+        }
+      ],
+      "question": "How do I apply it to a single method only?",
+      "expected_answer": "Use the @UseGuards() decorator at the method level instead of on the controller.",
+      "sources": [
+        {
+          "source_path": "guards.md",
+          "headings": [
+            "Guards",
+            "Authorization guard",
+            "Execution context",
+            "Binding guards"
+          ],
+          "excerpt": "The construction above attaches the guard to every handler declared by this controller. To apply the guard to a single method only, use the `@UseGuards()` decorator at the **method level**."
+        }
+      ]
+    },
+    {
+      "id": "m002",
+      "history": [
+        {
+          "question": "What is a guard in NestJS?",
+          "answer": "A guard is a class annotated with @Injectable() that implements CanActivate. It decides whether a request is handled by the route handler."
+        }
+      ],
+      "question": "Can it be registered for the whole application?",
+      "expected_answer": "Yes. Call useGlobalGuards() on the Nest application instance.",
+      "sources": [
+        {
+          "source_path": "guards.md",
+          "headings": [
+            "Guards",
+            "Authorization guard",
+            "Execution context",
+            "Binding guards"
+          ],
+          "excerpt": "To set up a global guard, use the `useGlobalGuards()` method of the Nest application instance:"
+        }
+      ]
+    },
+    {
+      "id": "m003",
+      "history": [
+        {
+          "question": "What is a pipe in NestJS?",
+          "answer": "A pipe is a class annotated with @Injectable() that implements PipeTransform. It transforms or validates the input of a route handler."
+        }
+      ],
+      "question": "What method must it implement?",
+      "expected_answer": "Every pipe must implement the transform() method of the PipeTransform interface; it has two parameters.",
+      "sources": [
+        {
+          "source_path": "pipes.md",
+          "headings": [
+            "Pipes",
+            "Built-in pipes",
+            "Binding pipes",
+            "Custom pipes"
+          ],
+          "excerpt": "Every pipe must implement the `transform()` method to fulfill the `PipeTransform` interface contract. This method has two parameters:"
+        }
+      ]
+    },
+    {
+      "id": "m004",
+      "history": [
+        {
+          "question": "What is a pipe in NestJS?",
+          "answer": "A pipe is a class annotated with @Injectable() that implements PipeTransform. It transforms or validates the input of a route handler."
+        }
+      ],
+      "question": "What happens if it cannot convert the parameter?",
+      "expected_answer": "An exception is thrown before the route handler is called, so the handler only ever receives a valid value.",
+      "sources": [
+        {
+          "source_path": "pipes.md",
+          "headings": [
+            "Pipes",
+            "Built-in pipes",
+            "Binding pipes"
+          ],
+          "excerpt": "This guarantees one of two outcomes: either the parameter received by `findOne()` is a number (as `this.catsService.findOne()` expects), or an exception is thrown before the route handler is called."
+        }
+      ]
+    },
+    {
+      "id": "m005",
+      "history": [
+        {
+          "question": "What is an interceptor in NestJS?",
+          "answer": "An interceptor is a class annotated with @Injectable() that implements NestInterceptor and can add logic before and after a handler runs."
+        }
+      ],
+      "question": "How do I attach it to a controller or a single method?",
+      "expected_answer": "Use the @UseInterceptors() decorator; like pipes and guards it can be controller-scoped, method-scoped or global.",
+      "sources": [
+        {
+          "source_path": "interceptors.md",
+          "headings": [
+            "Interceptors",
+            "Basics",
+            "Execution context",
+            "Binding interceptors"
+          ],
+          "excerpt": "To set up the interceptor, use the `@UseInterceptors()` decorator. Like [pipes](/pipes) and [guards](/guards), interceptors can be controller-scoped, method-scoped, or global-scoped."
+        }
+      ]
+    },
+    {
+      "id": "m006",
+      "history": [
+        {
+          "question": "What is an interceptor in NestJS?",
+          "answer": "An interceptor is a class annotated with @Injectable() that implements NestInterceptor and can add logic before and after a handler runs."
+        }
+      ],
+      "question": "Can I pass an instance of it instead of the class?",
+      "expected_answer": "Yes. Passing the class leaves instantiation to the framework and enables dependency injection, but an in-place instance can be passed too.",
+      "sources": [
+        {
+          "source_path": "interceptors.md",
+          "headings": [
+            "Interceptors",
+            "Basics",
+            "Execution context",
+            "Binding interceptors"
+          ],
+          "excerpt": "Note that we passed the `LoggingInterceptor` class (instead of an instance), leaving responsibility for instantiation to the framework and enabling dependency injection. As with pipes, guards, and exception filters, you can also pass an in-place instance:"
+        }
+      ]
+    },
+    {
+      "id": "m007",
+      "history": [
+        {
+          "question": "How do I return an error from a route handler in NestJS?",
+          "answer": "Throw the built-in HttpException from @nestjs/common inside the handler."
+        }
+      ],
+      "question": "Which argument sets the HTTP status code?",
+      "expected_answer": "The second constructor argument, status, which should be a valid HTTP status code; best practice is the HttpStatus enum.",
+      "sources": [
+        {
+          "source_path": "exception-filters.md",
+          "headings": [
+            "Exception filters",
+            "Throwing standard exceptions"
+          ],
+          "excerpt": "The second constructor argument, `status`, should be a valid HTTP status code. Best practice is to use the `HttpStatus` enum imported from `@nestjs/common`."
+        }
+      ]
+    },
+    {
+      "id": "m008",
+      "history": [
+        {
+          "question": "What injection scopes can a provider have?",
+          "answer": "A provider can be DEFAULT (a singleton), REQUEST (one instance per request) or TRANSIENT (one instance per consumer)."
+        }
+      ],
+      "question": "Which of them is the default?",
+      "expected_answer": "The singleton scope is the default and does not need to be declared; Scope.DEFAULT declares it explicitly.",
+      "sources": [
+        {
+          "source_path": "fundamentals/provider-scopes.md",
+          "headings": [
+            "Injection scopes",
+            "Provider scope",
+            "Usage"
+          ],
+          "excerpt": "Singleton scope is the default and doesn't need to be declared. If you want to declare a provider as singleton-scoped explicitly, use the `Scope.DEFAULT` value for the `scope` property."
+        }
+      ]
+    },
+    {
+      "id": "m009",
+      "history": [
+        {
+          "question": "What injection scopes can a provider have?",
+          "answer": "A provider can be DEFAULT (a singleton), REQUEST (one instance per request) or TRANSIENT (one instance per consumer)."
+        },
+        {
+          "question": "What does the REQUEST scope do?",
+          "answer": "It creates a new instance of the provider for each incoming request and discards it when the request finishes."
+        }
+      ],
+      "question": "What happens to a controller that depends on such a provider?",
+      "expected_answer": "The REQUEST scope bubbles up the injection chain, so that controller becomes request-scoped too.",
+      "sources": [
+        {
+          "source_path": "fundamentals/provider-scopes.md",
+          "headings": [
+            "Injection scopes",
+            "Provider scope",
+            "Usage",
+            "Scope hierarchy"
+          ],
+          "excerpt": "The `REQUEST` scope bubbles up the injection chain. A controller that depends on a request-scoped provider is itself request-scoped."
+        }
+      ]
+    },
+    {
+      "id": "m010",
+      "history": [
+        {
+          "question": "What is a module in NestJS?",
+          "answer": "A module is a class annotated with @Module() whose metadata Nest uses to organize the application structure."
+        }
+      ],
+      "question": "Can its providers be used by other modules by default?",
+      "expected_answer": "No. A module encapsulates its providers: only those it exports form its public interface.",
+      "sources": [
+        {
+          "source_path": "modules.md",
+          "headings": [
+            "Modules"
+          ],
+          "excerpt": "A module **encapsulates** its providers by default: you can inject only providers that are part of the current module or that are explicitly exported by an imported module. A module's exported providers form its public interface, or API."
+        }
+      ]
+    },
+    {
+      "id": "m011",
+      "history": [
+        {
+          "question": "What is a controller in NestJS?",
+          "answer": "A controller is a class that handles incoming requests and sends responses back to the client."
+        }
+      ],
+      "question": "How does Nest know which one handles a request?",
+      "expected_answer": "The routing mechanism determines which controller handles each request.",
+      "sources": [
+        {
+          "source_path": "controllers.md",
+          "headings": [
+            "Controllers"
+          ],
+          "excerpt": "A controller's purpose is to handle specific requests for the application. The **routing** mechanism determines which controller handles each request. A controller often has multiple routes, and each route can perform a different action."
+        }
+      ]
+    },
+    {
+      "id": "m012",
+      "history": [
+        {
+          "question": "What lifecycle events does NestJS have?",
+          "answer": "Hooks such as OnModuleInit, OnApplicationBootstrap and the shutdown hooks run at stages of the application's life."
+        }
+      ],
+      "question": "How do I enable the shutdown ones?",
+      "expected_answer": "Shutdown hook listeners are off by default; enable them by calling enableShutdownHooks().",
+      "sources": [
+        {
+          "source_path": "fundamentals/lifecycle-events.md",
+          "headings": [
+            "Lifecycle Events",
+            "Lifecycle sequence",
+            "Lifecycle events",
+            "Application shutdown"
+          ],
+          "excerpt": "Shutdown hook listeners consume system resources, so they are disabled by default. To use shutdown hooks, you **must enable listeners** by calling `enableShutdownHooks()`:"
+        }
+      ]
+    }
+  ]
+}
