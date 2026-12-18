@@ -17,14 +17,14 @@ behaviour change, so run 0 and the floor stay valid (P2).
   `scores.json`, `baseline.json`, the golden dataset; query rewriting (6.4); a new technique; a new dependency.
 
 ## Acceptance criteria
-- [ ] AC1 For the 5 RAG-3.6 sample questions, the `chunk_id` lists of `search(q, 5)` are equal before and after, in `vector` and `hybrid`, each with multi-query and rerank off and on
+- [x] AC1 For the 5 RAG-3.6 sample questions, the `chunk_id` lists of `search(q, 5)` are equal before and after, in `vector` and `hybrid`, each with multi-query and rerank off and on
       (on, with a fake expander and a fake reranker).
-- [ ] AC2 No test assertion is edited, weakened or deleted (B3); a test may change its import path or the name of the object it builds, nothing else.
-- [ ] AC3 `RetrievalService.mode`, `rrf_k`, `candidates`, `rerank_candidates`, `expander`, `reranker`, `from_settings(...)` and its `RuntimeError` on a disagreeing setting keep their
+- [x] AC2 No test assertion is edited, weakened or deleted (B3); a test may change its import path or the name of the object it builds, nothing else.
+- [x] AC3 `RetrievalService.mode`, `rrf_k`, `candidates`, `rerank_candidates`, `expander`, `reranker`, `from_settings(...)` and its `RuntimeError` on a disagreeing setting keep their
       signatures and values, so the eval's `RunSettings` and `scores.json` / `baseline.json` stay byte for byte.
-- [ ] AC4 A technique that is off is not built and not called: with multi-query off no expander is touched, with rerank off no reranker is touched.
+- [x] AC4 A technique that is off is not built and not called: with multi-query off no expander is touched, with rerank off no reranker is touched.
 - [ ] AC5 All retriever code is in the folder `api/app/services/chat/retrieval/`, each strategy class in its own module, and `retrieval/service.py` is under 200 lines (maintainer, 2026-12-18; the short session stays in the service).
-- [ ] AC6 `ruff`, `format`, `mypy`, the unit suite and `pytest` pass; `api/openapi.json` is unchanged.
+- [x] AC6 `ruff`, `format`, `mypy`, the unit suite and `pytest` pass; `api/openapi.json` is unchanged.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

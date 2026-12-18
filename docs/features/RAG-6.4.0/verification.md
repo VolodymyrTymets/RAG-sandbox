@@ -407,3 +407,17 @@ Stack rebuilt from the tree of this commit (`import app.services.chat.retrieval.
 `retrieval/planning.py`: `MultiQueryPlanning` (`queries`, `merge`; the former `_variant_queries` and `_fuse_variants`, the same code). The service builds it inside `__init__` only when `expander` is not `None`; its `expander=` keyword and `expander` property are unchanged,
 and a read-only `planning` property is added. Existing multi-query, provider and integration tests pass unedited. New `tests/unit/test_retrieval_planning.py` (off builds none; on builds `MultiQueryPlanning` and the expander is not called by building it).
 Stack rebuilt from the tree of this commit (`planning.py` loads in the container), the script rerun: **all 8 lists byte-identical to the "before"**. `ruff`, `format`, `mypy` clean; `tests/unit` and the retrieval integration tests: 1334 passed. `service.py` is 224 lines.
+
+## R5 — rescoring strategy
+`retrieval/rescoring.py`: `CrossEncoderRescoring` (`pool`, `order`, `rescore`; the rerank call and `rerank_order` moved in, the `len(chunks) < 2` shortcut kept). Built in `__init__` only when a reranker is given; `reranker=` and its property are unchanged; `rerank_order` stays on the service as a delegate.
+New `tests/unit/test_retrieval_rescoring.py` (off builds none and `reranker` is `None`; on builds `CrossEncoderRescoring` around the app's own client; the pool is `max(k, candidates)`). `RetrievedChunk.from_row` took the row-to-chunk mapping out of `search`.
+
+## R6 — nothing moved (final tree of the last commit)
+- Stack rebuilt from the final tree; the script rerun: **all 8 lists (40 id lists) byte-identical to the "before"** (`cmp`), also after R2, R3, R4 and R5. `git diff HEAD -- api/eval api/openapi.json`: empty (golden dataset, `scores.json`, `baseline.json`, openapi untouched).
+- `uv --directory api run ruff check .`: All checks passed. `ruff format --check .`: 325 files already formatted. `mypy`: no issues in 321 source files.
+- `uv --directory api run pytest -m "not db and not redis"`: 1519 passed, 402 deselected. `uv --directory api run pytest` (with Docker): **1921 passed** in 107 s.
+- Executed through the rebuilt stack. The stack's own `api` has `RETRIEVAL_RERANK=true` from `api/.env.development` and no host `llama-server` is running, so `/search` and the chat are 503 with `reranker unreachable: ConnectError` in the log: the unchanged no-fallback path of ADR-135, now through `rescoring.py`.
+  A one-off container (`docker compose run -d --rm --no-deps -e RETRIEVAL_RERANK=false -p 127.0.0.1:3011:3001 api`, nothing edited in `api/.env.development`, stopped afterwards):
+  `POST /api/v1/search` "What is a guard and how does it decide whether a request is handled?" with `top_k` 3 -> `guards.md`, `recipes/passport.md`, `guards.md`; `POST /api/v1/chat/stream` "What injection scopes can a provider have?" -> 20 `token` events, one `sources`
+  (`fundamentals/provider-scopes.md`, headings "Injection scopes" / "Provider scope"), one `done`; "What is the best pizza topping?" -> "not found in the docs"; the api log holds no question text (searched for "pizza": 0).
+- **AC5 not met as written:** `retrieval/service.py` is 209 lines, not under 200 (the plan allowed a stop here, B4). What remains is the constructor with its comments, `from_settings`, the properties the tests and the eval read, `search`, `_embed_query` and the three delegating statics. Moving the row mapping onto `RetrievedChunk` took it from 233 to 209.
