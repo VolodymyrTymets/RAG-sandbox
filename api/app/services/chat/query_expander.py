@@ -40,6 +40,15 @@ class StructuredModel(Protocol):
     async def ainvoke(self, prompt: str, /) -> object: ...
 
 
+class QueryExpanding(Protocol):
+    """What `RetrievalService` needs of an expander; tests pass a fake with the same two members."""
+
+    @property
+    def variants(self) -> int: ...
+
+    async def expand(self, question: str) -> list[str]: ...
+
+
 class QueryExpansionUnavailable(Exception):
     """The model could not be reached, or its reply holds no usable variant. The search maps it to a 503."""
 
