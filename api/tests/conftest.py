@@ -22,7 +22,12 @@ from utils.db import (
     new_postgres,
     resolve_server_url,
 )
-from utils.markers import UnplacedTestError, eval_requested, markers_for
+from utils.markers import (
+    UnplacedTestError,
+    eval_requested,
+    file_requested,
+    markers_for,
+)
 from utils.queue import FakeQueue
 from utils.redis import (
     TEST_REDIS_DATABASE,
@@ -38,6 +43,8 @@ from app.main import create_app
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TESTS_ROOT = REPO_ROOT / "tests"
 EVAL_ROOT = TESTS_ROOT / "eval"
+# Collected only when its own file is named, never by the folder (RAG-6.4.a, ADR-140): a full run is the two modules of ADR-131.
+BY_FILE_ONLY = (EVAL_ROOT / "test_eval_multi_turn.py",)
 
 
 def pytest_configure() -> None:
@@ -53,6 +60,8 @@ def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool 
     if path == EVAL_ROOT or EVAL_ROOT in path.parents:
         params = config.invocation_params
         if not eval_requested(params.args, params.dir, EVAL_ROOT):
+            return True
+        if path in BY_FILE_ONLY and not file_requested(params.args, params.dir, path):
             return True
     return None
 

@@ -30,13 +30,16 @@ from app.core.db import create_engine, create_session_factory
 from app.core.llm import create_embeddings, forbid_cloud_tracing
 from app.core.rerank import Reranker, create_reranker
 from app.schemas.eval.golden_dataset import GoldenDataset
+from app.schemas.eval.multi_turn_dataset import MultiTurnDataset
 from app.services.chat.query_expander import QueryExpander
+from app.services.chat.query_rewriter import QueryRewriter
 from app.services.chat.retrieval.service import RetrievalService
 from app.services.embedding.corpus_publisher import CorpusPublisherService
 from app.services.eval.golden_dataset_file import (
     GOLDEN_DATASET_PATH,
     GoldenDatasetFile,
 )
+from app.services.eval.multi_turn_dataset_file import MultiTurnDatasetFile
 from app.services.eval.passage_picker import PassagePicker
 from app.services.eval.score_history_file import ScoreHistoryFile
 
@@ -102,6 +105,27 @@ def golden_dataset(eval_settings: Settings, progress: Progress) -> GoldenDataset
     )
     progress.phase(
         f"dataset: {len(dataset.cases)} cases, reviewed, corpus digest matches"
+    )
+    return dataset
+
+
+@pytest.fixture(scope="session")
+def multi_turn_dataset(eval_settings: Settings, progress: Progress) -> MultiTurnDataset:
+    """The multi-turn set (RAG-6.4.a), checked as the golden dataset is: read by a person, and drafted on this corpus (P2, ADR-140).
+
+    Only `test_eval_multi_turn.py` asks for it, and it lists it before every fixture that ingests, so an unread set stops the run
+    before the minutes of embedding.
+    """
+    dataset = MultiTurnDatasetFile.load()
+    assert dataset.meta.reviewed is True, (
+        "the multi-turn dataset is not reviewed: read `python -m app.cli --review-multi-turn-dataset` and set reviewed to true (RAG-6.4.a)"
+    )
+    assert (
+        PassagePicker.corpus_digest(eval_settings.corpus_dir)
+        == dataset.meta.corpus_digest
+    ), "the corpus folder is not the one the multi-turn dataset was written on"
+    progress.phase(
+        f"multi-turn dataset: {len(dataset.cases)} cases, reviewed, corpus digest matches"
     )
     return dataset
 
@@ -203,6 +227,14 @@ async def reranker(ingested_settings: Settings) -> AsyncIterator[Reranker | None
 def query_expander(ingested_settings: Settings) -> QueryExpander | None:
     """The expander the settings ask for (None while RETRIEVAL_MULTI_QUERY is off): the chat model at temperature 0 on the local Ollama (ADR-137)."""
     return QueryExpander.from_settings(ingested_settings)
+
+
+@pytest.fixture
+def query_rewriter(ingested_settings: Settings) -> QueryRewriter:
+    """The rewriter of the app with the technique on, whatever `CHAT_QUERY_REWRITE` says: the model, the temperature and the history length are the app's (ADR-139)."""
+    return QueryRewriter.from_settings(
+        ingested_settings.model_copy(update={"chat_query_rewrite": True})
+    )
 
 
 @pytest.fixture
