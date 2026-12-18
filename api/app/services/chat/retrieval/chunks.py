@@ -1,7 +1,9 @@
 """What every part of the retrieval hands to the next. Task: RAG-6.4.0 (moved from `retrieval.py`; RAG-4.2, ADR-117)."""
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Self
+
+from sqlalchemy import Row
 
 # One row of the chunk queries: id, content, metadata, source path, cosine distance.
 ChunkRow = tuple[str, str, dict[str, Any], str, float]
@@ -17,6 +19,16 @@ class RetrievedChunk:
     content: str
     # Cosine distance to the question: 0 is the same direction, and a larger value is a weaker match.
     distance: float
+
+    @classmethod
+    def from_row(cls, row: Row[ChunkRow]) -> Self:
+        return cls(
+            chunk_id=row.id,
+            source_path=row.source_path,
+            headings=headings_of(row.chunk_metadata),
+            content=row.content,
+            distance=row.distance,
+        )
 
 
 def headings_of(metadata: dict[str, object]) -> tuple[str, ...]:

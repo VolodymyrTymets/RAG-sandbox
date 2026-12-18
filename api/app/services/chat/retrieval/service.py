@@ -1,16 +1,11 @@
-"""Find the chunks nearest to a question. Task: RAG-4.2 (ADR-117); the hybrid mode is RAG-6.1 (ADR-134).
+"""Find the chunks that best answer a question. Task: RAG-4.2 (ADR-117); one module per technique since RAG-6.4.0 (ADR-138).
 
 The service owns a short session per search instead of taking the request's: the chat route streams for as long as the
 model generates, and a request session stays open until the stream ends, so it would hold a pooled connection that long.
 This departs from "a service is a class over an `AsyncSession`", as `HealthService` does (ADR-110).
 
-Multi-query (RAG-6.3, ADR-137) is a step on top of the mode: the question and a few rewordings of it, written by the chat model, are each ranked
-with the mode, and the rankings are fused. Off, nothing below it changes.
-
-Two modes. `vector` is the baseline of run 0: the chunks nearest to the question's embedding. `hybrid` also asks Postgres
-full-text search for the chunks that hold the question's words, and merges the two rankings by reciprocal rank fusion (RRF).
-The keyword leg is `ts_rank_cd` over a stored `tsvector`, which is not BM25 (no inverse document frequency, no length
-normalisation); ADR-134 says what that costs.
+It embeds the question and runs the stages that are enabled: the first-stage ranking (`ranking.py`: `vector`, the baseline of run 0, or
+`hybrid`, ADR-134), query planning (`planning.py`: multi-query, ADR-137) and rescoring (`rescoring.py`: reranking, ADR-135).
 """
 
 import logging
@@ -25,12 +20,17 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.config import RetrievalMode, Settings
 from app.core.errors import ServiceUnavailableError
 from app.core.health import DEPENDENCY_ERRORS
-from app.core.rerank import Reranker, RerankUnavailable
+from app.core.rerank import Reranker
 from app.services.chat.query_expander import QueryExpanding
-from app.services.chat.retrieval.chunks import ChunkRow, RetrievedChunk, headings_of
+from app.services.chat.retrieval.chunks import ChunkRow, RetrievedChunk
 from app.services.chat.retrieval.planning import MultiQueryPlanning
 from app.services.chat.retrieval.ranking import HybridRanking, VectorRanking, fuse
-from app.services.chat.retrieval.strategies import FirstStageRanking, QueryPlanning
+from app.services.chat.retrieval.rescoring import CrossEncoderRescoring
+from app.services.chat.retrieval.strategies import (
+    FirstStageRanking,
+    QueryPlanning,
+    Rescoring,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +68,12 @@ class RetrievalService:
         # `RETRIEVAL_RERANK` and `RETRIEVAL_RERANK_CANDIDATES` (ADR-135). No reranker is the baseline: nothing below changes.
         self._reranker = reranker
         self._rerank_candidates = rerank_candidates
+        # Built only when reranking is on: with it off no rescoring object exists and no reranker is called (AC4).
+        self._rescoring: Rescoring | None = (
+            None
+            if reranker is None
+            else CrossEncoderRescoring(reranker, rerank_candidates)
+        )
         # `RETRIEVAL_MULTI_QUERY` (ADR-137). No expander is the baseline: the question is embedded and ranked once.
         self._expander = expander
         # Built only when multi-query is on: with it off no planning object exists and nothing of it is called (AC4).
@@ -124,6 +130,10 @@ class RetrievalService:
         return self._planning
 
     @property
+    def rescoring(self) -> Rescoring | None:
+        return self._rescoring
+
+    @property
     def rrf_k(self) -> int:
         return self._rrf_k
 
@@ -144,28 +154,18 @@ class RetrievalService:
         return self._reranker
 
     async def search(self, question: str, k: int) -> list[RetrievedChunk]:
-        """The `k` live chunks of live documents that best answer `question`, best first.
-
-        `vector` mode: the nearest by cosine distance. `hybrid` mode: the best by reciprocal rank fusion of that
-        ranking and the keyword one; each chunk still carries its cosine distance, which the chat's limit reads.
+        """The `k` live chunks of live documents that best answer `question`, best first, each with its cosine distance (the chat's limit reads it).
 
         Ollama or Postgres being unreachable is a 503. Anything else is a bug and propagates as one (ADR-110): a vector
         of the wrong length (the embedding model and `VECTOR_DIMENSION` disagree) raises `RuntimeError`, and a database
         error that is not a lost connection is not mapped either. The log names the class of the error, never the question.
-
-        With multi-query (ADR-137), the question and each rewording of it are ranked with the mode over the same pool and the rankings are fused by
-        reciprocal rank fusion; each chunk's distance is still the one to the question, so the chat's limit reads what it always read. A model that
-        cannot write the rewordings is a 503: no fallback to the single-question search, which would make a measured run measure something else.
-
-        With a reranker, the mode gives a pool of `max(k, rerank_candidates)` chunks, a cross-encoder rescores them against the
-        question, and the best `k` come back, each still with its cosine distance. A reranker that does not answer is a 503: no
-        fallback to the first-stage order, which would make a measured run measure something else (ADR-135).
+        A model or reranker that does not answer is a 503 too, with no fallback to the plainer search (ADR-135, ADR-137).
         """
         vector = await self._embed_query(question)
         queries = (
             [] if self._planning is None else await self._planning.queries(question)
         )
-        pool = k if self._reranker is None else max(k, self._rerank_candidates)
+        pool = k if self._rescoring is None else self._rescoring.pool(k)
         try:
             async with self._session_factory() as session:
                 rows = await self._ranking.rank(session, question, vector, pool)
@@ -176,26 +176,11 @@ class RetrievalService:
         except _DATABASE_DOWN as error:
             logger.warning("database is down: %s", type(error).__name__)
             raise ServiceUnavailableError from error
-        chunks = [
-            RetrievedChunk(
-                chunk_id=row.id,
-                source_path=row.source_path,
-                headings=headings_of(row.chunk_metadata),
-                content=row.content,
-                distance=row.distance,
-            )
-            for row in rows
-        ]
-        if self._reranker is None or len(chunks) < 2:
+        chunks = [RetrievedChunk.from_row(row) for row in rows]
+        if self._rescoring is None:
             return chunks[:k]
         # The session is closed: a slow reranker must not hold a database connection.
-        try:
-            scores = await self._reranker.score(
-                question, [chunk.content for chunk in chunks]
-            )
-        except RerankUnavailable as error:
-            raise ServiceUnavailableError from error
-        return [chunks[index] for index in self.rerank_order(scores, k)]
+        return await self._rescoring.rescore(question, chunks, k)
 
     async def _embed_query(self, text: str) -> list[float]:
         try:
@@ -211,8 +196,8 @@ class RetrievalService:
 
     @staticmethod
     def rerank_order(scores: Sequence[float], k: int) -> list[int]:
-        """The positions of the `k` highest scores, best first; equal scores keep their first-stage order."""
-        return sorted(range(len(scores)), key=lambda index: (-scores[index], index))[:k]
+        """The positions of the `k` highest scores, best first (moved to `retrieval/rescoring.py`; the tests call it here)."""
+        return CrossEncoderRescoring.order(scores, k)
 
     @staticmethod
     def fuse(rankings: Sequence[Sequence[str]], k: int, rrf_k: int) -> list[str]:

@@ -43,6 +43,8 @@ class QueryPlanning(Protocol):
 class Rescoring(Protocol):
     """Reorders the pool the earlier stages gave and keeps the best `k` (reranking, ADR-135)."""
 
+    def pool(self, k: int) -> int: ...
+
     async def rescore(
         self, question: str, chunks: list[RetrievedChunk], k: int
     ) -> list[RetrievedChunk]: ...
