@@ -3,7 +3,12 @@
 from pathlib import Path
 
 import pytest
-from utils.markers import UnplacedTestError, eval_requested, markers_for
+from utils.markers import (
+    UnplacedTestError,
+    eval_requested,
+    file_requested,
+    markers_for,
+)
 
 
 @pytest.mark.parametrize(
@@ -101,4 +106,37 @@ def test_eval_tests_are_collected_only_on_a_path_into_their_folder(
     requested = eval_requested(arguments, Path("/repo/api"), EVAL_DIR)
 
     # Assert
+    assert requested is expected
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        (["tests/eval"], False),
+        ([], False),
+        (["tests/eval/test_eval_search.py"], False),
+        (["tests/eval/test_eval_multi_turn.py"], True),
+        (["tests/eval/test_eval_multi_turn.py::test_x", "-q"], True),
+        (["-q", "/repo/api/tests/eval/test_eval_multi_turn.py"], True),
+        (["-m", "eval", "tests/eval"], False),
+    ],
+    ids=[
+        "folder",
+        "no-argument",
+        "another-file",
+        "the-file",
+        "node-id",
+        "absolute-path",
+        "marker-and-folder",
+    ],
+)
+def test_a_module_for_one_file_runs_only_when_that_file_is_named(
+    arguments: list[str], expected: bool
+) -> None:
+    requested = file_requested(
+        arguments,
+        Path("/repo/api"),
+        Path("/repo/api/tests/eval/test_eval_multi_turn.py"),
+    )
+
     assert requested is expected

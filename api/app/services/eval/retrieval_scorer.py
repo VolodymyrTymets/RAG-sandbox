@@ -85,15 +85,24 @@ class RetrievalScorer:
         )
 
     @staticmethod
-    def _score_case(case: GoldenCase, chunks: Sequence[RetrievedChunk]) -> CaseScore:
-        """The rank (position, from 1, of the first right chunk: the first counts when an excerpt sits in two neighbours, ADR-128) and the count of right chunks."""
-        source = case.sources[0]
+    def rank_of(
+        source: GoldenSource, chunks: Sequence[RetrievedChunk]
+    ) -> tuple[int | None, int]:
+        """The rank (position, from 1, of the first right chunk: the first counts when an excerpt sits in two neighbours, ADR-128) and the count of right chunks.
+
+        Public because the multi-turn scorer (RAG-6.4.a, ADR-140) matches by the same rule: one rule, not two.
+        """
         right = [
             position
             for position, chunk in enumerate(chunks, start=1)
             if RetrievalScorer._is_right(chunk, source)
         ]
-        return CaseScore(case, right[0] if right else None, len(right))
+        return (right[0] if right else None), len(right)
+
+    @staticmethod
+    def _score_case(case: GoldenCase, chunks: Sequence[RetrievedChunk]) -> CaseScore:
+        rank, right = RetrievalScorer.rank_of(case.sources[0], chunks)
+        return CaseScore(case, rank, right)
 
     async def score(self, dataset: GoldenDataset) -> RetrievalReport:
         """Searches once per answerable case, one after the other, so the order and the load are the same every run."""

@@ -58,3 +58,17 @@ def eval_requested(
         if target == eval_dir or eval_dir in target.parents:
             return True
     return False
+
+
+def file_requested(arguments: Sequence[str], invocation_dir: Path, file: Path) -> bool:
+    """True when a command-line argument names `file` itself (`tests/eval/test_x.py`, `tests/eval/test_x.py::test_y`), not only its folder.
+
+    For a module that must not run in a full `pytest tests/eval` (RAG-6.4.a, ADR-140): a failed test of it would cost a full run its
+    score entry (ADR-131).
+    """
+    for argument in arguments:
+        if argument.startswith("-"):
+            continue
+        if (invocation_dir / argument.split("::")[0]).resolve() == file:
+            return True
+    return False

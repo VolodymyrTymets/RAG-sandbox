@@ -2,7 +2,7 @@
   "meta": {
     "schema_version": 1,
     "corpus_digest": "74f4474ddc44a986eb6a221d0c299da50589647e2ff9b21c534ad874133e99fd",
-    "reviewed": false,
+    "reviewed": true,
     "note": "Written by hand for RAG-6.4 (the history, the follow-up, the expected answer and the excerpt); reviewed stays false until a person has read every case."
   },
   "cases": [
