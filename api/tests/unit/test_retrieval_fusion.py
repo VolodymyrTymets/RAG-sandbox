@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.services.chat.retrieval import RetrievalService
+from app.services.chat.retrieval.service import RetrievalService
 
 RRF_K = 60
 

@@ -389,3 +389,10 @@ Lists (`before.json`, the script's output):
  ]
 }
 ```
+
+## R2 — the folder, shared types and extension points (commit after `538ebd7`)
+`retrieval.py` moved to `retrieval/service.py` (`git mv`), `retrieval/chunks.py` (`RetrievedChunk`, `headings_of`, `ChunkRow`), `retrieval/strategies.py` (the three `Protocol`s) and a docstring-only `__init__.py` added;
+28 importers rewritten to the full module paths (the first name `types.py` shadowed the standard library when Python ran from that folder, so it is `chunks.py`). Stack rebuilt from this tree
+(`docker compose up -d --build api`; `import app.services.chat.retrieval.service` shows `/app/app/services/chat/retrieval/service.py`). The same script rerun: **all 8 lists byte-identical to the "before"** (`cmp`).
+`ruff check`, `ruff format --check`, `mypy` (315 files) clean; `pytest -m "not db and not redis"`: 1509 passed; `tests/integration/db/test_db_retrieval_service.py`, `test_revision_chunks_fts.py`, `test_feature_layout.py`: 119 passed.
+`service.py` is 337 lines at this point; the strategy code leaves it in R3 to R5.

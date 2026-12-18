@@ -14,10 +14,10 @@ paths:
 | `auth/` | sign-in, passwords, tokens, accounts, roles, profiles |
 | `files/` | uploaded files and their checks |
 | `embedding/` | ingestion of the corpus: documents, chunks, chunking, the `document.added` event, and storing embeddings |
-| `chat/` | chat sessions and messages, retrieval, prompt, answering |
+| `chat/` | chat sessions and messages, prompt, answering, and `retrieval/`, the search and one module per technique (ADR-138) |
 | `eval/` | evaluation: the golden dataset (schema, file, drafting, review), the retrieval scores (`RetrievalScorer`) and the answer scores (`AnswerScorer`, `ChatAnswerer`; Ragas is only in test code, ADR-130), and the score history with its regression check (`ScoreHistoryFile`, `ScoreRegression`, ADR-131) and run 0 (`Baseline`, `BaselineBuilder`, `BaselineFile`, ADR-133). No model yet |
 
-1. **A new module goes in its feature's folder**, named after what it does: `app/services/chat/retrieval.py`.
+1. **A new module goes in its feature's folder**, named after what it does: `app/services/chat/retrieval/service.py`.
 2. **Only cross-cutting modules stay at the top of a package:** `services/health.py`, `schemas/health.py`,
    `models/system.py`. Code with no feature and no business rule belongs in `app/core/`.
 3. **Imports use the full module path** (`from app.services.auth.tokens import TokenService`). A feature

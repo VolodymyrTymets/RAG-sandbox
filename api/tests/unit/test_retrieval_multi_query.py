@@ -1,6 +1,6 @@
 """The fusion across the rankings of a question and its variants. Task: RAG-6.3 (ADR-137)."""
 
-from app.services.chat.retrieval import RetrievalService
+from app.services.chat.retrieval.service import RetrievalService
 
 
 def test_a_chunk_two_variants_rank_first_beats_the_one_the_question_ranks_first() -> (

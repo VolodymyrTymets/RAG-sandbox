@@ -15,8 +15,7 @@ normalisation); ADR-134 says what that costs.
 
 import logging
 from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import Any, Self
+from typing import Self
 
 from langchain_core.embeddings import Embeddings
 from sqlalchemy import Row, Select, Text, cast, func, select
@@ -30,11 +29,9 @@ from app.core.health import DEPENDENCY_ERRORS
 from app.core.rerank import Reranker, RerankUnavailable
 from app.models import Chunk, Document
 from app.services.chat.query_expander import QueryExpanding, QueryExpansionUnavailable
+from app.services.chat.retrieval.chunks import ChunkRow, RetrievedChunk, headings_of
 
 logger = logging.getLogger(__name__)
-
-# One row of the chunk queries: id, content, metadata, source path, cosine distance.
-_ChunkRow = tuple[str, str, dict[str, Any], str, float]
 
 # The text-search configuration of `chunks.content_tsv` (revision 0004_chunks_fts). The question must be read with the
 # same one, or its words would not match the stored ones.
@@ -44,26 +41,6 @@ TEXT_SEARCH_CONFIG = "english"
 # ADR-110 would also catch a wrong vector length or a missing table (`DataError`, `ProgrammingError`), which are
 # configuration bugs that must stay visible as a 500, not read as "unreachable".
 _DATABASE_DOWN = (OperationalError, InterfaceError, OSError, TimeoutError)
-
-
-@dataclass(frozen=True)
-class RetrievedChunk:
-    """A chunk as the prompt needs it: where it came from and its text. Plain data, so no session outlives the search."""
-
-    chunk_id: str
-    source_path: str
-    headings: tuple[str, ...]
-    content: str
-    # Cosine distance to the question: 0 is the same direction, and a larger value is a weaker match.
-    distance: float
-
-
-def headings_of(metadata: dict[str, object]) -> tuple[str, ...]:
-    # The heading path is written by the chunker (3.3); a chunk without one simply shows its file.
-    value = metadata.get("headings")
-    if not isinstance(value, list):
-        return ()
-    return tuple(item for item in value if isinstance(item, str))
 
 
 class RetrievalService:
@@ -228,7 +205,7 @@ class RetrievalService:
 
     async def _ranked_rows(
         self, session: AsyncSession, question: str, vector: list[float], pool: int
-    ) -> list[Row[_ChunkRow]]:
+    ) -> list[Row[ChunkRow]]:
         """The first-stage ranking of one query in the current mode."""
         if self._mode == "hybrid":
             return await self._hybrid_rows(session, question, vector, pool)
@@ -237,11 +214,11 @@ class RetrievalService:
     async def _fuse_variants(
         self,
         session: AsyncSession,
-        rows: list[Row[_ChunkRow]],
+        rows: list[Row[ChunkRow]],
         vector: list[float],
         variants: Sequence[tuple[str, list[float]]],
         pool: int,
-    ) -> list[Row[_ChunkRow]]:
+    ) -> list[Row[ChunkRow]]:
         """Fuses the ranking of the question (`rows`) with one ranking per variant; every kept chunk carries its distance to the question."""
         rankings = [[row.id for row in rows]]
         for wording, variant_vector in variants:
@@ -278,7 +255,7 @@ class RetrievalService:
         return ordered[:k]
 
     @staticmethod
-    def _vector_statement(vector: list[float], k: int) -> Select[_ChunkRow]:
+    def _vector_statement(vector: list[float], k: int) -> Select[ChunkRow]:
         distance = Chunk.embedding.cosine_distance(vector)
         return (
             select(
@@ -315,7 +292,7 @@ class RetrievalService:
         )
 
     @staticmethod
-    def _by_id_statement(vector: list[float], ids: Sequence[str]) -> Select[_ChunkRow]:
+    def _by_id_statement(vector: list[float], ids: Sequence[str]) -> Select[ChunkRow]:
         distance = Chunk.embedding.cosine_distance(vector)
         return (
             select(
@@ -337,7 +314,7 @@ class RetrievalService:
 
     async def _hybrid_rows(
         self, session: AsyncSession, question: str, vector: list[float], k: int
-    ) -> list[Row[_ChunkRow]]:
+    ) -> list[Row[ChunkRow]]:
         # The pool is never smaller than `k`, so a large `k` is not cut short by a small `RETRIEVAL_CANDIDATES`.
         pool = max(k, self._candidates)
         nearest = list(

@@ -21,7 +21,7 @@ from app.core.errors import ServiceUnavailableError
 from app.core.rerank import RerankError, RerankUnavailable
 from app.models import Chunk, Document
 from app.services.chat.query_expander import QueryExpansionUnavailable
-from app.services.chat.retrieval import RetrievalService
+from app.services.chat.retrieval.service import RetrievalService
 
 Factory = async_sessionmaker[AsyncSession]
 DIMENSION = get_settings().vector_dimension

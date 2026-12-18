@@ -18,7 +18,7 @@ from utils.eval.score_sheet import ScoreSheet
 from app.config import Settings
 from app.models import Chunk, Document
 from app.schemas.eval.golden_dataset import GoldenDataset
-from app.services.chat.retrieval import RetrievalService
+from app.services.chat.retrieval.service import RetrievalService
 from app.services.embedding.corpus_publisher import CorpusPublisherService
 from app.services.eval.retrieval_scorer import (
     DEFAULT_K,

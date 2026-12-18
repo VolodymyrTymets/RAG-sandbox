@@ -12,7 +12,7 @@ from utils.rerank import FakeReranker
 
 from app.config import Settings
 from app.schemas.eval.score_history import RunSettings
-from app.services.chat.retrieval import RetrievalService
+from app.services.chat.retrieval.service import RetrievalService
 
 MODEL = "bge-reranker-v2-m3-Q8_0.gguf"
 

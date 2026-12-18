@@ -32,7 +32,7 @@ from app.dependencies import (
 from app.main import create_app
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
-from app.services.chat.retrieval import RetrievedChunk
+from app.services.chat.retrieval.chunks import RetrievedChunk
 
 PATH = "/api/v1/chat/stream"
 QUESTION = {"question": "What is a guard?"}

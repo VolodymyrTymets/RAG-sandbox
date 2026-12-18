@@ -31,7 +31,7 @@ from app.core.llm import create_embeddings, forbid_cloud_tracing
 from app.core.rerank import Reranker, create_reranker
 from app.schemas.eval.golden_dataset import GoldenDataset
 from app.services.chat.query_expander import QueryExpander
-from app.services.chat.retrieval import RetrievalService
+from app.services.chat.retrieval.service import RetrievalService
 from app.services.embedding.corpus_publisher import CorpusPublisherService
 from app.services.eval.golden_dataset_file import (
     GOLDEN_DATASET_PATH,

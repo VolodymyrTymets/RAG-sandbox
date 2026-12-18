@@ -21,7 +21,7 @@ from app.dependencies import get_chat_service
 from app.main import create_app
 from app.models import Account, AccountProfile, Chunk, Document
 from app.services.chat.chat import ChatService
-from app.services.chat.retrieval import RetrievedChunk
+from app.services.chat.retrieval.chunks import RetrievedChunk
 
 STREAM = "/api/v1/chat/stream"
 SESSIONS = "/api/v1/chat/sessions"

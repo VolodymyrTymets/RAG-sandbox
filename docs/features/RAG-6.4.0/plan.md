@@ -13,7 +13,7 @@ code goes in one folder, `api/app/services/chat/retrieval/`; the 28 importers mo
 - boundary: none; `/search` and `/chat/stream` and `api/openapi.json` unchanged.
 - data: none. `scores.json` and `baseline.json` must stay byte for byte (AC3).
 - signature: no change to `RetrievalService`'s methods, properties or keyword parameters. Import paths change (AC2 allows that): `RetrievalService` from `app.services.chat.retrieval.service`, `RetrievedChunk` and `headings_of`
-  from `...retrieval.types`, `TEXT_SEARCH_CONFIG` from `...retrieval.ranking`. The layout is: `retrieval/__init__.py` (docstring only), `service.py`, `types.py`, `strategies.py` (the `Protocol`s), `ranking.py`, `planning.py`, `rescoring.py`.
+  from `...retrieval.chunks`, `TEXT_SEARCH_CONFIG` from `...retrieval.ranking`. The layout is: `retrieval/__init__.py` (docstring only), `service.py`, `types.py`, `strategies.py` (the `Protocol`s), `ranking.py`, `planning.py`, `rescoring.py`.
 - generated output: none.
 
 ## Requirements (ordered, each independently verifiable)
@@ -25,7 +25,7 @@ code goes in one folder, `api/app/services/chat/retrieval/`; the 28 importers mo
   reverses the pool, or scores by text length). The script text is pasted into `verification.md`, so a reviewer can repeat it: `search(q, 5)` for the 5 RAG-3.6 questions in the 8 combinations of mode, multi-query and rerank. The 40 id lists, the database's chunk count and `git rev-parse --short HEAD` are written to `verification.md`. Nothing is ingested between R1 and R6 (chunk ids change on re-ingestion, ADR-121), and nothing is changed before R1 is done.
 
 ### R2 — The folder, shared types and extension points (M)
-- files: `git mv api/app/services/chat/retrieval.py api/app/services/chat/retrieval/service.py`; new `retrieval/__init__.py` (docstring only), `retrieval/types.py` (`RetrievedChunk`, `headings_of`, the row type) and
+- files: `git mv api/app/services/chat/retrieval.py api/app/services/chat/retrieval/service.py`; new `retrieval/__init__.py` (docstring only), `retrieval/chunks.py` (`RetrievedChunk`, `headings_of`, the row type) and
   `retrieval/strategies.py` (the `Protocol`s of the three extension points); the 28 imports of the old path in `api/app` and `api/tests` change to the full module paths (a mechanical, one-line change each, in one commit with the move);
   `.claude/rules/api-project-structure.md` (change: the `chat/` row names `retrieval/`, and rule 1's example path `app/services/chat/retrieval.py` becomes `app/services/chat/retrieval/service.py`; it is under `.claude/**`, so the hook asks for confirmation). The line count of `service.py` after the moves is estimated here: AC5 is under 200 lines (maintainer, 2026-12-18); if that cannot be reached without a design change, stop and raise it before R3 (B4, F2). The short session stays in `RetrievalService`.
 - test: the existing retrieval tests pass; the only edits to them are import lines (AC2); `tests/unit/test_feature_layout.py` still passes.

@@ -1,0 +1,48 @@
+"""The three places where a retrieval technique plugs in. Task: RAG-6.4.0 (ADR-138).
+
+They are not one interface on purpose: the first stage turns a query into ranked rows, planning decides which queries are searched and merges
+their rankings, and rescoring reorders a finished list. Only the first is a choice between two algorithms (`vector` or `hybrid`); the other two
+are stages that are either built or not. `RetrievalService.from_settings` builds only the ones that are enabled, so a technique that is off costs nothing.
+"""
+
+from collections.abc import Sequence
+from typing import Protocol
+
+from sqlalchemy import Row
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.services.chat.retrieval.chunks import ChunkRow, RetrievedChunk
+
+# A query to search and its embedding: the question itself, or a wording of it.
+QueryVector = tuple[str, list[float]]
+
+
+class FirstStageRanking(Protocol):
+    """Ranks the live chunks for one query: `vector` (the baseline of run 0) or `hybrid` (ADR-134)."""
+
+    async def rank(
+        self, session: AsyncSession, question: str, vector: list[float], pool: int
+    ) -> list[Row[ChunkRow]]: ...
+
+
+class QueryPlanning(Protocol):
+    """Decides which queries besides the question are searched (multi-query, ADR-137) and merges their rankings into the question's."""
+
+    async def queries(self, question: str) -> list[QueryVector]: ...
+
+    async def merge(
+        self,
+        session: AsyncSession,
+        rows: list[Row[ChunkRow]],
+        vector: list[float],
+        queries: Sequence[QueryVector],
+        pool: int,
+    ) -> list[Row[ChunkRow]]: ...
+
+
+class Rescoring(Protocol):
+    """Reorders the pool the earlier stages gave and keeps the best `k` (reranking, ADR-135)."""
+
+    async def rescore(
+        self, question: str, chunks: list[RetrievedChunk], k: int
+    ) -> list[RetrievedChunk]: ...

@@ -17,7 +17,7 @@ from sqlalchemy import Computed, Index, Table
 
 from app.config import get_settings
 from app.core.db import Base
-from app.services.chat.retrieval import TEXT_SEARCH_CONFIG
+from app.services.chat.retrieval.service import TEXT_SEARCH_CONFIG
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 ALEMBIC_INI = REPO_ROOT / "alembic.ini"
