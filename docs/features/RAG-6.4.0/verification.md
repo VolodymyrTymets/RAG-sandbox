@@ -427,3 +427,9 @@ New `tests/unit/test_retrieval_rescoring.py` (off builds none and `reranker` is 
 names in the spec, plan and ADR; the glossary row of Multi-query and a missing First-stage ranking row; two wrong docstrings; the plan's docs boxes. After the fixes: `ruff`, `format`, `mypy` clean, `pytest` 1921 passed, stack rebuilt and the 40 id lists again byte-identical.
 Not fixed, on purpose: AC5 (`service.py` is 210 lines, not under 200; see R6), `headings_of` stays a free function (moved as it was), and `MultiQueryPlanning` reads distances through `HybridRanking.by_id_statement`, as the plan chose.
 Note on process: the plan said to stop and raise AC5 before R3 if 200 could not be met; the work went on to the end and the miss is reported here and in the PR body for the maintainer to decide.
+
+## PR review changes (2026-12-18, maintainer's comments on the draft PR)
+Asked: build the ranking through a factory; build `MultiQueryPlanning` and `CrossEncoderRescoring` always, each taking `... | None` and returning an empty state when disabled, so the service has no id/None statements for them.
+Done: `RankingFactory.create` in `ranking.py`; `MultiQueryPlanning(expander | None, ...)` (`queries` returns `[]`, `merge` returns the rows when there is no query); `CrossEncoderRescoring(reranker | None, ...)` (`pool(k)` is `k`, `rescore` returns `chunks[:k]`); `search` calls the three in a row with no branch.
+Tests rewritten for the new behaviour (my own new tests only; no earlier assertion touched). `service.py` is **194 lines: AC5 is now met**.
+After the change: `ruff`, `format`, `mypy` (321 files) clean; `pytest` 1921 passed; stack rebuilt, the 40 id lists again **byte-identical** to the "before"; `api/eval` and `api/openapi.json` unchanged.

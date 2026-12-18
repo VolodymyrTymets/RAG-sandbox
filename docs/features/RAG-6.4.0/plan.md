@@ -44,7 +44,7 @@ code goes in one folder, `api/app/services/chat/retrieval/`; the 28 importers mo
 - executed how: R1's lists with multi-query on: equal.
 
 ### R5 — Rescoring strategy (S)
-- files: `api/app/services/chat/retrieval/rescoring.py` (new: `CrossEncoderRescoring` with the rerank call and `rerank_order` moved in; `RetrievalService.rerank_order` delegates); built only when `RETRIEVAL_RERANK` is on.
+- files: `api/app/services/chat/retrieval/rescoring.py` (new: `CrossEncoderRescoring` with the rerank call and `rerank_order` moved in; `RetrievalService.rerank_order` delegates); does nothing while `RETRIEVAL_RERANK` is off.
 - test: `test_retrieval_rerank_order.py` and the rerank integration tests unchanged and green; a test that with `RETRIEVAL_RERANK` off no rescoring is built and no reranker is called (AC4).
 - executed how: R1's lists with rerank on: equal; all 40 compared with `diff`.
 
@@ -59,7 +59,7 @@ code goes in one folder, `api/app/services/chat/retrieval/`; the 28 importers mo
 - [x] docs/features/RAG-6.4.0/spec.md (acceptance criteria checked off) and `verification.md`
 - [x] docs/ARCHITECTURE.md (repo layout row: the `retrieval/` folder of `services/chat/`; flow 5 names the three extension points)
 - [x] docs/DOMAIN_GLOSSARY.md (Retrieval strategy, First-stage ranking, Query planning, Rescoring)
-- [x] docs/decisions/ADR-138 (strategy per technique, three extension points, built only when enabled, one `retrieval/` folder with a docstring-only `__init__`, logger names follow the new module paths, the three extension points are recorded as decided, no re-export, importers use the full paths)
+- [x] docs/decisions/ADR-138 (strategy per technique, three extension points, an empty state when a technique is disabled, one `retrieval/` folder with a docstring-only `__init__`, logger names follow the new module paths, the three extension points are recorded as decided, no re-export, importers use the full paths)
 
 ## Risks
 | Risk | Impact | Cheapest way to find out early |

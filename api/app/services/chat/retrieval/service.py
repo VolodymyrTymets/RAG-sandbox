@@ -24,7 +24,7 @@ from app.core.rerank import Reranker
 from app.services.chat.query_expander import QueryExpanding
 from app.services.chat.retrieval.chunks import ChunkRow, RetrievedChunk
 from app.services.chat.retrieval.planning import MultiQueryPlanning
-from app.services.chat.retrieval.ranking import HybridRanking, VectorRanking
+from app.services.chat.retrieval.ranking import HybridRanking, RankingFactory
 from app.services.chat.retrieval.rescoring import CrossEncoderRescoring
 from app.services.chat.retrieval.strategies import (
     FirstStageRanking,
@@ -60,27 +60,19 @@ class RetrievalService:
         self._dimension = dimension
         # `RETRIEVAL_MODE`, `RETRIEVAL_RRF_K` and `RETRIEVAL_CANDIDATES` (ADR-134). The defaults are the baseline.
         self._mode = mode
-        self._ranking: FirstStageRanking = (
-            HybridRanking(candidates, rrf_k) if mode == "hybrid" else VectorRanking()
-        )
+        self._ranking = RankingFactory.create(mode, candidates, rrf_k)
         self._rrf_k = rrf_k
         self._candidates = candidates
         # `RETRIEVAL_RERANK` and `RETRIEVAL_RERANK_CANDIDATES` (ADR-135). No reranker is the baseline: nothing below changes.
         self._reranker = reranker
         self._rerank_candidates = rerank_candidates
-        # Built only when reranking is on: with it off no rescoring object exists and no reranker is called (AC4).
-        self._rescoring: Rescoring | None = (
-            None
-            if reranker is None
-            else CrossEncoderRescoring(reranker, rerank_candidates)
-        )
+        # Always built; with no reranker it returns the pool as it is and never calls anything.
+        self._rescoring: Rescoring = CrossEncoderRescoring(reranker, rerank_candidates)
         # `RETRIEVAL_MULTI_QUERY` (ADR-137). No expander is the baseline: the question is embedded and ranked once.
         self._expander = expander
-        # Built only when multi-query is on: with it off no planning object exists and nothing of it is called (AC4).
-        self._planning: QueryPlanning | None = (
-            None
-            if expander is None
-            else MultiQueryPlanning(expander, self._embed_query, self._ranking, rrf_k)
+        # Always built; with no expander it plans no query and never calls anything.
+        self._planning: QueryPlanning = MultiQueryPlanning(
+            expander, self._embed_query, self._ranking, rrf_k
         )
 
     @classmethod
@@ -126,11 +118,11 @@ class RetrievalService:
         return self._ranking
 
     @property
-    def planning(self) -> QueryPlanning | None:
+    def planning(self) -> QueryPlanning:
         return self._planning
 
     @property
-    def rescoring(self) -> Rescoring | None:
+    def rescoring(self) -> Rescoring:
         return self._rescoring
 
     @property
@@ -162,24 +154,16 @@ class RetrievalService:
         A model or reranker that does not answer is a 503 too, with no fallback to the plainer search (ADR-135, ADR-137).
         """
         vector = await self._embed_query(question)
-        queries = (
-            [] if self._planning is None else await self._planning.queries(question)
-        )
-        pool = k if self._rescoring is None else self._rescoring.pool(k)
+        queries = await self._planning.queries(question)
+        pool = self._rescoring.pool(k)
         try:
             async with self._session_factory() as session:
                 rows = await self._ranking.rank(session, question, vector, pool)
-                # `self._planning is not None` is implied by `queries`; it is here so the type checker sees it.
-                if queries and self._planning is not None:
-                    rows = await self._planning.merge(
-                        session, rows, vector, queries, pool
-                    )
+                rows = await self._planning.merge(session, rows, vector, queries, pool)
         except _DATABASE_DOWN as error:
             logger.warning("database is down: %s", type(error).__name__)
             raise ServiceUnavailableError from error
         chunks = [RetrievedChunk.from_row(row) for row in rows]
-        if self._rescoring is None:
-            return chunks[:k]
         # The session is closed: a slow reranker must not hold a database connection.
         return await self._rescoring.rescore(question, chunks, k)
 

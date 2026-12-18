@@ -11,8 +11,10 @@ from sqlalchemy import Row, Select, Text, cast, func, select
 from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import RetrievalMode
 from app.models import Chunk, Document
 from app.services.chat.retrieval.chunks import ChunkRow
+from app.services.chat.retrieval.strategies import FirstStageRanking
 
 # The text-search configuration of `chunks.content_tsv` (revision 0004_chunks_fts). The question must be read with the
 # same one, or its words would not match the stored ones.
@@ -134,3 +136,13 @@ class HybridRanking:
             ).all():
                 rows[row.id] = row
         return [rows[chunk_id] for chunk_id in chosen if chunk_id in rows]
+
+
+class RankingFactory:
+    """Builds the first-stage ranking the mode asks for (`RETRIEVAL_MODE`)."""
+
+    @staticmethod
+    def create(mode: RetrievalMode, candidates: int, rrf_k: int) -> FirstStageRanking:
+        if mode == "hybrid":
+            return HybridRanking(candidates, rrf_k)
+        return VectorRanking()

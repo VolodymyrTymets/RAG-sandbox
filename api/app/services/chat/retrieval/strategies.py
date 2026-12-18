@@ -2,7 +2,7 @@
 
 They are not one interface on purpose: the first stage turns a query into ranked rows, planning decides which queries are searched and merges
 their rankings, and rescoring reorders a finished list. Only the first is a choice between two algorithms (`vector` or `hybrid`); the other two
-are stages that are either built or not. `RetrievalService.__init__` builds only the ones that are enabled, so a technique that is off costs nothing.
+are stages that can be off. `RetrievalService.__init__` builds all three; a stage that is off returns an empty state (no query, the pool unchanged) and calls nothing, so the service has no branch per technique.
 """
 
 from collections.abc import Sequence

@@ -20,7 +20,7 @@ from app.services.chat.retrieval.strategies import FirstStageRanking, QueryVecto
 class MultiQueryPlanning:
     def __init__(
         self,
-        expander: QueryExpanding,
+        expander: QueryExpanding | None,
         embed: Callable[[str], Awaitable[list[float]]],
         ranking: FirstStageRanking,
         rrf_k: int,
@@ -32,7 +32,9 @@ class MultiQueryPlanning:
         self._rrf_k = rrf_k
 
     async def queries(self, question: str) -> list[QueryVector]:
-        """The rewordings of `question` with their embeddings. Runs before any database session opens."""
+        """The rewordings of `question` with their embeddings; none when multi-query is off. Runs before any database session opens."""
+        if self._expander is None:
+            return []
         try:
             wordings = await self._expander.expand(question)
         except QueryExpansionUnavailable as error:
@@ -47,7 +49,12 @@ class MultiQueryPlanning:
         queries: Sequence[QueryVector],
         pool: int,
     ) -> list[Row[ChunkRow]]:
-        """Fuses the ranking of the question (`rows`) with one ranking per query; every kept chunk carries its distance to the question."""
+        """Fuses the ranking of the question (`rows`) with one ranking per query; every kept chunk carries its distance to the question.
+
+        With no query (multi-query off) the rows come back as they are.
+        """
+        if not queries:
+            return rows
         rankings = [[row.id for row in rows]]
         for wording, query_vector in queries:
             ranked = await self._ranking.rank(session, wording, query_vector, pool)

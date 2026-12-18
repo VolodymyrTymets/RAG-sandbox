@@ -22,8 +22,8 @@ behaviour change, so run 0 and the floor stay valid (P2).
 - [x] AC2 No test assertion is edited, weakened or deleted (B3); a test may change its import path or the name of the object it builds, nothing else.
 - [x] AC3 `RetrievalService.mode`, `rrf_k`, `candidates`, `rerank_candidates`, `expander`, `reranker`, `from_settings(...)` and its `RuntimeError` on a disagreeing setting keep their
       signatures and values, so the eval's `RunSettings` and `scores.json` / `baseline.json` stay byte for byte.
-- [x] AC4 A technique that is off is not built and not called: with multi-query off no expander is touched, with rerank off no reranker is touched.
-- [ ] AC5 All retriever code is in the folder `api/app/services/chat/retrieval/`, each strategy class in its own module, and `retrieval/service.py` is under 200 lines (maintainer, 2026-12-18; the short session stays in the service).
+- [x] AC4 A technique that is off returns an empty state and calls nothing: with multi-query off the planning plans no query and merges nothing, with rerank off the rescoring returns the pool unchanged; no expander or reranker is touched, and `RetrievalService` has no `if technique is None` branch.
+- [x] AC5 All retriever code is in the folder `api/app/services/chat/retrieval/`, each strategy class in its own module, and `retrieval/service.py` is under 200 lines (maintainer, 2026-12-18; the short session stays in the service); met: 194.
 - [x] AC6 `ruff`, `format`, `mypy`, the unit suite and `pytest` pass; `api/openapi.json` is unchanged.
 
 ## Edge cases

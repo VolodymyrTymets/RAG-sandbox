@@ -1,4 +1,4 @@
-"""`from_settings` builds the first-stage strategy the mode asks for, and only that one. Task: RAG-6.4.0 (ADR-138)."""
+"""The ranking factory builds the first-stage strategy the mode asks for. Task: RAG-6.4.0 (ADR-138)."""
 
 from types import SimpleNamespace
 from typing import cast

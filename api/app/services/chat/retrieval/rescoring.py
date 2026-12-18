@@ -12,14 +12,14 @@ from app.services.chat.retrieval.chunks import RetrievedChunk
 
 
 class CrossEncoderRescoring:
-    def __init__(self, reranker: Reranker, candidates: int) -> None:
+    def __init__(self, reranker: Reranker | None, candidates: int) -> None:
         self._reranker = reranker
         # `RETRIEVAL_RERANK_CANDIDATES`: a right chunk outside the pool cannot be found by reranking.
         self._candidates = candidates
 
     def pool(self, k: int) -> int:
-        """How many chunks the first stage hands over: never fewer than `k`."""
-        return max(k, self._candidates)
+        """How many chunks the first stage hands over: `k` with reranking off, else never fewer than `k`."""
+        return k if self._reranker is None else max(k, self._candidates)
 
     @staticmethod
     def order(scores: Sequence[float], k: int) -> list[int]:
@@ -29,7 +29,7 @@ class CrossEncoderRescoring:
     async def rescore(
         self, question: str, chunks: list[RetrievedChunk], k: int
     ) -> list[RetrievedChunk]:
-        if len(chunks) < 2:
+        if self._reranker is None or len(chunks) < 2:
             return chunks[:k]
         try:
             scores = await self._reranker.score(
