@@ -1,4 +1,4 @@
-"""What a run measured with, read from the retrieval service the eval built, and a line to print about it. Task: RAG-6.2.a (ADR-136).
+"""What a run measured with, read from the retrieval service the eval built, and a line to print about it. Tasks: RAG-6.2.a (ADR-136), RAG-6.3 (ADR-137).
 
 The values come from the service object and not from `Settings`: a second copy of the settings is how a run could say `vector` and measure
 `hybrid`, which is the bug this class exists to rule out (P2).
@@ -15,7 +15,7 @@ class RunSettingsBuilder:
     def technique(
         service: RetrievalService, rerank_model: str | None
     ) -> dict[str, object]:
-        """The settings of the two techniques; a value that does not apply is left out, so it takes run 0's value."""
+        """The settings of the techniques; a value that does not apply is left out, so it takes run 0's value."""
         values: dict[str, object] = {"retrieval_mode": service.mode}
         if service.mode == "hybrid":
             values |= {"rrf_k": service.rrf_k, "candidates": service.candidates}
@@ -27,6 +27,11 @@ class RunSettingsBuilder:
                 "rerank_model": None
                 if rerank_model is None
                 else RerankPreflight.file_name(rerank_model),
+            }
+        if service.expander is not None:
+            values |= {
+                "multi_query": True,
+                "multi_query_variants": service.expander.variants,
             }
         return values
 
@@ -70,4 +75,6 @@ class RunSettingsBuilder:
             parts.append(
                 f"reranked by {rerank_model} over a pool of {service.rerank_candidates}"
             )
+        if service.expander is not None:
+            parts.append(f"multi-query of {service.expander.variants} variants")
         return " · ".join(parts)

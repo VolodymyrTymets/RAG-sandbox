@@ -189,6 +189,11 @@ class Settings(BaseSettings):
     rerank_url: str = "http://localhost:8081"
     # Seconds for one rerank call; 20 chunks took under 2 s on the development machine (R0 of RAG-6.2).
     rerank_timeout: float = Field(default=30, gt=0, le=300, allow_inf_nan=False)
+    # RAG-6.3 (ADR-137). Off is the baseline: the question is embedded once and no variant is asked of the chat model. On, the local
+    # chat model writes `retrieval_multi_query_variants` rewordings, each is searched like the question (with the mode above) and the
+    # rankings are fused. Not in the frozen list of run 0, so the default must stay off until a measured run says otherwise (P2).
+    retrieval_multi_query: bool = False
+    retrieval_multi_query_variants: int = Field(default=3, ge=1, le=5)
 
     # Kafka. Every value the app gives to its Kafka clients is here (ADR-115, ADR-118); the broker's own settings are in
     # docker-compose.yml, and the health probe uses the timeout all probes share (app/core/health.py).

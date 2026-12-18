@@ -34,6 +34,7 @@ from app.routers import (
 )
 from app.seeds.registry import seed_items
 from app.seeds.runner import run_seeds
+from app.services.chat.query_expander import QueryExpander
 
 API_PREFIX = "/api/v1"
 
@@ -127,6 +128,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # RAG-6.2: None unless RETRIEVAL_RERANK is on (the baseline); building it opens no connection, so the app boots with the
     # reranker down and a search then answers 503 (ADR-135).
     app.state.reranker = create_reranker(settings)
+    # RAG-6.3: None unless RETRIEVAL_MULTI_QUERY is on (the baseline); a client of the chat model opens no connection either (ADR-137).
+    app.state.query_expander = QueryExpander.from_settings(settings)
     # Added before CORS on purpose: the last middleware added is the outermost, and a 413
     # must still carry the CORS headers or a browser reports a CORS error instead.
     app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_request_body_bytes)

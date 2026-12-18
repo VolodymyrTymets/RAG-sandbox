@@ -13,12 +13,14 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from utils.query_expander import FakeQueryExpander
 from utils.rerank import FakeReranker
 
 from app.config import get_settings
 from app.core.errors import ServiceUnavailableError
 from app.core.rerank import RerankError, RerankUnavailable
 from app.models import Chunk, Document
+from app.services.chat.query_expander import QueryExpansionUnavailable
 from app.services.chat.retrieval import RetrievalService
 
 Factory = async_sessionmaker[AsyncSession]
@@ -698,3 +700,244 @@ async def test_a_bad_reranker_reply_is_a_bug_that_propagates(
         await reranking_service(unseeded_session_factory, one_hot(0), reranker).search(
             QUESTION, 2
         )
+
+
+# RAG-6.3 (ADR-137): multi-query.
+
+
+class WordingEmbeddings(Embeddings):
+    """A vector per text (`default` for any other), or an error for the texts named in `errors`."""
+
+    def __init__(
+        self,
+        vectors: dict[str, list[float]],
+        default: list[float],
+        errors: dict[str, Exception] | None = None,
+    ) -> None:
+        self._vectors = vectors
+        self._default = default
+        self._errors = errors or {}
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        raise NotImplementedError
+
+    def embed_query(self, text: str) -> list[float]:
+        raise NotImplementedError
+
+    async def aembed_query(self, text: str) -> list[float]:
+        if text in self._errors:
+            raise self._errors[text]
+        return self._vectors.get(text, self._default)
+
+
+def near(axis: int, *, second: int, weight: float = 0.3) -> list[float]:
+    """Mostly `axis`, a little of `second`: the chunks on those axes rank first and second, in that order, with no tie."""
+    vector = one_hot(axis)
+    vector[second] = weight
+    return vector
+
+
+def multi_query_service(
+    factory: Factory,
+    embeddings: Embeddings,
+    expander: FakeQueryExpander,
+    *,
+    mode: str = "vector",
+    reranker: FakeReranker | None = None,
+    rerank_candidates: int = 20,
+) -> RetrievalService:
+    return RetrievalService(
+        factory,
+        embeddings,
+        DIMENSION,
+        mode="hybrid" if mode == "hybrid" else "vector",
+        reranker=reranker,
+        rerank_candidates=rerank_candidates,
+        expander=expander,
+    )
+
+
+async def add_axis_chunks(factory: Factory, document_id: str, count: int) -> None:
+    """`count` chunks, `chunk i` on axis i, so a query on one axis finds that chunk."""
+    for index in range(count):
+        await add_chunk(factory, document_id, index, one_hot(index))
+
+
+async def test_a_chunk_only_a_variant_finds_is_returned_with_its_distance_to_the_question(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC2 and AC3: chunk 5 is orthogonal to the question, so its distance to it is 1, not the 0 the variant gives it."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_axis_chunks(unseeded_session_factory, document_id, 8)
+    embeddings = WordingEmbeddings(
+        {"other words": near(5, second=6)}, near(0, second=1)
+    )
+    expander = FakeQueryExpander(["other words"])
+
+    found = await multi_query_service(
+        unseeded_session_factory, embeddings, expander
+    ).search(QUESTION, 2)
+
+    # The pool is 2: the question ranks chunks 0 and 1, the variant chunks 5 and 6, and chunks 0 and 5 tie at the top.
+    by_content = {chunk.content: chunk.distance for chunk in found}
+    assert {"chunk 0", "chunk 5"} == set(by_content)
+    assert by_content["chunk 5"] == pytest.approx(1.0)
+    assert by_content["chunk 0"] < by_content["chunk 5"]
+
+
+async def test_a_chunk_two_variants_rank_first_comes_before_the_one_the_question_ranks_first(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC2: chunk 5 is in two rankings, chunk 0 in one."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_axis_chunks(unseeded_session_factory, document_id, 8)
+    embeddings = WordingEmbeddings(
+        {"first": near(5, second=6), "second": near(5, second=7)},
+        near(0, second=1),
+    )
+    expander = FakeQueryExpander(["first", "second"])
+
+    found = await multi_query_service(
+        unseeded_session_factory, embeddings, expander
+    ).search(QUESTION, 2)
+
+    assert [chunk.content for chunk in found] == ["chunk 5", "chunk 0"]
+
+
+async def test_the_expander_is_asked_once_with_the_question_and_nothing_else(
+    unseeded_session_factory: Factory,
+) -> None:
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_axis_chunks(unseeded_session_factory, document_id, 3)
+    expander = FakeQueryExpander(["other words"])
+
+    await multi_query_service(
+        unseeded_session_factory,
+        WordingEmbeddings({}, near(0, second=1)),
+        expander,
+    ).search(QUESTION, 2)
+
+    assert expander.calls == [QUESTION]
+
+
+async def test_a_deleted_chunk_a_variant_would_find_is_never_returned(
+    unseeded_session_factory: Factory,
+) -> None:
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_axis_chunks(unseeded_session_factory, document_id, 3)
+    await add_chunk(unseeded_session_factory, document_id, 5, one_hot(5), deleted=True)
+    deleted_document = await add_document(
+        unseeded_session_factory, "gone.md", deleted=True
+    )
+    await add_chunk(unseeded_session_factory, deleted_document, 0, one_hot(6))
+    embeddings = WordingEmbeddings(
+        {"other words": near(5, second=6)}, near(0, second=1)
+    )
+
+    found = await multi_query_service(
+        unseeded_session_factory, embeddings, FakeQueryExpander(["other words"])
+    ).search(QUESTION, 10)
+
+    assert sorted(chunk.content for chunk in found) == ["chunk 0", "chunk 1", "chunk 2"]
+
+
+async def test_hybrid_mode_ranks_each_variant_with_its_own_words(
+    unseeded_session_factory: Factory,
+) -> None:
+    """The keyword leg of a variant reads the variant: no word of the question is in the chunk, the word of the variant is.
+
+    The chunk points away from the question (distance about 2), so only the variant's keyword leg can put it in the top 3: with the
+    question's own words it would rank last, whatever the random chunk ids do to the ties among the other chunks.
+    """
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_axis_chunks(unseeded_session_factory, document_id, 4)
+    rare = await add_chunk(
+        unseeded_session_factory,
+        document_id,
+        50,
+        one_hot(0, weight=-1.0),
+        content="The zebracorn adapter is wired in the module",
+    )
+    embeddings = WordingEmbeddings({}, near(0, second=1))
+    expander = FakeQueryExpander(["zebracorn adapter"])
+
+    found = await multi_query_service(
+        unseeded_session_factory, embeddings, expander, mode="hybrid"
+    ).search(QUESTION, 3)
+
+    assert rare in [chunk.chunk_id for chunk in found]
+
+
+async def test_the_reranker_gets_the_original_question_and_the_fused_pool(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC6."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_axis_chunks(unseeded_session_factory, document_id, 8)
+    embeddings = WordingEmbeddings(
+        {"other words": near(5, second=6)}, near(0, second=1)
+    )
+    reranker = FakeReranker({"chunk 5": 9.0})
+
+    # A pool of 2: the question ranks chunks 0 and 1, the variant 5 and 6, and the fusion keeps one of each top pair.
+    found = await multi_query_service(
+        unseeded_session_factory,
+        embeddings,
+        FakeQueryExpander(["other words"]),
+        reranker=reranker,
+        rerank_candidates=2,
+    ).search(QUESTION, 2)
+
+    (query, texts) = reranker.calls[0]
+    assert query == QUESTION
+    assert set(texts) == {"chunk 0", "chunk 5"}
+    assert [chunk.content for chunk in found] == ["chunk 5", "chunk 0"]
+
+
+async def test_an_expander_that_cannot_answer_is_a_503_with_no_fallback_and_no_question_in_the_log(
+    unseeded_session_factory: Factory, caplog: pytest.LogCaptureFixture
+) -> None:
+    """AC5."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_axis_chunks(unseeded_session_factory, document_id, 3)
+    expander = FakeQueryExpander(error=QueryExpansionUnavailable())
+
+    with caplog.at_level(logging.DEBUG), pytest.raises(ServiceUnavailableError):
+        await multi_query_service(
+            unseeded_session_factory,
+            WordingEmbeddings({}, near(0, second=1)),
+            expander,
+        ).search(QUESTION, 2)
+
+    assert QUESTION not in caplog.text
+
+
+async def test_ollama_down_while_embedding_a_variant_is_a_503_that_never_logs_the_wording(
+    unseeded_session_factory: Factory, caplog: pytest.LogCaptureFixture
+) -> None:
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_axis_chunks(unseeded_session_factory, document_id, 3)
+    wording = "a wording that must stay out of the logs"
+    embeddings = WordingEmbeddings(
+        {}, near(0, second=1), errors={wording: httpx.ConnectError(wording)}
+    )
+
+    with caplog.at_level(logging.DEBUG), pytest.raises(ServiceUnavailableError):
+        await multi_query_service(
+            unseeded_session_factory, embeddings, FakeQueryExpander([wording])
+        ).search(QUESTION, 2)
+
+    assert wording not in caplog.text
+
+
+async def test_a_variant_embedding_of_the_wrong_length_is_a_bug_not_a_503(
+    unseeded_session_factory: Factory,
+) -> None:
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_axis_chunks(unseeded_session_factory, document_id, 3)
+    embeddings = WordingEmbeddings({"short": [1.0, 0.0]}, near(0, second=1))
+
+    with pytest.raises(RuntimeError, match="VECTOR_DIMENSION"):
+        await multi_query_service(
+            unseeded_session_factory, embeddings, FakeQueryExpander(["short"])
+        ).search(QUESTION, 2)

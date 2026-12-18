@@ -41,7 +41,7 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-# The settings of the two techniques of Phase 6 (ADR-134, ADR-135). A key that holds the value run 0 had is left out of the JSON,
+# The settings of the techniques of Phase 6 (ADR-134, ADR-135, ADR-137). A key that holds the value run 0 had is left out of the JSON,
 # so the committed `scores.json` and `baseline.json` keep their bytes and a run without a technique looks like run 0 (ADR-136).
 TECHNIQUE_KEYS = (
     "retrieval_mode",
@@ -50,6 +50,8 @@ TECHNIQUE_KEYS = (
     "rerank",
     "rerank_candidates",
     "rerank_model",
+    "multi_query",
+    "multi_query_variants",
 )
 
 
@@ -76,6 +78,9 @@ class RunSettings(_Strict):
     rerank_candidates: Annotated[int, Field(ge=1)] | None = None
     # A file name, never a path: `scores.json` is public.
     rerank_model: Text | None = None
+    # RAG-6.3 (ADR-137): the variant count belongs to multi-query and is None without it.
+    multi_query: bool = False
+    multi_query_variants: Annotated[int, Field(ge=1, le=5)] | None = None
 
     @model_validator(mode="after")
     def _only_what_applies_is_set(self) -> Self:
@@ -86,9 +91,11 @@ class RunSettings(_Strict):
             "rerank_candidates": self.rerank_candidates,
             "rerank_model": self.rerank_model,
         }
+        expanded = {"multi_query_variants": self.multi_query_variants}
         for applies, group in (
             (self.retrieval_mode == "hybrid", hybrid),
             (self.rerank, reranked),
+            (self.multi_query, expanded),
         ):
             for name, value in group.items():
                 if applies and value is None:

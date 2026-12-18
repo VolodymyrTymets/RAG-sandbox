@@ -1,4 +1,4 @@
-"""RunSettings: the settings of the two techniques, and which of them reach a file. Task: RAG-6.2.a (ADR-136)."""
+"""RunSettings: the settings of the techniques, and which of them reach a file. Tasks: RAG-6.2.a (ADR-136), RAG-6.3 (ADR-137)."""
 
 import json
 from typing import Any
@@ -14,6 +14,7 @@ RERANKED = {
     "rerank_candidates": 20,
     "rerank_model": "bge-reranker-v2-m3-Q8_0.gguf",
 }
+MULTI_QUERY = {"multi_query": True, "multi_query_variants": 3}
 
 
 def with_(**changes: object) -> RunSettings:
@@ -30,6 +31,8 @@ def test_settings_without_a_technique_have_run_0s_values() -> None:
         "rerank": False,
         "rerank_candidates": None,
         "rerank_model": None,
+        "multi_query": False,
+        "multi_query_variants": None,
     }
 
 
@@ -46,12 +49,17 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
     [
         (HYBRID, {"retrieval_mode", "rrf_k", "candidates"}),
         (RERANKED, {"rerank", "rerank_candidates", "rerank_model"}),
+        (MULTI_QUERY, {"multi_query", "multi_query_variants"}),
         (
             {**HYBRID, **RERANKED},
+            set(TECHNIQUE_KEYS) - set(MULTI_QUERY),
+        ),
+        (
+            {**HYBRID, **RERANKED, **MULTI_QUERY},
             set(TECHNIQUE_KEYS),
         ),
     ],
-    ids=["hybrid", "reranked", "both"],
+    ids=["hybrid", "reranked", "multi-query", "hybrid and reranked", "all three"],
 )
 def test_a_technique_run_writes_its_keys_and_loads_back_equal(
     changes: dict[str, Any], keys: set[str]
@@ -118,3 +126,19 @@ def test_a_dump_that_already_dropped_a_key_does_not_break_the_serializer() -> No
     text = SETTINGS.model_dump_json(exclude_none=True)
 
     assert "rrf_k" not in text
+
+
+def test_a_variant_count_without_multi_query_is_refused() -> None:
+    with pytest.raises(ValueError, match="multi_query_variants does not apply"):
+        with_(multi_query_variants=3)
+
+
+def test_multi_query_without_a_variant_count_is_refused_not_guessed() -> None:
+    with pytest.raises(ValueError, match="multi_query_variants is required"):
+        with_(multi_query=True)
+
+
+@pytest.mark.parametrize("count", [0, 6])
+def test_a_variant_count_outside_one_to_five_is_refused(count: int) -> None:
+    with pytest.raises(ValueError, match="multi_query_variants"):
+        with_(multi_query=True, multi_query_variants=count)

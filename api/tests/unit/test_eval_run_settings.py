@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from utils.documents import FakeEmbeddings
 from utils.eval.run_settings import RunSettingsBuilder
 from utils.eval.scores import SETTINGS
+from utils.query_expander import FakeQueryExpander
 from utils.rerank import FakeReranker
 
 from app.config import Settings
@@ -105,3 +106,23 @@ def test_the_header_line_keeps_the_fusion_and_the_pool_settings_apart() -> None:
     assert line == (
         f"retrieval hybrid · rrf_k=30 candidates=40 · reranked by {MODEL} over a pool of 15"
     )
+
+
+def test_a_multi_query_service_is_recorded_with_its_variant_count() -> None:
+    settings = build(service(expander=FakeQueryExpander(["a", "b", "c"])))
+
+    assert (settings.multi_query, settings.multi_query_variants) == (True, 3)
+
+
+def test_a_service_without_an_expander_is_recorded_as_run_0_is() -> None:
+    settings = build(service())
+
+    assert (settings.multi_query, settings.multi_query_variants) == (False, None)
+
+
+def test_the_header_line_names_multi_query_only_when_it_is_on() -> None:
+    line = RunSettingsBuilder.describe(
+        service(expander=FakeQueryExpander(["a", "b"])), None
+    )
+
+    assert line == "retrieval vector · no reranker · multi-query of 2 variants"

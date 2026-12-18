@@ -88,6 +88,8 @@ def get_retrieval_service(
         request.app.state.embeddings,
         # Built once at startup (app/main.py), never per request: it owns a connection pool.
         request.app.state.reranker,
+        # Built once at startup (app/main.py), None while RETRIEVAL_MULTI_QUERY is off.
+        expander=request.app.state.query_expander,
     )
 
 
