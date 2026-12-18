@@ -31,7 +31,7 @@ A question worded unlike its source passage lands far from it in embedding space
 - Accepted cost: one chat-model call per search (3 to 4 s against 0.1 s measured), and `N` more embeddings and searches.
 - Risk to watch in 6.3.a: the question's nearest chunk can drop out of the fused top `k`, and the chat refuses by the smallest returned distance; count refused answers.
 - The call to the chat model has no timeout of its own, as the chat path has none; a model that hangs while Ollama swaps (P4) makes `/search` wait instead of answer 503. Add one if it is seen.
-- Follow-ups: RAG-6.3.a (the retrieval-only eval run, which needs the retrieval-only mode of the eval first).
+- Result of RAG-6.3.a (2026-12-18, one search-only run on top of hybrid): recall@5 0.7750, MRR@5 0.5279, precision@5 0.1550 against hybrid's 0.8750, 0.6854, 0.1750. It does not beat the previous best, so it stays off (`docs/EVALUATION.md`, `docs/features/RAG-6.3.a/verification.md`). The decision above stands as a built, switchable technique; this is not a decision to enable it.
 
 ## Revisit when
 6.3.a shows no gain over the previous best by more than run 0's spread, or the model returns unusable replies often enough to make a 503 common.
