@@ -5,7 +5,7 @@ model generates, and a request session stays open until the stream ends, so it w
 This departs from "a service is a class over an `AsyncSession`", as `HealthService` does (ADR-110).
 
 It embeds the question and runs the stages that are enabled: the first-stage search (`hybrid_search/`: `vector`, the baseline of run 0, or
-`hybrid`, ADR-134), query planning (`planning.py`: multi-query, ADR-137) and rescoring (`rescoring.py`: reranking, ADR-135).
+`hybrid`, ADR-134), query planning (`planning.py`: multi-query, ADR-137) and reranking (`reranking/`: ADR-135).
 """
 
 import logging
@@ -23,14 +23,14 @@ from app.core.health import DEPENDENCY_ERRORS
 from app.core.rerank import Reranker
 from app.services.chat.query_expander import QueryExpanding
 from app.services.chat.retrieval.planning import MultiQueryPlanning
-from app.services.chat.retrieval.rescoring import CrossEncoderRescoring
 from app.services.retrievals.chunks import ChunkRow, RetrievedChunk
 from app.services.retrievals.hybrid_search.factory import SearchFactory
 from app.services.retrievals.hybrid_search.hybrid import HybridSearch
+from app.services.retrievals.reranking.cross_encoder import CrossEncoderReranking
 from app.services.retrievals.strategies import (
     FirstStageSearch,
     QueryPlanning,
-    Rescoring,
+    Reranking,
 )
 
 logger = logging.getLogger(__name__)
@@ -68,7 +68,7 @@ class RetrievalService:
         self._reranker = reranker
         self._rerank_candidates = rerank_candidates
         # Always built; with no reranker it returns the pool as it is and never calls anything.
-        self._rescoring: Rescoring = CrossEncoderRescoring(reranker, rerank_candidates)
+        self._reranking: Reranking = CrossEncoderReranking(reranker, rerank_candidates)
         # `RETRIEVAL_MULTI_QUERY` (ADR-137). No expander is the baseline: the question is embedded and ranked once.
         self._expander = expander
         # Always built; with no expander it plans no query and never calls anything.
@@ -123,8 +123,8 @@ class RetrievalService:
         return self._planning
 
     @property
-    def rescoring(self) -> Rescoring:
-        return self._rescoring
+    def reranking(self) -> Reranking:
+        return self._reranking
 
     @property
     def rrf_k(self) -> int:
@@ -156,7 +156,7 @@ class RetrievalService:
         """
         vector = await self._embed_query(question)
         queries = await self._planning.queries(question)
-        pool = self._rescoring.pool(k)
+        pool = self._reranking.pool(k)
         try:
             async with self._session_factory() as session:
                 rows = await self._first_stage.rank(session, question, vector, pool)
@@ -166,7 +166,7 @@ class RetrievalService:
             raise ServiceUnavailableError from error
         chunks = [RetrievedChunk.from_row(row) for row in rows]
         # The session is closed: a slow reranker must not hold a database connection.
-        return await self._rescoring.rescore(question, chunks, k)
+        return await self._reranking.rerank(question, chunks, k)
 
     async def _embed_query(self, text: str) -> list[float]:
         try:
@@ -182,8 +182,8 @@ class RetrievalService:
 
     @staticmethod
     def rerank_order(scores: Sequence[float], k: int) -> list[int]:
-        """The positions of the `k` highest scores, best first (moved to `retrieval/rescoring.py`; the tests call it here)."""
-        return CrossEncoderRescoring.order(scores, k)
+        """The positions of the `k` highest scores, best first (moved to `retrievals/reranking/cross_encoder.py`; the tests call it here)."""
+        return CrossEncoderReranking.order(scores, k)
 
     @staticmethod
     def fuse(rankings: Sequence[Sequence[str]], k: int, rrf_k: int) -> list[str]:
