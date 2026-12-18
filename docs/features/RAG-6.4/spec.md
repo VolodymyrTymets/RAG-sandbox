@@ -53,4 +53,4 @@ All local (P1): the rewrite comes from the `qwen3:8b` already in Ollama, no seco
 | 2 | The distance of a chunk: to the standalone question or to the original? | the standalone one: the original has no subject, so its distance says nothing | no |
 | 3 | Where does the step live: `RetrievalService` or `ChatService`? | `ChatService`: only the chat has history; `RetrievalService.search` keeps its signature | no |
 | 4 | Is the multi-turn set hand-written or drafted by the model? | hand-written (12 cases), checked against the corpus; the 8B model's drafts needed a full review in 5.2 | no |
-| 5 | Base branch? | `main` after RAG-6.4.0 (the strategy split of `RetrievalService`) is merged; PR #35 (6.3) is already merged | decided by the maintainer |
+| 5 | Base branch? | `main`: RAG-6.4.0 (PR #37, the strategy split of `RetrievalService`) and 6.3 (PR #35) are merged | decided by the maintainer |
