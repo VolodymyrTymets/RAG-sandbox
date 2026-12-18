@@ -23,22 +23,22 @@ local (P1): the variants come from the `qwen3:8b` already in Ollama, so no secon
   - A new runtime dependency, a compose service, a second model, a cloud model.
 
 ## Acceptance criteria
-- [ ] AC1 Given `RETRIEVAL_MULTI_QUERY` unset or false, then `search` returns exactly what it returns today, in `vector` and `hybrid` mode
+- [x] AC1 Given `RETRIEVAL_MULTI_QUERY` unset or false, then `search` returns exactly what it returns today, in `vector` and `hybrid` mode
       (same `chunk_id` lists for the 5 RAG-3.6 sample questions before and after), and the chat model is not called for variants.
-- [ ] AC2 Given it is on, then the question is searched with the current mode, each variant is searched with the same mode and the same
+- [x] AC2 Given it is on, then the question is searched with the current mode, each variant is searched with the same mode and the same
       pool, and the rankings are fused by RRF (`RETRIEVAL_RRF_K`, the original question counting as one ranking); the best `k` come back.
-- [ ] AC3 Given it is on, then each returned chunk carries its cosine distance to the **original** question, including a chunk only a
+- [x] AC3 Given it is on, then each returned chunk carries its cosine distance to the **original** question, including a chunk only a
       variant found; so the "not found in the docs" check reads the same quantity as today (P3). An off-topic question with it on still
       gets "not found in the docs".
-- [ ] AC4 The variants are cleaned: empty ones, copies of the question and duplicates (case and spacing ignored) are dropped and at most
+- [x] AC4 The variants are cleaned: empty ones, copies of the question and duplicates (case and spacing ignored) are dropped and at most
       `RETRIEVAL_MULTI_QUERY_VARIANTS` (1 to 5, default 3) are used; fewer is fine, none usable is an error (AC5).
-- [ ] AC5 Given it is on and Ollama cannot be reached, or its reply holds no usable variant, then the search is a 503
+- [x] AC5 Given it is on and Ollama cannot be reached, or its reply holds no usable variant, then the search is a 503
       `SERVICE_UNAVAILABLE`, with no silent fallback to the single-query search (a fallback would make an eval run measure something else,
       P2). Neither the question nor a variant is logged (D8).
-- [ ] AC6 With reranking also on, the rerank step takes the fused pool and scores it against the original question only.
-- [ ] AC7 `RunSettings` of a run records `multi_query` and its variant count from the service; a run with it off renders `scores.json` and
+- [x] AC6 With reranking also on, the rerank step takes the fused pool and scores it against the original question only.
+- [x] AC7 `RunSettings` of a run records `multi_query` and its variant count from the service; a run with it off renders `scores.json` and
       `baseline.json` byte for byte as committed.
-- [ ] AC8 `ruff`, `format`, `mypy`, the unit suite and `pytest` pass; `api/openapi.json` is unchanged.
+- [x] AC8 `ruff`, `format`, `mypy`, the unit suite and `pytest` pass; `api/openapi.json` is unchanged. (1907 passed; openapi check exit 0)
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |
