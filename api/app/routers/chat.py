@@ -50,7 +50,7 @@ from app.schemas.chat.chat import (
 )
 from app.schemas.chat.history import ChatMessageItem, ChatSessionItem
 from app.services.chat.chat import ChatService
-from app.services.chat.chat_history import ChatHistoryService
+from app.services.chat.chat_history import ChatHistoryService, StoredTurn
 from app.services.chat.retrieval.chunks import RetrievedChunk
 
 logger = logging.getLogger(__name__)
@@ -117,10 +117,17 @@ async def retrieved_turn(
     traced: Annotated[TurnTrace, Depends(turn_trace, scope="request")],
 ) -> ChatTurn:
     # Before the question is embedded: a chat that is not the caller's is a 404 and no work is done.
+    turns: list[StoredTurn] = []
     if body.session_id is not None:
         await history.require_session(claims.account_id, body.session_id)
+        # No turn is read while the rewrite is off (`history_turns` is 0), so the baseline path has no extra query (ADR-139).
+        turns = await history.recent_turns(
+            claims.account_id, body.session_id, service.history_turns
+        )
+    # Before the trace starts, so the `retrieval` step does not include the model call; only the search reads the standalone form.
+    searched = await service.standalone_question(body.question, turns)
     trace = traced.start(body.question, claims.account_id, body.session_id)
-    chunks = await service.retrieve(body.question)
+    chunks = await service.retrieve(searched)
     trace.retrieved(
         [
             TracedChunk(

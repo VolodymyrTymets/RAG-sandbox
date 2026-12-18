@@ -69,3 +69,17 @@ async def main():
     await engine.dispose()
 asyncio.run(main())
 ```
+
+## R1 to R4 — executed (2026-12-18)
+Rebuilt `api` (`docker compose up -d --build api`) before each check; one-off containers with `RETRIEVAL_RERANK=false` (no host reranker here, ADR-135), `api/.env.development` untouched.
+
+| Check | Command | Output |
+|-------|---------|--------|
+| R1 default and env | `docker compose exec -T api python -c "…Settings()…"` and with `-e CHAT_QUERY_REWRITE=true -e CHAT_REWRITE_HISTORY_TURNS=5` | `default False 3`, `env True 5` |
+| R2 rewriter, real model, on / off | script of `QueryRewriter.from_settings(Settings())` on three two-turn cases | on: `'How do I apply it to a single controller?' -> 'How do I apply a guard to a single controller in NestJS?'`, and two more rewritten the same way; off: `history_turns 0`, each question returned unchanged |
+| R4 two-turn chat, rewrite on | `POST /chat/stream` "What is a guard in NestJS?", then "How do I apply it to a single controller?" with the `session_id` | the follow-up's `sources` event starts with `guards.md` (`Guards > Binding guards`); 151 `token` events, then `done`. Without the rewrite the same follow-up found no guards file (R0) |
+| R4 chat model unreachable (AC6) | one-off with `OLLAMA_LLM=http://host.docker.internal:9` (the embeddings still work, so the 503 is the rewriter's), same follow-up | `HTTP/1.1 503`, `{"error":{"code":"SERVICE_UNAVAILABLE",…}}`; log: `query rewrite: the chat model is down: ConnectError` |
+| D8 | `docker logs … \| grep -c "apply it to a single"` on both containers | `0` and `0`: no question text in the log |
+| first question, no history | `POST /chat/stream` "What is a pipe?" on the same container | `HTTP/1.1 200`: no history read, no rewrite call |
+
+Unit and integration: `test_config.py`, `test_query_rewriter.py` (26), `test_chat_service.py` and `test_http_chat_stream.py` (68 with the new cases), `test_db_chat_history_service.py` (13).

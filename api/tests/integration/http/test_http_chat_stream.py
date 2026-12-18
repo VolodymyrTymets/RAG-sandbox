@@ -16,6 +16,7 @@ from sqlalchemy.exc import DataError
 from utils.chat import CHUNK, NEW_SESSION_ID, FakeHistory, FakeModel, FakeRetriever
 from utils.client import running_client
 from utils.jwt import ACCESS_KEY, REFRESH_KEY
+from utils.query_rewriter import FakeQueryRewriter
 from utils.server import serving
 from utils.tracing import FakeTracer
 
@@ -31,7 +32,9 @@ from app.dependencies import (
 )
 from app.main import create_app
 from app.services.chat.chat import ChatService
+from app.services.chat.chat_history import StoredTurn
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
+from app.services.chat.query_rewriter import QueryRewriteUnavailable
 from app.services.chat.retrieval.chunks import RetrievedChunk
 
 PATH = "/api/v1/chat/stream"
@@ -553,3 +556,98 @@ async def test_a_request_refused_before_retrieval_leaves_no_trace(
     response = await post(app, json=body, headers=headers_of())
 
     assert (response.status_code, tracer.traces) == (status, [])
+
+
+def rewriting_app(
+    retriever: FakeRetriever,
+    model: FakeModel,
+    history: FakeHistory,
+    rewriter: FakeQueryRewriter,
+    tracer: FakeTracer | None = None,
+) -> FastAPI:
+    app = create_app(make_settings())
+    app.dependency_overrides[get_chat_history_service] = lambda: history
+    chat = ChatService(retriever, model, top_k=5, max_distance=0.55, rewriter=rewriter)
+    app.dependency_overrides[get_chat_service] = lambda: chat
+    if tracer is not None:
+        app.dependency_overrides[get_tracer] = lambda: tracer
+    return app
+
+
+async def test_a_follow_up_is_searched_as_its_rewrite_but_asked_stored_and_traced_as_written() -> (
+    None
+):
+    retriever = FakeRetriever([CHUNK])
+    model = FakeModel(["Use @UseGuards()"])
+    history = FakeHistory(sessions=("chat-1",))
+    history.earlier = [StoredTurn("What is a guard?", "A class that decides access.")]
+    rewriter = FakeQueryRewriter("How do I apply a guard to a controller?")
+    tracer = FakeTracer()
+    app = rewriting_app(retriever, model, history, rewriter, tracer)
+    body = {"question": "How do I apply it?", "session_id": "chat-1"}
+
+    response = await post(app, json=body, headers=auth_header())
+
+    assert response.status_code == 200
+    assert retriever.calls == [("How do I apply a guard to a controller?", 5)]
+    assert history.recent_calls == [3]
+    assert [turn[2] for turn in history.turns] == ["How do I apply it?"]
+    assert tracer.traces[0].question == "How do I apply it?"
+    assert "How do I apply it?" in str(model.calls[0][-1].content)
+    assert "a controller?" not in str(model.calls[0][-1].content)
+
+
+async def test_a_first_question_has_no_history_to_read_and_is_searched_as_asked() -> (
+    None
+):
+    retriever = FakeRetriever([CHUNK])
+    history = FakeHistory()
+    rewriter = FakeQueryRewriter("never used")
+    app = rewriting_app(retriever, FakeModel(["a"]), history, rewriter)
+
+    await post(app, json=QUESTION, headers=auth_header())
+
+    assert (retriever.calls, history.recent_calls) == ([("What is a guard?", 5)], [])
+
+
+async def test_with_the_rewrite_off_the_history_is_not_read() -> None:
+    retriever = FakeRetriever([CHUNK])
+    history = FakeHistory(sessions=("chat-1",))
+    app = make_app(retriever, FakeModel(["a"]), history)
+
+    await post(app, json={**QUESTION, "session_id": "chat-1"}, headers=auth_header())
+
+    assert (retriever.calls, history.recent_calls) == ([("What is a guard?", 5)], [0])
+
+
+async def test_a_rewriter_that_cannot_answer_is_a_503_before_any_search_or_trace() -> (
+    None
+):
+    retriever = FakeRetriever([CHUNK])
+    history = FakeHistory(sessions=("chat-1",))
+    history.earlier = [StoredTurn("q", "a")]
+    tracer = FakeTracer()
+    rewriter = FakeQueryRewriter(error=QueryRewriteUnavailable())
+    app = rewriting_app(retriever, FakeModel(["a"]), history, rewriter, tracer)
+
+    response = await post(
+        app, json={**QUESTION, "session_id": "chat-1"}, headers=auth_header()
+    )
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "SERVICE_UNAVAILABLE"
+    assert (retriever.calls, tracer.traces, history.turns) == ([], [], [])
+
+
+async def test_a_chat_of_another_account_is_not_found_before_the_rewriter_is_asked() -> (
+    None
+):
+    history = FakeHistory(sessions=())
+    rewriter = FakeQueryRewriter()
+    app = rewriting_app(FakeRetriever([CHUNK]), FakeModel(["a"]), history, rewriter)
+
+    response = await post(
+        app, json={**QUESTION, "session_id": "theirs"}, headers=auth_header()
+    )
+
+    assert (response.status_code, rewriter.calls, history.recent_calls) == (404, [], [])

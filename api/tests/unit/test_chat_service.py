@@ -8,9 +8,11 @@ from dataclasses import replace
 import httpx
 import pytest
 from utils.chat import CHUNK, FakeModel, FakeRetriever
+from utils.query_rewriter import FakeQueryRewriter
 
 from app.core.errors import ServiceUnavailableError
 from app.services.chat.chat import ChatService
+from app.services.chat.chat_history import StoredTurn
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 from app.services.chat.chat_sources import SourceEntry
 from app.services.chat.retrieval.chunks import RetrievedChunk
@@ -188,3 +190,51 @@ async def test_a_model_that_says_nothing_ends_as_not_found_not_as_a_blank_answer
     )
 
     assert pieces == [NOT_FOUND_TEXT]
+
+
+TURNS = [StoredTurn("What is a guard?", "A class that decides access.")]
+
+
+def rewriting_service(rewriter: FakeQueryRewriter) -> ChatService:
+    return ChatService(
+        FakeRetriever([CHUNK]),
+        FakeModel([]),
+        top_k=3,
+        max_distance=0.5,
+        rewriter=rewriter,
+    )
+
+
+async def test_without_a_rewriter_the_question_is_searched_as_asked_and_no_history_is_wanted() -> (
+    None
+):
+    chat = service(FakeModel([]))
+
+    assert chat.history_turns == 0
+    assert await chat.standalone_question(QUESTION, TURNS) == QUESTION
+
+
+async def test_the_rewriter_s_turn_count_is_what_the_chat_asks_the_history_for() -> (
+    None
+):
+    assert rewriting_service(FakeQueryRewriter(history_turns=4)).history_turns == 4
+
+
+async def test_the_rewrite_of_a_follow_up_is_what_the_service_gives_back() -> None:
+    rewriter = FakeQueryRewriter("How do I apply a guard to a controller?")
+
+    rewritten = await rewriting_service(rewriter).standalone_question(QUESTION, TURNS)
+
+    assert (rewritten, rewriter.calls) == (
+        "How do I apply a guard to a controller?",
+        [(QUESTION, TURNS)],
+    )
+
+
+async def test_a_rewriter_that_cannot_answer_is_a_503_with_no_fallback() -> None:
+    from app.services.chat.query_rewriter import QueryRewriteUnavailable
+
+    rewriter = FakeQueryRewriter(error=QueryRewriteUnavailable())
+
+    with pytest.raises(ServiceUnavailableError):
+        await rewriting_service(rewriter).standalone_question(QUESTION, TURNS)
