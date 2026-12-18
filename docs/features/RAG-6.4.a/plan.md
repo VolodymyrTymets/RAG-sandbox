@@ -59,13 +59,13 @@ Not an eval run yet: R1 to R3 are code and unit tests; R4 is the one run, and it
 Before R4, and recorded in `verification.md`: `uv --directory api run ruff check .`, `ruff format --check .`, `mypy` and `pytest -m "not db and not redis"` (AC8); the full `pytest` with Docker once at the end.
 
 ## Before R4 (a human, not the agent)
-- [ ] Read `uv --directory api run python -m app.cli --review-multi-turn-dataset`, fix any case that is wrong, and set `"reviewed": true` in `api/eval/multi_turn_dataset.json` in a commit of your own (F2, P2: I do not edit the set). R1 to R3 do not wait for it; the run does.
+- [x] Read `uv --directory api run python -m app.cli --review-multi-turn-dataset`, fix any case that is wrong, and set `"reviewed": true` in `api/eval/multi_turn_dataset.json` in a commit of your own (F2, P2: I do not edit the set). R1 to R3 do not wait for it; the run does.
 
 ## Docs to update in this PR
-- [ ] docs/features/RAG-6.4.a/spec.md (acceptance criteria checked off) and `verification.md`
-- [ ] docs/EVALUATION.md (row, verdict, the query rewriting line), docs/RUNBOOK.md (the command and what a failure at the fixture means)
-- [ ] docs/DOMAIN_GLOSSARY.md (control arm, technique arm), docs/ARCHITECTURE.md (flow 7: the multi-turn eval, no `scores.json`)
-- [ ] docs/decisions/ADR-140 (the method, the verdict rule, the explicit-file collection) and a pointer in ADR-139
+- [x] docs/features/RAG-6.4.a/spec.md (acceptance criteria checked off) and `verification.md`
+- [x] docs/EVALUATION.md (row, verdict, the query rewriting line), docs/RUNBOOK.md (the command and what a failure at the fixture means)
+- [x] docs/DOMAIN_GLOSSARY.md (control arm, technique arm), docs/ARCHITECTURE.md (flow 7: the multi-turn eval, no `scores.json`)
+- [x] docs/decisions/ADR-140 (the method, the verdict rule, the explicit-file collection) and a pointer in ADR-139
 
 ## Risks
 | Risk | Impact | Cheapest way to find out early |

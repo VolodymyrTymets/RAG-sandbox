@@ -23,22 +23,22 @@ and where the right chunk ranked, so the technique can be read, not only scored)
   - Editing the 12 cases, or setting `reviewed: true`: that is the maintainer's reading of the sheet.
 
 ## Acceptance criteria
-- [ ] AC1 Given the multi-turn dataset has `reviewed: false` or its corpus digest differs from the corpus folder's, then the eval fails before any
+- [x] AC1 Given the multi-turn dataset has `reviewed: false` or its corpus digest differs from the corpus folder's, then the eval fails before any
       embedding is paid for, as the golden dataset does; it never scores an unread set.
-- [ ] AC2 Given a valid set, the test searches each case's follow-up as asked (control) and as `QueryRewriter` rewrites it from the case's history
+- [x] AC2 Given a valid set, the test searches each case's follow-up as asked (control) and as `QueryRewriter` rewrites it from the case's history
       (technique), on the same database, the same `RetrievalService` and k = 5, and the rewrite is the app's own code (`QueryRewriter.rewrite`), not a copy.
-- [ ] AC3 A right chunk is the one of ADR-128 (`source_path` and the excerpt inside the chunk); recall@5, MRR@5 and precision@5 are computed for each
+- [x] AC3 A right chunk is the one of ADR-128 (`source_path` and the excerpt inside the chunk); recall@5, MRR@5 and precision@5 are computed for each
       arm by the code the golden scorer uses (one matching rule, not two); a unit test with fakes proves the numbers.
-- [ ] AC4 A rewriter that cannot answer fails the run: no fallback to the raw question, so a score never mixes arms (ADR-139, P2).
-- [ ] AC5 The report prints the header (retrieval technique, rewrite model and history turns), both arms' three scores and, for each case, the two
+- [x] AC4 A rewriter that cannot answer fails the run: no fallback to the raw question, so a score never mixes arms (ADR-139, P2).
+- [x] AC5 The report prints the header (retrieval technique, rewrite model and history turns), both arms' three scores and, for each case, the two
       ranks and the rewrite text; the question texts are public-docs follow-ups written by hand (D8 is not touched).
-- [ ] AC6 `api/eval/scores.json`, `baseline.json`, `golden_dataset.json`, `multi_turn_dataset.json` and `api/openapi.json` are byte for byte unchanged by
+- [x] AC6 `api/eval/scores.json`, `baseline.json`, `golden_dataset.json`, `multi_turn_dataset.json` and `api/openapi.json` are byte for byte unchanged by
       the code and by the run (the person's `reviewed` edit comes before, in its own commit).
-- [ ] AC7 One run is made with `RETRIEVAL_MODE=hybrid`, no reranker, rewriting on (control: the same without it), and its report and settings are in
+- [x] AC7 One run is made with `RETRIEVAL_MODE=hybrid`, no reranker, rewriting on (control: the same without it), and its report and settings are in
       `docs/features/RAG-6.4.a/verification.md`; `docs/EVALUATION.md` has the new row and the verdict by the rule in the plan.
-- [ ] AC8 `ruff`, `format`, `mypy`, the unit suite and `pytest` pass.
-- [ ] AC9 `pytest tests/eval --collect-only` lists the same tests as before (the new module is absent) and `pytest tests/eval/test_eval_multi_turn.py --collect-only` lists its one test.
-- [ ] AC10 A rewriter that would do nothing (no model, `history_turns` 0) is refused by the scorer, so the technique arm can never silently equal the control.
+- [x] AC8 `ruff`, `format`, `mypy`, the unit suite and `pytest` pass.
+- [x] AC9 `pytest tests/eval --collect-only` lists the same tests as before (the new module is absent) and `pytest tests/eval/test_eval_multi_turn.py --collect-only` lists its one test.
+- [x] AC10 A rewriter that would do nothing (no model, `history_turns` 0) is refused by the scorer, so the technique arm can never silently equal the control.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

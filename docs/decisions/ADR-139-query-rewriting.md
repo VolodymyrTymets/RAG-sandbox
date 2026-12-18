@@ -1,7 +1,7 @@
 # ADR-139 — Query rewriting: a follow-up is made standalone before the search, in the chat path
 
 - **Date:** 2026-12-18
-- **Status:** accepted
+- **Status:** accepted; amended by ADR-140 (no `RunSettings` field, no history-aware answer path)
 - **Deciders:** maintainer (signed plan of RAG-6.4, re-signed after the 6.4.0 layout change)
 - **Ticket:** RAG-6.4
 
@@ -15,7 +15,7 @@ Each chat turn is searched alone (ADR-124: earlier turns are not put in the prom
 - **Always built, an empty state when off (ADR-138).** `QueryRewriter(None, 0)` gives the question back, calls nothing and has `history_turns == 0`, so the route reads no history and runs no extra query for the baseline. `ChatService` takes `rewriter: QueryRewriting | None = None` (a `Protocol` with `history_turns` and `rewrite`, as `QueryExpanding`) and builds the empty one itself.
 - **No fallback.** A model that cannot be reached, a reply that does not parse or is empty is `QueryRewriteUnavailable`, which `ChatService` maps to a 503 `SERVICE_UNAVAILABLE` before any search and before the trace starts. A quiet fall back to the raw question would let a measured run measure something else (P2; the same rule as ADR-135 and ADR-137). The log names the error class, never the question, the history or the rewrite (D8).
 - **Order in the route:** `require_session`, `recent_turns`, the rewrite, then the trace starts with the original question, then the retrieval. So a chat of another account is a 404 before any model call, and the trace's `retrieval` time does not include the rewrite.
-- **Settings:** `CHAT_QUERY_REWRITE` (false) and `CHAT_REWRITE_HISTORY_TURNS` (3); named `chat_*`, not `retrieval_*`, because `/search` has no history. Not in run 0's frozen list; not in `RunSettings` (6.4.a adds it when it measures).
+- **Settings:** `CHAT_QUERY_REWRITE` (false) and `CHAT_REWRITE_HISTORY_TURNS` (3); named `chat_*`, not `retrieval_*`, because `/search` has no history. Not in run 0's frozen list; not in `RunSettings` (ADR-140: 6.4.a added no field).
 - **A multi-turn test set**, `api/eval/multi_turn_dataset.json` (12 cases, written by hand, `reviewed: false` until a person reads each), with its own schema and `--review-multi-turn-dataset`. Separate from the golden dataset, which is frozen and whose questions all stand alone (P2).
 
 ## Rejected alternatives
@@ -30,4 +30,4 @@ Each chat turn is searched alone (ADR-124: earlier turns are not put in the prom
 ## Consequences
 - One more chat-model call (1 to 2 s warm on the development machine) for each follow-up while the setting is on, and none while it is off; no second copy of the model in memory (`ollama ps`), so P4 holds.
 - A follow-up that already stands alone is rewritten too, since the model is only told to return it unchanged; whether that costs anything is for 6.4.a.
-- The eval's `ChatAnswerer` calls `ChatService.retrieve`, which this ticket does not change, so run 0's answer path is untouched; 6.4.a gives the eval a history-aware path.
+- The eval's `ChatAnswerer` calls `ChatService.retrieve`, which this ticket does not change, so run 0's answer path is untouched; 6.4.a did not give the answer path a history (ADR-140): its run is retrieval only.
