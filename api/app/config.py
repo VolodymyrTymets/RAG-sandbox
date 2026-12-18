@@ -194,6 +194,11 @@ class Settings(BaseSettings):
     # rankings are fused. Not in the frozen list of run 0, so the default must stay off until a measured run says otherwise (P2).
     retrieval_multi_query: bool = False
     retrieval_multi_query_variants: int = Field(default=3, ge=1, le=5)
+    # RAG-6.4 (ADR-139). Off is the baseline: the chat searches the question as asked. On, a follow-up in a chat with earlier turns is first
+    # rewritten by the local chat model into a standalone question from the last `chat_rewrite_history_turns` turns; the rewrite is only searched,
+    # never stored or put in the prompt. A chat setting, not a search one: `/search` has no history. Not in run 0's frozen list; stays off until measured (P2).
+    chat_query_rewrite: bool = False
+    chat_rewrite_history_turns: int = Field(default=3, ge=1, le=5)
 
     # Kafka. Every value the app gives to its Kafka clients is here (ADR-115, ADR-118); the broker's own settings are in
     # docker-compose.yml, and the health probe uses the timeout all probes share (app/core/health.py).

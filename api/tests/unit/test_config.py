@@ -925,3 +925,36 @@ def test_the_multi_query_variant_count_outside_one_to_five_is_rejected(
 
     with pytest.raises(ValidationError, match="retrieval_multi_query_variants"):
         Settings()
+
+
+def test_query_rewriting_is_off_by_default_so_the_baseline_chat_is_unchanged() -> None:
+    settings = Settings()
+
+    assert (settings.chat_query_rewrite, settings.chat_rewrite_history_turns) == (
+        False,
+        3,
+    )
+
+
+def test_query_rewriting_is_switched_on_by_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CHAT_QUERY_REWRITE", "true")
+    monkeypatch.setenv("CHAT_REWRITE_HISTORY_TURNS", "5")
+
+    settings = Settings()
+
+    assert (settings.chat_query_rewrite, settings.chat_rewrite_history_turns) == (
+        True,
+        5,
+    )
+
+
+@pytest.mark.parametrize("value", ["0", "6", "-1"])
+def test_the_rewrite_history_length_outside_one_to_five_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("CHAT_REWRITE_HISTORY_TURNS", value)
+
+    with pytest.raises(ValidationError, match="chat_rewrite_history_turns"):
+        Settings()
