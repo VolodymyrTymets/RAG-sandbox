@@ -402,3 +402,8 @@ Lists (`before.json`, the script's output):
 methods (tests call them); the only test edit is the `TEXT_SEARCH_CONFIG` import line in `test_revision_chunks_fts.py`. New `tests/unit/test_retrieval_ranking.py` (2 tests: `vector` builds `VectorRanking`, `hybrid` builds `HybridRanking`; the service has a read-only `ranking` property for it).
 Stack rebuilt from the tree of this commit (`import app.services.chat.retrieval.ranking` loads from `/app/app/services/chat/retrieval/ranking.py`), the script rerun: **all 8 lists byte-identical to the "before"**.
 `ruff check`, `ruff format --check`, `mypy` clean; `tests/unit` and `tests/integration/db/test_db_retrieval_service.py` pass. `service.py` is 250 lines.
+
+## R4 — query planning strategy
+`retrieval/planning.py`: `MultiQueryPlanning` (`queries`, `merge`; the former `_variant_queries` and `_fuse_variants`, the same code). The service builds it inside `__init__` only when `expander` is not `None`; its `expander=` keyword and `expander` property are unchanged,
+and a read-only `planning` property is added. Existing multi-query, provider and integration tests pass unedited. New `tests/unit/test_retrieval_planning.py` (off builds none; on builds `MultiQueryPlanning` and the expander is not called by building it).
+Stack rebuilt from the tree of this commit (`planning.py` loads in the container), the script rerun: **all 8 lists byte-identical to the "before"**. `ruff`, `format`, `mypy` clean; `tests/unit` and the retrieval integration tests: 1334 passed. `service.py` is 224 lines.

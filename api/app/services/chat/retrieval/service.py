@@ -18,7 +18,7 @@ from collections.abc import Sequence
 from typing import Self
 
 from langchain_core.embeddings import Embeddings
-from sqlalchemy import Row, Select
+from sqlalchemy import Select
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -26,10 +26,11 @@ from app.config import RetrievalMode, Settings
 from app.core.errors import ServiceUnavailableError
 from app.core.health import DEPENDENCY_ERRORS
 from app.core.rerank import Reranker, RerankUnavailable
-from app.services.chat.query_expander import QueryExpanding, QueryExpansionUnavailable
+from app.services.chat.query_expander import QueryExpanding
 from app.services.chat.retrieval.chunks import ChunkRow, RetrievedChunk, headings_of
+from app.services.chat.retrieval.planning import MultiQueryPlanning
 from app.services.chat.retrieval.ranking import HybridRanking, VectorRanking, fuse
-from app.services.chat.retrieval.strategies import FirstStageRanking
+from app.services.chat.retrieval.strategies import FirstStageRanking, QueryPlanning
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,12 @@ class RetrievalService:
         self._rerank_candidates = rerank_candidates
         # `RETRIEVAL_MULTI_QUERY` (ADR-137). No expander is the baseline: the question is embedded and ranked once.
         self._expander = expander
+        # Built only when multi-query is on: with it off no planning object exists and nothing of it is called (AC4).
+        self._planning: QueryPlanning | None = (
+            None
+            if expander is None
+            else MultiQueryPlanning(expander, self._embed_query, self._ranking, rrf_k)
+        )
 
     @classmethod
     def from_settings(
@@ -113,6 +120,10 @@ class RetrievalService:
         return self._ranking
 
     @property
+    def planning(self) -> QueryPlanning | None:
+        return self._planning
+
+    @property
     def rrf_k(self) -> int:
         return self._rrf_k
 
@@ -151,14 +162,16 @@ class RetrievalService:
         fallback to the first-stage order, which would make a measured run measure something else (ADR-135).
         """
         vector = await self._embed_query(question)
-        variants = await self._variant_queries(question)
+        queries = (
+            [] if self._planning is None else await self._planning.queries(question)
+        )
         pool = k if self._reranker is None else max(k, self._rerank_candidates)
         try:
             async with self._session_factory() as session:
-                rows = await self._ranked_rows(session, question, vector, pool)
-                if variants:
-                    rows = await self._fuse_variants(
-                        session, rows, vector, variants, pool
+                rows = await self._ranking.rank(session, question, vector, pool)
+                if queries and self._planning is not None:
+                    rows = await self._planning.merge(
+                        session, rows, vector, queries, pool
                     )
         except _DATABASE_DOWN as error:
             logger.warning("database is down: %s", type(error).__name__)
@@ -195,46 +208,6 @@ class RetrievalService:
                 f"the embedding has {len(vector)} values, but VECTOR_DIMENSION is {self._dimension}"
             )
         return vector
-
-    async def _variant_queries(self, question: str) -> list[tuple[str, list[float]]]:
-        """The rewordings of `question` with their embeddings; none when multi-query is off. Runs before any database session opens."""
-        if self._expander is None:
-            return []
-        try:
-            wordings = await self._expander.expand(question)
-        except QueryExpansionUnavailable as error:
-            raise ServiceUnavailableError from error
-        return [(wording, await self._embed_query(wording)) for wording in wordings]
-
-    async def _ranked_rows(
-        self, session: AsyncSession, question: str, vector: list[float], pool: int
-    ) -> list[Row[ChunkRow]]:
-        """The first-stage ranking of one query in the current mode."""
-        return await self._ranking.rank(session, question, vector, pool)
-
-    async def _fuse_variants(
-        self,
-        session: AsyncSession,
-        rows: list[Row[ChunkRow]],
-        vector: list[float],
-        variants: Sequence[tuple[str, list[float]]],
-        pool: int,
-    ) -> list[Row[ChunkRow]]:
-        """Fuses the ranking of the question (`rows`) with one ranking per variant; every kept chunk carries its distance to the question."""
-        rankings = [[row.id for row in rows]]
-        for wording, variant_vector in variants:
-            ranked = await self._ranked_rows(session, wording, variant_vector, pool)
-            rankings.append([row.id for row in ranked])
-        chosen = fuse(rankings, pool, self._rrf_k)
-        by_id = {row.id: row for row in rows}
-        # A chunk only a variant found has no distance to the question yet: it is read with the same expression as the first leg.
-        missing = [chunk_id for chunk_id in chosen if chunk_id not in by_id]
-        if missing:
-            for row in (
-                await session.execute(HybridRanking.by_id_statement(vector, missing))
-            ).all():
-                by_id[row.id] = row
-        return [by_id[chunk_id] for chunk_id in chosen if chunk_id in by_id]
 
     @staticmethod
     def rerank_order(scores: Sequence[float], k: int) -> list[int]:
