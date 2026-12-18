@@ -26,3 +26,30 @@ The 5 RAG-3.6 sample questions through `RetrievalService(...).search(q, 5)` in t
 
 Tests: `tests/integration/db/test_db_retrieval_service.py` and `tests/unit/test_retrieval_multi_query.py` 43 passed (real Postgres in a testcontainer); unit suite 1490 passed.
 Test-writing note: with k = 4 the tied filler chunks of the two rankings fused above a real variant hit; the test uses k = 2, where the pool holds only the chunks each query ranks first.
+
+## R4 — wiring and recording (2026-12-18)
+Executed on the dev stack: `docker compose stop api`, then one-off containers of the image built from this branch
+(`docker compose run -d --rm --service-ports -e RETRIEVAL_RERANK=false -e RETRIEVAL_MULTI_QUERY=<false|true> --name api-mq api`), the settings printed from
+inside each (`mode vector rerank False multi_query True 3`); signed in as the seeded client with the public development password (token held in a variable, never
+printed); `POST /api/v1/search` for the 5 RAG-3.6 questions, the off-topic question, and `POST /api/v1/chat/stream`. Afterwards `docker compose up -d api`.
+
+| Check | Off | On |
+|-------|-----|----|
+| `/search` Q1 guard (top 3) | guards 0.297, passport 0.362, guards 0.385 (the RAG-3.6 numbers) | passport 0.362, multi-tenant-saas 0.433, guards 0.407 |
+| `/search` Q5 rate limiting (top 3) | authentication 0.293, ai-chat-backend 0.305, adapter 0.323 | authentication 0.326, ai-chat-backend 0.305, rest-api-jwt-authentication 0.350 |
+| time of one `/search` | 0.0 to 0.1 s | 3.0 to 4.4 s (one chat-model call, then 4 searches) |
+| off-topic `/search`, smallest distance | 0.565 | 0.565 (AC3: the same quantity) |
+| off-topic chat | `sources` with `[]`, 1 `token`, `done` ("not found in the docs") | the same (P3) |
+| covered chat Q1 | 200, 147 `token`, sources guards.md first | 200, 93 `token`, sources passport.md first |
+| chat model unreachable (`OLLAMA_LLM` on a dead port), multi-query on | | `/search` 503 `SERVICE_UNAVAILABLE`, no fallback (AC5); log line `query expansion: the chat model is down: ConnectError` |
+| log lines holding a sample question or chunk text | 0 | 0 (both the working and the failing run, D8) |
+| memory (P4) | | `api-mq` 137.8 MiB; `ollama ps`: one `qwen3:8b` (5.6 GB) and `bge-m3` (0.7 GB), no second copy |
+
+Unit suite 1505 passed; `ruff`, `ruff format --check`, `mypy` clean; `--export-openapi --check` exit 0 (`openapi.json` unchanged); `test_committed_scores.py` and
+`test_baseline_file.py` pass on the real `scores.json` and `baseline.json` (AC7: the new keys are left out while default).
+
+Two findings, neither a defect of this ticket:
+- The development stack's own `api/.env.development` has `RETRIEVAL_RERANK=true`, and the host `llama-server` is not running, so the normal `api` container answers 503 on every
+  search and chat today (log: `reranker unreachable: ConnectError`). Seen before any multi-query setting was on; the one-off containers above turn it off.
+- With multi-query on, the nearest chunk of the question can fall out of the fused top 5 (Q1: guards 0.297 is no longer first). The chat's "not found" check reads the smallest
+  distance of the returned chunks, so a covered question whose only near chunks drop out could be refused. Not seen here (Q1 answered); 6.3.a should count refused answers.

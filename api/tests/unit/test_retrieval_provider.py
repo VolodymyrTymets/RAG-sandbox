@@ -7,16 +7,24 @@ import pytest
 from fastapi import Request
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from utils.documents import FakeEmbeddings
+from utils.query_expander import FakeQueryExpander
 
 from app.config import Settings
 from app.core.rerank import RerankerClient
 from app.dependencies import get_retrieval_service
+from app.services.chat.query_expander import QueryExpanding
 from app.services.chat.retrieval import RetrievalService
 
 
-def request_with_state(reranker: RerankerClient | None = None) -> Request:
+def request_with_state(
+    reranker: RerankerClient | None = None,
+    query_expander: QueryExpanding | None = None,
+) -> Request:
     state = SimpleNamespace(
-        session_factory=object(), embeddings=object(), reranker=reranker
+        session_factory=object(),
+        embeddings=object(),
+        reranker=reranker,
+        query_expander=query_expander,
     )
     return cast(Request, SimpleNamespace(app=SimpleNamespace(state=state)))
 
@@ -101,6 +109,46 @@ def test_the_setting_on_with_no_reranker_is_refused() -> None:
     with pytest.raises(RuntimeError, match="disagree"):
         RetrievalService.from_settings(
             Settings(retrieval_rerank=True),
+            async_sessionmaker(),
+            FakeEmbeddings([0.0]),
+            None,
+        )
+
+
+# RAG-6.3 (ADR-137): the expander.
+
+
+def test_the_provider_builds_a_service_without_an_expander_by_default() -> None:
+    assert get_retrieval_service(request_with_state(), Settings()).expander is None
+
+
+def test_the_provider_hands_the_expander_of_the_app_state_to_the_service() -> None:
+    expander = FakeQueryExpander(["a", "b"])
+    settings = Settings(retrieval_multi_query=True)
+
+    service = get_retrieval_service(
+        request_with_state(query_expander=expander), settings
+    )
+
+    # The very object of the app state: one client built at startup, never one per request.
+    assert service.expander is expander
+
+
+def test_an_expander_with_the_setting_off_is_refused() -> None:
+    with pytest.raises(RuntimeError, match="RETRIEVAL_MULTI_QUERY"):
+        RetrievalService.from_settings(
+            Settings(),
+            async_sessionmaker(),
+            FakeEmbeddings([0.0]),
+            None,
+            expander=FakeQueryExpander(["a"]),
+        )
+
+
+def test_the_setting_on_with_no_expander_is_refused() -> None:
+    with pytest.raises(RuntimeError, match="RETRIEVAL_MULTI_QUERY"):
+        RetrievalService.from_settings(
+            Settings(retrieval_multi_query=True),
             async_sessionmaker(),
             FakeEmbeddings([0.0]),
             None,

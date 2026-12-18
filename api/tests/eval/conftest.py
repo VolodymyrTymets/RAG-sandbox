@@ -30,6 +30,7 @@ from app.core.db import create_engine, create_session_factory
 from app.core.llm import create_embeddings, forbid_cloud_tracing
 from app.core.rerank import Reranker, create_reranker
 from app.schemas.eval.golden_dataset import GoldenDataset
+from app.services.chat.query_expander import QueryExpander
 from app.services.chat.retrieval import RetrievalService
 from app.services.embedding.corpus_publisher import CorpusPublisherService
 from app.services.eval.golden_dataset_file import (
@@ -199,8 +200,17 @@ async def reranker(ingested_settings: Settings) -> AsyncIterator[Reranker | None
 
 
 @pytest.fixture
+def query_expander(ingested_settings: Settings) -> QueryExpander | None:
+    """The expander the settings ask for (None while RETRIEVAL_MULTI_QUERY is off): the chat model at temperature 0 on the local Ollama (ADR-137)."""
+    return QueryExpander.from_settings(ingested_settings)
+
+
+@pytest.fixture
 def retrieval_service(
-    ingested_settings: Settings, engine: AsyncEngine, reranker: Reranker | None
+    ingested_settings: Settings,
+    engine: AsyncEngine,
+    reranker: Reranker | None,
+    query_expander: QueryExpander | None,
 ) -> RetrievalService:
     """The search of the run: the same `from_settings` the app uses, so what the settings say is what is measured (ADR-136)."""
     return RetrievalService.from_settings(
@@ -208,6 +218,7 @@ def retrieval_service(
         create_session_factory(engine),
         create_embeddings(ingested_settings),
         reranker,
+        expander=query_expander,
     )
 
 
