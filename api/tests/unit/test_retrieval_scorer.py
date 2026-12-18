@@ -200,3 +200,25 @@ async def test_precision_counts_every_right_chunk_over_k_and_a_short_list_counts
 
     # Assert
     assert report.precision == pytest.approx((2 / 5 + 1 / 5) / 2)
+
+
+@pytest.mark.parametrize(
+    ("chunks", "expected"),
+    [
+        pytest.param([], (None, 0), id="nothing retrieved"),
+        pytest.param([chunk("x"), chunk("y")], (None, 0), id="no right chunk"),
+        pytest.param([chunk("x"), chunk(RIGHT)], (2, 1), id="second place"),
+        pytest.param(
+            [chunk(RIGHT, chunk_id="a"), chunk("x"), chunk(RIGHT)],
+            (1, 2),
+            id="two right ones, the first counts",
+        ),
+        pytest.param([chunk(RIGHT, path="other.md")], (None, 0), id="other file"),
+    ],
+)
+def test_rank_of_gives_the_first_right_chunk_and_how_many_are_right(
+    chunks: list[RetrievedChunk], expected: tuple[int | None, int]
+) -> None:
+    source = case("q001").sources[0]
+
+    assert RetrievalScorer.rank_of(source, chunks) == expected
