@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from app.schemas.eval.golden_dataset import GoldenCase, GoldenDataset, GoldenSource
-from app.services.chat.retrieval import RetrievedChunk
+from app.services.chat.retrieval.chunks import RetrievedChunk
 
 # The depth of recall@5 and MRR@5; the chat's `RETRIEVAL_TOP_K` has the same default, but a chat setting must not move the metric (P2).
 DEFAULT_K = 5

@@ -13,7 +13,7 @@ from app.core.errors import ErrorResponse
 from app.core.security import TokenClaims
 from app.dependencies import app_settings, current_account, get_retrieval_service
 from app.schemas.chat.search import SearchRequest, SearchResponse, SearchResult
-from app.services.chat.retrieval import RetrievalService
+from app.services.chat.retrieval.service import RetrievalService
 
 router = APIRouter(prefix="/search", tags=["search"])
 

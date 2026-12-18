@@ -26,7 +26,7 @@ from app.models import (
     Chunk,
     Document,
 )
-from app.services.chat.retrieval import RetrievalService
+from app.services.chat.retrieval.service import RetrievalService
 from app.services.embedding.chunking import ChunkDraft, MarkdownChunker
 from app.services.embedding.document_consumer import DocumentConsumerService
 from app.services.embedding.document_store import (

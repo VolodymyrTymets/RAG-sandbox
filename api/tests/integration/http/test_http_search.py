@@ -17,7 +17,7 @@ from app.core.errors import ServiceUnavailableError
 from app.core.security import TokenType, issue_token
 from app.dependencies import get_retrieval_service
 from app.main import create_app
-from app.services.chat.retrieval import RetrievedChunk
+from app.services.chat.retrieval.chunks import RetrievedChunk
 
 PATH = "/api/v1/search"
 QUESTION = {"question": "What is a guard?"}

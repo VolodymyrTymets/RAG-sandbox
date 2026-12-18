@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.services.chat.retrieval import RetrievalService
+from app.services.chat.retrieval.service import RetrievalService
 
 
 def test_the_highest_scores_come_first_and_the_list_is_cut_to_k() -> None:

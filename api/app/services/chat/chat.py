@@ -14,7 +14,7 @@ from app.core.errors import ServiceUnavailableError
 from app.core.health import DEPENDENCY_ERRORS
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT, build_messages
 from app.services.chat.chat_sources import SourceEntry, list_sources
-from app.services.chat.retrieval import RetrievedChunk
+from app.services.chat.retrieval.chunks import RetrievedChunk
 
 logger = logging.getLogger(__name__)
 

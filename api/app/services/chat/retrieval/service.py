@@ -1,0 +1,194 @@
+"""Find the chunks that best answer a question. Task: RAG-4.2 (ADR-117); one module per technique since RAG-6.4.0 (ADR-138).
+
+The service owns a short session per search instead of taking the request's: the chat route streams for as long as the
+model generates, and a request session stays open until the stream ends, so it would hold a pooled connection that long.
+This departs from "a service is a class over an `AsyncSession`", as `HealthService` does (ADR-110).
+
+It embeds the question and runs the stages that are enabled: the first-stage ranking (`ranking.py`: `vector`, the baseline of run 0, or
+`hybrid`, ADR-134), query planning (`planning.py`: multi-query, ADR-137) and rescoring (`rescoring.py`: reranking, ADR-135).
+"""
+
+import logging
+from collections.abc import Sequence
+from typing import Self
+
+from langchain_core.embeddings import Embeddings
+from sqlalchemy import Select
+from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.config import RetrievalMode, Settings
+from app.core.errors import ServiceUnavailableError
+from app.core.health import DEPENDENCY_ERRORS
+from app.core.rerank import Reranker
+from app.services.chat.query_expander import QueryExpanding
+from app.services.chat.retrieval.chunks import ChunkRow, RetrievedChunk
+from app.services.chat.retrieval.planning import MultiQueryPlanning
+from app.services.chat.retrieval.ranking import HybridRanking, RankingFactory
+from app.services.chat.retrieval.rescoring import CrossEncoderRescoring
+from app.services.chat.retrieval.strategies import (
+    FirstStageRanking,
+    QueryPlanning,
+    Rescoring,
+)
+
+logger = logging.getLogger(__name__)
+
+# What "Postgres is down" looks like here: a connection that cannot be made or kept. The wider DEPENDENCY_ERRORS of
+# ADR-110 would also catch a wrong vector length or a missing table (`DataError`, `ProgrammingError`), which are
+# configuration bugs that must stay visible as a 500, not read as "unreachable".
+_DATABASE_DOWN = (OperationalError, InterfaceError, OSError, TimeoutError)
+
+
+class RetrievalService:
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        embeddings: Embeddings,
+        dimension: int,
+        *,
+        mode: RetrievalMode = "vector",
+        rrf_k: int = 60,
+        candidates: int = 20,
+        reranker: Reranker | None = None,
+        rerank_candidates: int = 20,
+        expander: QueryExpanding | None = None,
+    ) -> None:
+        self._session_factory = session_factory
+        self._embeddings = embeddings
+        # `VECTOR_DIMENSION`: the length the `chunks.embedding` column takes (ADR-112).
+        self._dimension = dimension
+        # `RETRIEVAL_MODE`, `RETRIEVAL_RRF_K` and `RETRIEVAL_CANDIDATES` (ADR-134). The defaults are the baseline.
+        self._mode = mode
+        self._ranking = RankingFactory.create(mode, candidates, rrf_k)
+        self._rrf_k = rrf_k
+        self._candidates = candidates
+        # `RETRIEVAL_RERANK` and `RETRIEVAL_RERANK_CANDIDATES` (ADR-135). No reranker is the baseline: nothing below changes.
+        self._reranker = reranker
+        self._rerank_candidates = rerank_candidates
+        # Always built; with no reranker it returns the pool as it is and never calls anything.
+        self._rescoring: Rescoring = CrossEncoderRescoring(reranker, rerank_candidates)
+        # `RETRIEVAL_MULTI_QUERY` (ADR-137). No expander is the baseline: the question is embedded and ranked once.
+        self._expander = expander
+        # Always built; with no expander it plans no query and never calls anything.
+        self._planning: QueryPlanning = MultiQueryPlanning(
+            expander, self._embed_query, self._ranking, rrf_k
+        )
+
+    @classmethod
+    def from_settings(
+        cls,
+        settings: Settings,
+        session_factory: async_sessionmaker[AsyncSession],
+        embeddings: Embeddings,
+        reranker: Reranker | None,
+        expander: QueryExpanding | None = None,
+    ) -> Self:
+        """The one place that turns the retrieval settings into a service, for the app and for the eval (ADR-136).
+
+        Two copies of this list is how an eval run could measure `vector` while its settings said `hybrid`. The client is passed in,
+        because its owner closes it (`app/main.py`, the eval fixture); that it exists exactly when `RETRIEVAL_RERANK` is on is checked here.
+        """
+        if settings.retrieval_rerank != (reranker is not None):
+            raise RuntimeError(
+                "RETRIEVAL_RERANK and the reranker disagree: a run would not measure what its settings say"
+            )
+        if settings.retrieval_multi_query != (expander is not None):
+            raise RuntimeError(
+                "RETRIEVAL_MULTI_QUERY and the expander disagree: a run would not measure what its settings say"
+            )
+        return cls(
+            session_factory,
+            embeddings,
+            settings.vector_dimension,
+            mode=settings.retrieval_mode,
+            rrf_k=settings.retrieval_rrf_k,
+            candidates=settings.retrieval_candidates,
+            reranker=reranker,
+            rerank_candidates=settings.retrieval_rerank_candidates,
+            expander=expander,
+        )
+
+    @property
+    def mode(self) -> RetrievalMode:
+        return self._mode
+
+    @property
+    def ranking(self) -> FirstStageRanking:
+        return self._ranking
+
+    @property
+    def planning(self) -> QueryPlanning:
+        return self._planning
+
+    @property
+    def rescoring(self) -> Rescoring:
+        return self._rescoring
+
+    @property
+    def rrf_k(self) -> int:
+        return self._rrf_k
+
+    @property
+    def candidates(self) -> int:
+        return self._candidates
+
+    @property
+    def rerank_candidates(self) -> int:
+        return self._rerank_candidates
+
+    @property
+    def expander(self) -> QueryExpanding | None:
+        return self._expander
+
+    @property
+    def reranker(self) -> Reranker | None:
+        return self._reranker
+
+    async def search(self, question: str, k: int) -> list[RetrievedChunk]:
+        """The `k` live chunks of live documents that best answer `question`, best first, each with its cosine distance (the chat's limit reads it).
+
+        Ollama or Postgres being unreachable is a 503. Anything else is a bug and propagates as one (ADR-110): a vector
+        of the wrong length (the embedding model and `VECTOR_DIMENSION` disagree) raises `RuntimeError`, and a database
+        error that is not a lost connection is not mapped either. The log names the class of the error, never the question.
+        A model or reranker that does not answer is a 503 too, with no fallback to the plainer search (ADR-135, ADR-137).
+        """
+        vector = await self._embed_query(question)
+        queries = await self._planning.queries(question)
+        pool = self._rescoring.pool(k)
+        try:
+            async with self._session_factory() as session:
+                rows = await self._ranking.rank(session, question, vector, pool)
+                rows = await self._planning.merge(session, rows, vector, queries, pool)
+        except _DATABASE_DOWN as error:
+            logger.warning("database is down: %s", type(error).__name__)
+            raise ServiceUnavailableError from error
+        chunks = [RetrievedChunk.from_row(row) for row in rows]
+        # The session is closed: a slow reranker must not hold a database connection.
+        return await self._rescoring.rescore(question, chunks, k)
+
+    async def _embed_query(self, text: str) -> list[float]:
+        try:
+            vector = await self._embeddings.aembed_query(text)
+        except DEPENDENCY_ERRORS as error:
+            logger.warning("embedding model is down: %s", type(error).__name__)
+            raise ServiceUnavailableError from error
+        if len(vector) != self._dimension:
+            raise RuntimeError(
+                f"the embedding has {len(vector)} values, but VECTOR_DIMENSION is {self._dimension}"
+            )
+        return vector
+
+    @staticmethod
+    def rerank_order(scores: Sequence[float], k: int) -> list[int]:
+        """The positions of the `k` highest scores, best first (moved to `retrieval/rescoring.py`; the tests call it here)."""
+        return CrossEncoderRescoring.order(scores, k)
+
+    @staticmethod
+    def fuse(rankings: Sequence[Sequence[str]], k: int, rrf_k: int) -> list[str]:
+        """Reciprocal rank fusion (moved to `HybridRanking.fuse` in `retrieval/ranking.py`; the tests call it here)."""
+        return HybridRanking.fuse(rankings, k, rrf_k)
+
+    @staticmethod
+    def _by_id_statement(vector: list[float], ids: Sequence[str]) -> Select[ChunkRow]:
+        return HybridRanking.by_id_statement(vector, ids)

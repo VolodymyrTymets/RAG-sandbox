@@ -13,7 +13,7 @@ from app.core.errors import ServiceUnavailableError
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 from app.services.chat.chat_sources import SourceEntry
-from app.services.chat.retrieval import RetrievedChunk
+from app.services.chat.retrieval.chunks import RetrievedChunk
 
 QUESTION = "a question that must stay out of the logs"
 

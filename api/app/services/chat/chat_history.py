@@ -30,7 +30,7 @@ from app.models import (
     Document,
 )
 from app.services.chat.chat_sources import SourceEntry, distinct_sources
-from app.services.chat.retrieval import headings_of
+from app.services.chat.retrieval.chunks import headings_of
 
 logger = logging.getLogger(__name__)
 
