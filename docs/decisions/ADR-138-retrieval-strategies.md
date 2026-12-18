@@ -31,6 +31,7 @@
 - Positive: a new technique is a new class in its own module and one line in `__init__`, not a branch in `search`; `search` has no technique branch left.
 - `service.py` is 194 lines.
 - The service still owns the short session, embedding and the 503 mapping.
+- Folder and names amended by ADR-141 (RAG-6.5.0): `app/services/retrievals/`, one sub-folder per technique; `ranking.py` is `hybrid_search/`, `rescoring.py` is `reranking/`, `FirstStageRanking` is `FirstStageSearch`, `Rescoring` is `Reranking`. The three extension points and the empty state of a disabled technique stand.
 
 ## Revisit when
 A technique needs a stage that none of the three points can hold (for example a filter that changes the ranking query), or a second strategy of the same point is built and the service's `__init__` grows a mode switch per technique.

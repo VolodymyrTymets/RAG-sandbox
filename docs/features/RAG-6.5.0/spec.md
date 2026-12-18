@@ -33,13 +33,13 @@ Renames: `FirstStageRanking` to `FirstStageSearch`, `VectorRanking` to `VectorSe
 `rescoring` to `reranking`, `ranking` to `first_stage` (not `search`: the service already has the method `search`). `Reranker` (the HTTP client in `core/rerank.py`) keeps its name.
 
 ## Acceptance criteria
-- [ ] AC1 For the 5 RAG-3.6 sample questions, the `chunk_id` lists of `search(q, 5)` are byte-identical before and after in all 8 combinations of mode, multi-query and rerank.
-- [ ] AC2 A test changes only import paths, renamed identifiers (classes, properties, methods) and logger-name strings; no assertion is added, removed or weakened (B3).
-- [ ] AC3 `RetrievalService.mode`, `rrf_k`, `candidates`, `rerank_candidates`, `expander`, `reranker`, `from_settings(...)` and its `RuntimeError`s keep their values; `scores.json` and `baseline.json` stay byte for byte.
-- [ ] AC4 No module of `app/services/chat/` is a retrieval module any more: `grep -r "services.chat.retrieval\|chat.query_expander\|chat.query_rewriter" api` finds nothing in code; `chat/` keeps chat, history, prompt and sources.
-- [ ] AC5 Every importer uses the full module path; each `__init__.py` holds a docstring only (ADR-119); no compatibility module at an old path.
-- [ ] AC6 `tests/unit/test_feature_layout.py` lists `retrievals`; the structure rule's table and rule 1 example name it; the old names (`Rescoring`, `FirstStage*Ranking`, `RankingFactory`) appear in no code or live doc (older plans, ADRs and verification files keep them).
-- [ ] AC7 `ruff`, `format`, `mypy`, the unit suite and `pytest` pass; `api/openapi.json` is unchanged.
+- [x] AC1 For the 5 RAG-3.6 sample questions, the `chunk_id` lists of `search(q, 5)` are byte-identical before and after in all 8 combinations of mode, multi-query and rerank.
+- [x] AC2 A test changes only import paths, renamed identifiers (classes, properties, methods) and logger-name strings; no assertion is added, removed or weakened (B3).
+- [x] AC3 `RetrievalService.mode`, `rrf_k`, `candidates`, `rerank_candidates`, `expander`, `reranker`, `from_settings(...)` and its `RuntimeError`s keep their values; `scores.json` and `baseline.json` stay byte for byte.
+- [x] AC4 No module of `app/services/chat/` is a retrieval module any more: `grep -r "services.chat.retrieval\|chat.query_expander\|chat.query_rewriter" api` finds nothing in code; `chat/` keeps chat, history, prompt and sources.
+- [x] AC5 Every importer uses the full module path; each `__init__.py` holds a docstring only (ADR-119); no compatibility module at an old path.
+- [x] AC6 `tests/unit/test_feature_layout.py` lists `retrievals`; the structure rule's table and rule 1 example name it; the old names (`Rescoring`, `FirstStage*Ranking`, `RankingFactory`) appear in no code or live doc (older plans, ADRs and verification files keep them).
+- [x] AC7 `ruff`, `format`, `mypy`, the unit suite and `pytest` pass; `api/openapi.json` is unchanged.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

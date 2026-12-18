@@ -401,3 +401,37 @@ data: {"sources":[{"source_path":"guards.md","headings":["Guards","Binding guard
 event: done
 data: {"session_id":"c0e9244a-e197-40ff-891f-96e98b0955b4"}
 ```
+
+## After each requirement (2026-12-18)
+Each row: the `api` image rebuilt from the commit (`docker compose up -d --build api`), the new module imported in the container to show the new code runs, the same `ids.py` run, and `diff before.json after.json`. Same database, 6489 live chunks, nothing ingested.
+
+| Requirement | Commit | Module imported in the container | 40 lists vs before |
+|-------------|--------|----------------------------------|--------------------|
+| R2 feature folder, shared modules | `0834ed7` | `app.services.retrievals.service` | identical |
+| R3 `hybrid_search/`, search names | `ed2036e` | `app.services.retrievals.hybrid_search.hybrid` | identical |
+| R4 `reranking/`, reranking names | `27314ad` | `app.services.retrievals.reranking.cross_encoder` | identical |
+| R5 `multi_query/`, `query_rewriting/` | `a3a427b` | `...multi_query.planning`, `...query_rewriting.query_rewriter` | identical |
+
+The 8 combinations include rerank on (a fake that scores by length) and multi-query on (a fixed fake expander), so the moved reranking and planning code ran in the comparison.
+
+Chat follow-up after R5 (`CHAT_QUERY_REWRITE=true`, one-off container, reranking off): the `sources` event is byte-identical to the one recorded before (`cmp`), and the stream ends in `done`:
+```
+first turn session ok: yes
+event: sources
+data: {"sources":[{"source_path":"guards.md","headings":["Guards","Binding guards"]},{"source_path":"tutorials/multi-tenant-saas.md","headings":["Build a multi-tenant SaaS backend in Node.js","Resolve the organization from the route"]},{"source_path":"recipes/passport.md","headings":["Passport (authentication)","Enable authentication globally"]}]}
+event: done
+data: {"session_id":"a58cfbca-669d-41e0-a750-83be553db0e9"}
+```
+
+## Final gate (R6)
+- `uv --directory api run ruff check .`: All checks passed. `ruff format --check .`: 345 files already formatted. `mypy`: no issues found in 341 source files.
+- `uv --directory api run pytest`: 2027 passed in 136 s (the DB and HTTP tests included, real Postgres). `pytest -m "not db and not redis"`: 1620 passed.
+- `pytest tests/unit/test_feature_layout.py -v` lists `app.services.retrievals.hybrid_search.hybrid`, `...reranking.cross_encoder`, `...multi_query.planning` and `...query_rewriting.query_rewriter` among its ids, so the module walk sees every moved technique.
+- AC4: `grep -rnE "services\.chat\.(retrieval|query_expander|query_rewriter)" api` finds nothing. AC6: no old class or path name in `api/app`, `api/tests`, the live docs or `.claude/rules`.
+- `git diff --exit-code main -- api/eval api/openapi.json`: no difference (`scores.json`, `baseline.json`, the golden dataset and the OpenAPI file are untouched).
+- `POST /api/v1/search` on a one-off container (reranking off): HTTP 200, `guards.md` first (distance 0.2968).
+
+## Not verified
+- With the stack's own env file, `RETRIEVAL_RERANK=true` and no host `llama-server` running, `/search` answers 503 (`reranker unreachable: ConnectError`). That is the designed behaviour of ADR-135 and is not caused by this change; the live checks above used a one-off container with `RETRIEVAL_RERANK=false`. The rerank code path was compared with a fake reranker, not the real cross-encoder.
+- `tests/eval` is not collected by a plain `pytest` (needs the `eval` group, about an hour); its imports are covered by `mypy`. No eval run was made, and none is needed: `scores.json` is untouched.
+- The follow-up compares only the `sources` event; the tokens are sampled and were not compared.

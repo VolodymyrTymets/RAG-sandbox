@@ -31,3 +31,4 @@ Each chat turn is searched alone (ADR-124: earlier turns are not put in the prom
 - One more chat-model call (1 to 2 s warm on the development machine) for each follow-up while the setting is on, and none while it is off; no second copy of the model in memory (`ollama ps`), so P4 holds.
 - A follow-up that already stands alone is rewritten too, since the model is only told to return it unchanged; whether that costs anything is for 6.4.a.
 - The eval's `ChatAnswerer` calls `ChatService.retrieve`, which this ticket does not change, so run 0's answer path is untouched; 6.4.a did not give the answer path a history (ADR-140): its run is retrieval only.
+- Placement amended by ADR-141 (RAG-6.5.0): the rewriter is `app/services/retrievals/query_rewriting/query_rewriter.py`. It is still not a retrieval strategy, as decided above.
