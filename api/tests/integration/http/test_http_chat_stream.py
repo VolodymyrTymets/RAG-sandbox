@@ -11,7 +11,7 @@ from collections.abc import AsyncIterator, Callable
 
 import httpx
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from sqlalchemy.exc import DataError
 from utils.chat import CHUNK, NEW_SESSION_ID, FakeHistory, FakeModel, FakeRetriever
 from utils.client import running_client
@@ -620,9 +620,9 @@ async def test_with_the_rewrite_off_the_history_is_not_read() -> None:
     assert (retriever.calls, history.recent_calls) == ([("What is a guard?", 5)], [0])
 
 
-async def test_a_rewriter_that_cannot_answer_is_a_503_before_any_search_or_trace() -> (
-    None
-):
+async def test_a_rewriter_that_cannot_answer_is_a_503_before_any_search_or_trace(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     retriever = FakeRetriever([CHUNK])
     history = FakeHistory(sessions=("chat-1",))
     history.earlier = [StoredTurn("q", "a")]
@@ -631,12 +631,15 @@ async def test_a_rewriter_that_cannot_answer_is_a_503_before_any_search_or_trace
     app = rewriting_app(retriever, FakeModel(["a"]), history, rewriter, tracer)
 
     response = await post(
-        app, json={**QUESTION, "session_id": "chat-1"}, headers=auth_header()
+        app,
+        json={"question": "How do I apply it?", "session_id": "chat-1"},
+        headers=auth_header(),
     )
 
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "SERVICE_UNAVAILABLE"
     assert (retriever.calls, tracer.traces, history.turns) == ([], [], [])
+    assert "How do I apply" not in caplog.text
 
 
 async def test_a_chat_of_another_account_is_not_found_before_the_rewriter_is_asked() -> (
@@ -651,3 +654,21 @@ async def test_a_chat_of_another_account_is_not_found_before_the_rewriter_is_ask
     )
 
     assert (response.status_code, rewriter.calls, history.recent_calls) == (404, [], [])
+
+
+@pytest.mark.parametrize(("on", "turns"), [(True, 4), (False, 0)], ids=["on", "off"])
+def test_the_app_s_chat_service_has_the_rewriter_of_the_settings(
+    on: bool, turns: int
+) -> None:
+    # The real wiring (`create_app` to `get_chat_service`): a dropped argument would quietly turn the technique off.
+    settings = make_settings().model_copy(
+        update={"chat_query_rewrite": on, "chat_rewrite_history_turns": 4}
+    )
+    app = create_app(settings)
+    # Building the retrieval service opens no connection, so a placeholder factory is enough here.
+    app.state.session_factory = object()
+    request = Request({"type": "http", "app": app})
+
+    chat = get_chat_service(request, settings, get_retrieval_service(request, settings))
+
+    assert chat.history_turns == turns

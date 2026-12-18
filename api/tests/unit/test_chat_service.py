@@ -15,6 +15,7 @@ from app.services.chat.chat import ChatService
 from app.services.chat.chat_history import StoredTurn
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 from app.services.chat.chat_sources import SourceEntry
+from app.services.chat.query_rewriter import QueryRewriteUnavailable
 from app.services.chat.retrieval.chunks import RetrievedChunk
 
 QUESTION = "a question that must stay out of the logs"
@@ -232,8 +233,6 @@ async def test_the_rewrite_of_a_follow_up_is_what_the_service_gives_back() -> No
 
 
 async def test_a_rewriter_that_cannot_answer_is_a_503_with_no_fallback() -> None:
-    from app.services.chat.query_rewriter import QueryRewriteUnavailable
-
     rewriter = FakeQueryRewriter(error=QueryRewriteUnavailable())
 
     with pytest.raises(ServiceUnavailableError):
