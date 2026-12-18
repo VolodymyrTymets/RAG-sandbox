@@ -1,6 +1,7 @@
 """Query rewriting on the multi-turn set: recall@5, MRR@5 and precision@5 of each follow-up as asked and as rewritten. Task: RAG-6.4.a (ADR-140).
 
-Run by naming the file, once per technique: `RETRIEVAL_MODE=hybrid uv --directory api run --group eval pytest tests/eval/test_eval_multi_turn.py`.
+Run by naming the file, once per technique: `RETRIEVAL_MODE=hybrid RETRIEVAL_RERANK=false RETRIEVAL_MULTI_QUERY=false uv --directory api run --group eval pytest tests/eval/test_eval_multi_turn.py`
+(the overrides make the control the plain hybrid search whatever `api/.env` says).
 A full `pytest tests/eval` does not collect it (`tests/conftest.py`), so a failed run of it cannot cost a full run its `scores.json` entry
 (ADR-131). It writes nothing to the repository: the multi-turn set is not the golden dataset and the run is not run 0's series (P2).
 Needs Docker, Ollama with the embedding and the chat model, the corpus folder, the `eval` group, and a multi-turn set a person has read.

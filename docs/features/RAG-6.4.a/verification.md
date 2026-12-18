@@ -91,5 +91,6 @@ Read by case, not only by mean:
 |-------|--------|
 | `ruff check`, `ruff format --check`, `mypy` | all checks passed, 337 files already formatted, no issues in 333 source files |
 | `pytest -m "not db and not redis"` | 1612 passed, 407 deselected |
+| everything, with Docker (`pytest`) | 2019 passed in 111.55s; `pytest tests/eval --collect-only` lists the same 9 tests as `main`, the new module only when named |
 | `git diff --exit-code -- api/eval/scores.json api/eval/baseline.json api/eval/golden_dataset.json api/openapi.json` after the run | no output, exit 0 |
 | deviations from the signed plan | the `file_requested` tests are in `test_marker_assignment.py` (there is no `test_markers.py`); the frozen-file diff also covers `multi_turn_dataset.json`; the test lists `multi_turn_dataset` first so the check runs before the ingestion |
