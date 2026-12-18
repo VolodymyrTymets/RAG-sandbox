@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ServiceUnavailableError
 from app.services.chat.query_expander import QueryExpanding, QueryExpansionUnavailable
 from app.services.chat.retrieval.chunks import ChunkRow
-from app.services.chat.retrieval.ranking import HybridRanking, fuse
+from app.services.chat.retrieval.ranking import HybridRanking
 from app.services.chat.retrieval.strategies import FirstStageRanking, QueryVector
 
 
@@ -52,7 +52,7 @@ class MultiQueryPlanning:
         for wording, query_vector in queries:
             ranked = await self._ranking.rank(session, wording, query_vector, pool)
             rankings.append([row.id for row in ranked])
-        chosen = fuse(rankings, pool, self._rrf_k)
+        chosen = HybridRanking.fuse(rankings, pool, self._rrf_k)
         by_id = {row.id: row for row in rows}
         # A chunk only a variant found has no distance to the question yet: it is read with the same expression as the first leg.
         missing = [chunk_id for chunk_id in chosen if chunk_id not in by_id]

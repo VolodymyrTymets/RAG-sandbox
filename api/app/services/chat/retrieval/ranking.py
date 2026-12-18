@@ -19,20 +19,6 @@ from app.services.chat.retrieval.chunks import ChunkRow
 TEXT_SEARCH_CONFIG = "english"
 
 
-def fuse(rankings: Sequence[Sequence[str]], k: int, rrf_k: int) -> list[str]:
-    """Reciprocal rank fusion: each list gives a chunk `1 / (rrf_k + rank)`, ranks counted from 1; the scores add up.
-
-    A chunk both lists rank high beats one that only a single list ranks first. The id breaks a tie, so equal scores
-    come back in the same order every time.
-    """
-    scores: dict[str, float] = {}
-    for ranking in rankings:
-        for rank, chunk_id in enumerate(ranking, start=1):
-            scores[chunk_id] = scores.get(chunk_id, 0.0) + 1.0 / (rrf_k + rank)
-    ordered = sorted(scores, key=lambda chunk_id: (-scores[chunk_id], chunk_id))
-    return ordered[:k]
-
-
 class VectorRanking:
     """The nearest chunks by cosine distance."""
 
@@ -67,6 +53,20 @@ class HybridRanking:
         # `RETRIEVAL_CANDIDATES` and `RETRIEVAL_RRF_K`.
         self._candidates = candidates
         self._rrf_k = rrf_k
+
+    @staticmethod
+    def fuse(rankings: Sequence[Sequence[str]], k: int, rrf_k: int) -> list[str]:
+        """Reciprocal rank fusion: each list gives a chunk `1 / (rrf_k + rank)`, ranks counted from 1; the scores add up.
+
+        A chunk both lists rank high beats one that only a single list ranks first. The id breaks a tie, so equal scores
+        come back in the same order every time.
+        """
+        scores: dict[str, float] = {}
+        for ranking in rankings:
+            for rank, chunk_id in enumerate(ranking, start=1):
+                scores[chunk_id] = scores.get(chunk_id, 0.0) + 1.0 / (rrf_k + rank)
+        ordered = sorted(scores, key=lambda chunk_id: (-scores[chunk_id], chunk_id))
+        return ordered[:k]
 
     @staticmethod
     def keyword_statement(question: str, pool: int) -> Select[str]:
@@ -122,7 +122,9 @@ class HybridRanking:
             .scalars()
             .all()
         )
-        chosen = fuse([[row.id for row in nearest], keyword_ids], pool, self._rrf_k)
+        chosen = self.fuse(
+            [[row.id for row in nearest], keyword_ids], pool, self._rrf_k
+        )
         rows = {row.id: row for row in nearest}
         # A chunk only the keyword leg found has no distance yet: it is read with the same expression as the vector leg.
         missing = [chunk_id for chunk_id in chosen if chunk_id not in rows]

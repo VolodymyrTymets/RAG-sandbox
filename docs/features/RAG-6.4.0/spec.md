@@ -29,7 +29,7 @@ behaviour change, so run 0 and the floor stay valid (P2).
 ## Edge cases
 | Case | Expected behaviour | Decided by |
 |------|--------------------|-----------|
-| Old imports `from app.services.chat.retrieval import ...` | the 28 importers use the full paths of the new modules (`retrieval.service`, `retrieval.types`, `retrieval.ranking`); `retrieval/__init__.py` holds a docstring only, no re-export (ADR-119) | maintainer, 2026-12-18 |
+| Old imports `from app.services.chat.retrieval import ...` | the 28 importers use the full paths of the new modules (`retrieval.service`, `retrieval.chunks`, `retrieval.ranking`); `retrieval/__init__.py` holds a docstring only, no re-export (ADR-119) | maintainer, 2026-12-18 |
 | `RetrievalService.fuse` and `rerank_order` are called by tests | stay as static methods with the same names, delegating to the strategy code | assumption |
 | Unreachable Ollama, Postgres or reranker | the same 503s, the same log lines (class only, never the question) | ADR-110, ADR-135, ADR-137 |
 

@@ -9,7 +9,7 @@
 `retrieval.py` held the vector ranking, the keyword ranking, hybrid fusion, multi-query and reranking in one class of about 350 lines. Each technique (6.1, 6.2, 6.3) added branches to `search`, and the next ones (HyDE, filters, MMR) would have added more. The maintainer asked for each technique in its own strategy, applied only when enabled. The change must not move any result: run 0 and its floor stay valid (P2).
 
 ## Decision
-- **One folder, `app/services/chat/retrieval/`**, with a docstring-only `__init__.py` (ADR-119: no re-export). Importers use the full module paths: `retrieval.service` (`RetrievalService`), `retrieval.chunks` (`RetrievedChunk`, `headings_of`, `ChunkRow`), `retrieval.ranking` (`TEXT_SEARCH_CONFIG`, `fuse`). A sub-folder inside a feature folder is new; `.claude/rules/api-project-structure.md` names it. Logger names follow the module paths, as in ADR-119.
+- **One folder, `app/services/chat/retrieval/`**, with a docstring-only `__init__.py` (ADR-119: no re-export). Importers use the full module paths: `retrieval.service` (`RetrievalService`), `retrieval.chunks` (`RetrievedChunk`, `headings_of`, `ChunkRow`), `retrieval.ranking` (`TEXT_SEARCH_CONFIG`, `HybridRanking.fuse`). A sub-folder inside a feature folder is new; `.claude/rules/api-project-structure.md` names it. Logger names follow the module paths, as in ADR-119.
 - **Three extension points, not one interface** (`strategies.py`), because the stages differ in input and output:
   - first-stage ranking: `VectorRanking` (the baseline of run 0) or `HybridRanking` (ADR-134); a real choice between two algorithms;
   - query planning: `MultiQueryPlanning` (ADR-137) says which queries besides the question are searched and merges their rankings; HyDE (6.5) fits the same point;

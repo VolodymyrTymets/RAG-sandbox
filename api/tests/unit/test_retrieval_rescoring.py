@@ -1,4 +1,4 @@
-"""The rescoring is built only when reranking is on, and a service without it never calls a reranker. Task: RAG-6.4.0 (ADR-138)."""
+"""The rescoring is built only when reranking is on, and the pool it asks the first stage for is never smaller than `k`. Task: RAG-6.4.0 (ADR-138)."""
 
 from types import SimpleNamespace
 from typing import cast

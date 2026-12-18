@@ -13,7 +13,7 @@ code goes in one folder, `api/app/services/chat/retrieval/`; the 28 importers mo
 - boundary: none; `/search` and `/chat/stream` and `api/openapi.json` unchanged.
 - data: none. `scores.json` and `baseline.json` must stay byte for byte (AC3).
 - signature: no change to `RetrievalService`'s methods, properties or keyword parameters. Import paths change (AC2 allows that): `RetrievalService` from `app.services.chat.retrieval.service`, `RetrievedChunk` and `headings_of`
-  from `...retrieval.chunks`, `TEXT_SEARCH_CONFIG` from `...retrieval.ranking`. The layout is: `retrieval/__init__.py` (docstring only), `service.py`, `types.py`, `strategies.py` (the `Protocol`s), `ranking.py`, `planning.py`, `rescoring.py`.
+  from `...retrieval.chunks`, `TEXT_SEARCH_CONFIG` from `...retrieval.ranking`. The layout is: `retrieval/__init__.py` (docstring only), `service.py`, `chunks.py`, `strategies.py` (the `Protocol`s), `ranking.py`, `planning.py`, `rescoring.py`.
 - generated output: none.
 
 ## Requirements (ordered, each independently verifiable)
@@ -56,10 +56,10 @@ code goes in one folder, `api/app/services/chat/retrieval/`; the 28 importers mo
 - risk: `retrieval/service.py` under 200 lines (AC5); the session handling does not move (the spec keeps it in the service). If the count cannot be met, stop and report (B4).
 
 ## Docs to update in this PR
-- [ ] docs/features/RAG-6.4.0/spec.md (acceptance criteria checked off) and `verification.md`
-- [ ] docs/ARCHITECTURE.md (repo layout row: the `retrieval/` folder of `services/chat/`; flow 5 names the three extension points)
-- [ ] docs/DOMAIN_GLOSSARY.md (Retrieval strategy, First-stage ranking, Query planning, Rescoring)
-- [ ] docs/decisions/ADR-138 (strategy per technique, three extension points, built only when enabled, one `retrieval/` folder with a docstring-only `__init__`, logger names follow the new module paths, the three extension points are recorded as decided, no re-export, importers use the full paths)
+- [x] docs/features/RAG-6.4.0/spec.md (acceptance criteria checked off) and `verification.md`
+- [x] docs/ARCHITECTURE.md (repo layout row: the `retrieval/` folder of `services/chat/`; flow 5 names the three extension points)
+- [x] docs/DOMAIN_GLOSSARY.md (Retrieval strategy, First-stage ranking, Query planning, Rescoring)
+- [x] docs/decisions/ADR-138 (strategy per technique, three extension points, built only when enabled, one `retrieval/` folder with a docstring-only `__init__`, logger names follow the new module paths, the three extension points are recorded as decided, no re-export, importers use the full paths)
 
 ## Risks
 | Risk | Impact | Cheapest way to find out early |

@@ -24,7 +24,7 @@ from app.core.rerank import Reranker
 from app.services.chat.query_expander import QueryExpanding
 from app.services.chat.retrieval.chunks import ChunkRow, RetrievedChunk
 from app.services.chat.retrieval.planning import MultiQueryPlanning
-from app.services.chat.retrieval.ranking import HybridRanking, VectorRanking, fuse
+from app.services.chat.retrieval.ranking import HybridRanking, VectorRanking
 from app.services.chat.retrieval.rescoring import CrossEncoderRescoring
 from app.services.chat.retrieval.strategies import (
     FirstStageRanking,
@@ -169,6 +169,7 @@ class RetrievalService:
         try:
             async with self._session_factory() as session:
                 rows = await self._ranking.rank(session, question, vector, pool)
+                # `self._planning is not None` is implied by `queries`; it is here so the type checker sees it.
                 if queries and self._planning is not None:
                     rows = await self._planning.merge(
                         session, rows, vector, queries, pool
@@ -201,8 +202,8 @@ class RetrievalService:
 
     @staticmethod
     def fuse(rankings: Sequence[Sequence[str]], k: int, rrf_k: int) -> list[str]:
-        """Reciprocal rank fusion (moved to `retrieval/ranking.py`; the tests and the multi-query step call it here)."""
-        return fuse(rankings, k, rrf_k)
+        """Reciprocal rank fusion (moved to `HybridRanking.fuse` in `retrieval/ranking.py`; the tests call it here)."""
+        return HybridRanking.fuse(rankings, k, rrf_k)
 
     @staticmethod
     def _by_id_statement(vector: list[float], ids: Sequence[str]) -> Select[ChunkRow]:
