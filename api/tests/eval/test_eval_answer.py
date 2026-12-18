@@ -21,13 +21,13 @@ from app.config import Settings
 from app.core.llm import create_chat_model, create_embeddings
 from app.schemas.eval.golden_dataset import GoldenDataset
 from app.services.chat.chat import ChatService
-from app.services.chat.retrieval.service import RetrievalService
 from app.services.eval.answer_scorer import (
     METRICS,
     AnswerReporter,
     AnswerScorer,
     ChatAnswerer,
 )
+from app.services.retrievals.service import RetrievalService
 
 
 @pytest.fixture(scope="module")

@@ -31,10 +31,10 @@ from app.services.auth.password_auth import PasswordAuthService
 from app.services.auth.tokens import TokenService
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history import ChatHistoryService
-from app.services.chat.retrieval.service import RetrievalService
 from app.services.files.file_assert import FileAssertService
 from app.services.files.files import FilesService
 from app.services.health import HealthService
+from app.services.retrievals.service import RetrievalService
 
 REFRESH_HEADER_NAME = "x-refresh-token"
 

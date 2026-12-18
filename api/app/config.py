@@ -181,7 +181,7 @@ class Settings(BaseSettings):
     # How many chunks each of the two searches hands to the fusion; `max(k, this)` is used, so a large `k` is never short.
     retrieval_candidates: int = Field(default=20, ge=1, le=200)
     # RAG-6.2 (ADR-135). Off is the baseline: no request goes to the reranker. On, the search takes a pool of
-    # `max(k, retrieval_rerank_candidates)` chunks from the mode above, has a cross-encoder rescore it, and keeps the best `k`.
+    # `max(k, retrieval_rerank_candidates)` chunks from the mode above, has a cross-encoder rerank it, and keeps the best `k`.
     # Not in the frozen list of run 0, so the default must stay off until a measured run says otherwise (P2).
     retrieval_rerank: bool = False
     retrieval_rerank_candidates: int = Field(default=20, ge=1, le=100)

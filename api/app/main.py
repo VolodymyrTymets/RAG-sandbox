@@ -34,8 +34,8 @@ from app.routers import (
 )
 from app.seeds.registry import seed_items
 from app.seeds.runner import run_seeds
-from app.services.chat.query_expander import QueryExpander
-from app.services.chat.query_rewriter import QueryRewriter
+from app.services.retrievals.multi_query.query_expander import QueryExpander
+from app.services.retrievals.query_rewriting.query_rewriter import QueryRewriter
 
 API_PREFIX = "/api/v1"
 

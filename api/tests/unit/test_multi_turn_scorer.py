@@ -14,14 +14,16 @@ from utils.eval.reviewing import (
 
 from app.schemas.eval.multi_turn_dataset import MultiTurnCase
 from app.services.chat.chat_history import StoredTurn
-from app.services.chat.query_rewriter import QueryRewriteUnavailable
-from app.services.chat.retrieval.chunks import RetrievedChunk
 from app.services.eval.multi_turn_scorer import (
     MultiTurnReporter,
     MultiTurnScorer,
     RewriterDoesNothingError,
 )
 from app.services.eval.retrieval_scorer import NothingToScoreError
+from app.services.retrievals.chunks import RetrievedChunk
+from app.services.retrievals.query_rewriting.query_rewriter import (
+    QueryRewriteUnavailable,
+)
 
 RIGHT = f"# Providers\n\n{EXCERPT}"
 

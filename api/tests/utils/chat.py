@@ -7,7 +7,7 @@ from langchain_core.messages import AIMessageChunk, BaseMessage
 
 from app.core.errors import NotFoundError
 from app.services.chat.chat_history import StoredTurn
-from app.services.chat.retrieval.chunks import RetrievedChunk
+from app.services.retrievals.chunks import RetrievedChunk
 
 NEW_SESSION_ID = "chat-1"
 

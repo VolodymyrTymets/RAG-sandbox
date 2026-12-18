@@ -10,7 +10,7 @@ from ollama import ResponseError
 from app.config import Settings
 from app.schemas.chat.chat import MAX_QUESTION_LENGTH
 from app.services.chat.chat_history import StoredTurn
-from app.services.chat.query_rewriter import (
+from app.services.retrievals.query_rewriting.query_rewriter import (
     ANSWER_LIMIT,
     QueryRewriter,
     QueryRewriteUnavailable,

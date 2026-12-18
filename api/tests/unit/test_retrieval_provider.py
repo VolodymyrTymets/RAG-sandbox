@@ -12,8 +12,8 @@ from utils.query_expander import FakeQueryExpander
 from app.config import Settings
 from app.core.rerank import RerankerClient
 from app.dependencies import get_retrieval_service
-from app.services.chat.query_expander import QueryExpanding
-from app.services.chat.retrieval.service import RetrievalService
+from app.services.retrievals.multi_query.query_expander import QueryExpanding
+from app.services.retrievals.service import RetrievalService
 
 
 def request_with_state(

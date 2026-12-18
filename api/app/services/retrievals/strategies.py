@@ -1,7 +1,7 @@
 """The three places where a retrieval technique plugs in. Task: RAG-6.4.0 (ADR-138).
 
 They are not one interface on purpose: the first stage turns a query into ranked rows, planning decides which queries are searched and merges
-their rankings, and rescoring reorders a finished list. Only the first is a choice between two algorithms (`vector` or `hybrid`); the other two
+their rankings, and reranking reorders a finished list. Only the first is a choice between two algorithms (`vector` or `hybrid`); the other two
 are stages that can be off. `RetrievalService.__init__` builds all three; a stage that is off returns an empty state (no query, the pool unchanged) and calls nothing, so the service has no branch per technique.
 """
 
@@ -11,13 +11,13 @@ from typing import Protocol
 from sqlalchemy import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.chat.retrieval.chunks import ChunkRow, RetrievedChunk
+from app.services.retrievals.chunks import ChunkRow, RetrievedChunk
 
 # A query to search and its embedding: the question itself, or a wording of it.
 QueryVector = tuple[str, list[float]]
 
 
-class FirstStageRanking(Protocol):
+class FirstStageSearch(Protocol):
     """Ranks the live chunks for one query: `vector` (the baseline of run 0) or `hybrid` (ADR-134)."""
 
     async def rank(
@@ -40,11 +40,11 @@ class QueryPlanning(Protocol):
     ) -> list[Row[ChunkRow]]: ...
 
 
-class Rescoring(Protocol):
+class Reranking(Protocol):
     """Reorders the pool the earlier stages gave and keeps the best `k` (reranking, ADR-135)."""
 
     def pool(self, k: int) -> int: ...
 
-    async def rescore(
+    async def rerank(
         self, question: str, chunks: list[RetrievedChunk], k: int
     ) -> list[RetrievedChunk]: ...

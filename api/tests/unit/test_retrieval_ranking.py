@@ -7,7 +7,8 @@ from fastapi import Request
 
 from app.config import Settings
 from app.dependencies import get_retrieval_service
-from app.services.chat.retrieval.ranking import HybridRanking, VectorRanking
+from app.services.retrievals.hybrid_search.hybrid import HybridSearch
+from app.services.retrievals.hybrid_search.vector import VectorSearch
 
 
 def request_with_state() -> Request:
@@ -23,7 +24,7 @@ def request_with_state() -> Request:
 def test_the_baseline_mode_builds_the_vector_ranking() -> None:
     service = get_retrieval_service(request_with_state(), Settings())
 
-    assert isinstance(service.ranking, VectorRanking)
+    assert isinstance(service.first_stage, VectorSearch)
 
 
 def test_the_hybrid_mode_builds_the_hybrid_ranking() -> None:
@@ -31,4 +32,4 @@ def test_the_hybrid_mode_builds_the_hybrid_ranking() -> None:
         request_with_state(), Settings(retrieval_mode="hybrid")
     )
 
-    assert isinstance(service.ranking, HybridRanking)
+    assert isinstance(service.first_stage, HybridSearch)

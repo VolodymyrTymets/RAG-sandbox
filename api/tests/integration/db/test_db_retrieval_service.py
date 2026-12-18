@@ -20,8 +20,8 @@ from app.config import get_settings
 from app.core.errors import ServiceUnavailableError
 from app.core.rerank import RerankError, RerankUnavailable
 from app.models import Chunk, Document
-from app.services.chat.query_expander import QueryExpansionUnavailable
-from app.services.chat.retrieval.service import RetrievalService
+from app.services.retrievals.multi_query.query_expander import QueryExpansionUnavailable
+from app.services.retrievals.service import RetrievalService
 
 Factory = async_sessionmaker[AsyncSession]
 DIMENSION = get_settings().vector_dimension
@@ -635,7 +635,7 @@ async def test_a_corpus_smaller_than_k_returns_all_of_it_reranked(
 async def test_hybrid_mode_hands_its_fused_pool_to_the_reranker(
     unseeded_session_factory: Factory,
 ) -> None:
-    """The edge case "hybrid with reranking": the fused list is cut to the pool, then rescored."""
+    """The edge case "hybrid with reranking": the fused list is cut to the pool, then reranked."""
     document_id = await add_document(unseeded_session_factory, "a.md")
     await add_fillers(unseeded_session_factory, document_id, 7)
     # Last of 8 for the vector leg, the only hit of the keyword leg: fusion puts it first.
