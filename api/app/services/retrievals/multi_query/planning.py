@@ -11,9 +11,12 @@ from sqlalchemy import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ServiceUnavailableError
-from app.services.chat.query_expander import QueryExpanding, QueryExpansionUnavailable
 from app.services.retrievals.chunks import ChunkRow
 from app.services.retrievals.hybrid_search.hybrid import HybridSearch
+from app.services.retrievals.multi_query.query_expander import (
+    QueryExpanding,
+    QueryExpansionUnavailable,
+)
 from app.services.retrievals.strategies import FirstStageSearch, QueryVector
 
 

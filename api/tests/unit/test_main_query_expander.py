@@ -2,7 +2,7 @@
 
 from app.config import Settings
 from app.main import create_app
-from app.services.chat.query_expander import QueryExpander
+from app.services.retrievals.multi_query.query_expander import QueryExpander
 
 
 def test_the_app_builds_no_expander_while_multi_query_is_off() -> None:

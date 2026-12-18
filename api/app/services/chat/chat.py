@@ -15,12 +15,12 @@ from app.core.health import DEPENDENCY_ERRORS
 from app.services.chat.chat_history import StoredTurn
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT, build_messages
 from app.services.chat.chat_sources import SourceEntry, list_sources
-from app.services.chat.query_rewriter import (
+from app.services.retrievals.chunks import RetrievedChunk
+from app.services.retrievals.query_rewriting.query_rewriter import (
     QueryRewriter,
     QueryRewriteUnavailable,
     QueryRewriting,
 )
-from app.services.retrievals.chunks import RetrievedChunk
 
 logger = logging.getLogger(__name__)
 

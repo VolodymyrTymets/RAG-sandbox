@@ -34,8 +34,10 @@ from app.main import create_app
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history import StoredTurn
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
-from app.services.chat.query_rewriter import QueryRewriteUnavailable
 from app.services.retrievals.chunks import RetrievedChunk
+from app.services.retrievals.query_rewriting.query_rewriter import (
+    QueryRewriteUnavailable,
+)
 
 PATH = "/api/v1/chat/stream"
 QUESTION = {"question": "What is a guard?"}

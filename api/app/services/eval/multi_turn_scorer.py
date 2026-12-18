@@ -11,13 +11,13 @@ from dataclasses import dataclass
 
 from app.schemas.eval.multi_turn_dataset import MultiTurnCase, MultiTurnDataset
 from app.services.chat.chat_history import StoredTurn
-from app.services.chat.query_rewriter import QueryRewriting
 from app.services.eval.retrieval_scorer import (
     DEFAULT_K,
     NothingToScoreError,
     RetrievalScorer,
     Searcher,
 )
+from app.services.retrievals.query_rewriting.query_rewriter import QueryRewriting
 
 
 class RewriterDoesNothingError(ValueError):

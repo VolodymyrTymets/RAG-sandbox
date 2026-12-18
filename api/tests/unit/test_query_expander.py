@@ -6,7 +6,7 @@ from langchain_core.exceptions import OutputParserException
 from ollama import ResponseError
 
 from app.config import Settings
-from app.services.chat.query_expander import (
+from app.services.retrievals.multi_query.query_expander import (
     QueryExpander,
     QueryExpansionUnavailable,
     VariantsReply,

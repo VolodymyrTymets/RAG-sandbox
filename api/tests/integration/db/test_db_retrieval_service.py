@@ -20,7 +20,7 @@ from app.config import get_settings
 from app.core.errors import ServiceUnavailableError
 from app.core.rerank import RerankError, RerankUnavailable
 from app.models import Chunk, Document
-from app.services.chat.query_expander import QueryExpansionUnavailable
+from app.services.retrievals.multi_query.query_expander import QueryExpansionUnavailable
 from app.services.retrievals.service import RetrievalService
 
 Factory = async_sessionmaker[AsyncSession]

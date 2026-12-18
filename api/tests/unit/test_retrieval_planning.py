@@ -9,9 +9,9 @@ from utils.query_expander import FakeQueryExpander
 
 from app.config import Settings
 from app.dependencies import get_retrieval_service
-from app.services.chat.query_expander import QueryExpanding
-from app.services.chat.retrieval.planning import MultiQueryPlanning
 from app.services.retrievals.hybrid_search.vector import VectorSearch
+from app.services.retrievals.multi_query.planning import MultiQueryPlanning
+from app.services.retrievals.multi_query.query_expander import QueryExpanding
 
 
 def request_with_expander(expander: QueryExpanding | None) -> Request:

@@ -21,11 +21,11 @@ from app.config import RetrievalMode, Settings
 from app.core.errors import ServiceUnavailableError
 from app.core.health import DEPENDENCY_ERRORS
 from app.core.rerank import Reranker
-from app.services.chat.query_expander import QueryExpanding
-from app.services.chat.retrieval.planning import MultiQueryPlanning
 from app.services.retrievals.chunks import ChunkRow, RetrievedChunk
 from app.services.retrievals.hybrid_search.factory import SearchFactory
 from app.services.retrievals.hybrid_search.hybrid import HybridSearch
+from app.services.retrievals.multi_query.planning import MultiQueryPlanning
+from app.services.retrievals.multi_query.query_expander import QueryExpanding
 from app.services.retrievals.reranking.cross_encoder import CrossEncoderReranking
 from app.services.retrievals.strategies import (
     FirstStageSearch,
