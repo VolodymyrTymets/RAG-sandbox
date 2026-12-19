@@ -33,7 +33,7 @@ filter out of the question. The chunks' only metadata is their heading path.
 - One more chat-model call per search: about 0.6 s warm, against 0.1 s without. No second model in memory (P4).
 - A wrong pick is visible in the results (seen for the guard question, whose file is at the root).
 - The HNSW index of `chunks` is not used by the vector statement, with or without this ticket; a corpus much larger than 6489 chunks would need that looked at, and then the filtered ranking too.
-- Not yet measured: RAG-6.6.a decides whether it stays.
+- Measured in RAG-6.6.a (2026-12-19, search only, 3 runs a side): kept, off by default. MRR@5 +0.0300 over hybrid, recall@5 -0.0083; a narrow result (`docs/features/RAG-6.6.a/verification.md`).
 
 ## Revisit when
 6.6.a has its numbers, or the corpus gets metadata of its own (admin uploads, 7.1).
