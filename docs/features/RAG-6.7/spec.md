@@ -20,15 +20,15 @@ Relevance from the first-stage rank was decided by the maintainer on 2026-12-19:
 6.7.a run would then measure two changes (P2).
 
 ## Acceptance criteria
-- [ ] AC1 Given the setting off, when searching in `vector` or `hybrid`, with or without a planning step or reranking, then the chunk ids equal those of `main`.
-- [ ] AC2 Given it on with `λ = 1`, then the result is the first `k` chunks of the pool in pool order.
-- [ ] AC3 Given it on and a pool whose top chunks are near copies, then a different chunk further down is picked before the second copy.
-- [ ] AC4 Given it on, then the first chunk returned is the first chunk of the pool.
-- [ ] AC5 Given a returned chunk, its distance is its cosine distance to the question, unchanged.
-- [ ] AC6 Given equal scores, then the chunk earlier in the pool wins, so a search returns the same order every time.
-- [ ] AC7 Given Postgres is unreachable when the embeddings are read, then 503, with no fallback to the pool order; no log holds the question.
-- [ ] AC8 Given it on together with `RETRIEVAL_RERANK`, then the app refuses to start and names both.
-- [ ] AC9 `scores.json` and `baseline.json` keep their bytes; an eval run with the setting on records `mmr`, `mmr_lambda` and `mmr_candidates`.
+- [x] AC1 Given the setting off, when searching in `vector` or `hybrid`, with or without a planning step or reranking, then the chunk ids equal those of `main`.
+- [x] AC2 Given it on with `λ = 1`, then the result is the first `k` chunks of the pool in pool order.
+- [x] AC3 Given it on and a pool whose top chunks are near copies, then a different chunk further down is picked before the second copy.
+- [x] AC4 Given it on, then the first chunk returned is the first chunk of the pool.
+- [x] AC5 Given a returned chunk, its distance is its cosine distance to the question, unchanged.
+- [x] AC6 Given equal scores, then the chunk earlier in the pool wins, so a search returns the same order every time.
+- [x] AC7 Given Postgres is unreachable when the embeddings are read, then 503, with no fallback to the pool order; no log holds the question.
+- [x] AC8 Given it on together with `RETRIEVAL_RERANK`, then the app refuses to start and names both.
+- [x] AC9 `scores.json` and `baseline.json` keep their bytes; an eval run with the setting on records `mmr`, `mmr_lambda` and `mmr_candidates`.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

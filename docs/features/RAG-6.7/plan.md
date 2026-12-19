@@ -55,11 +55,11 @@ Branch: `feat/RAG-6.7-mmr`, from `main`.
   covered and one off-topic chat question; boot with rerank also on fails; time per search. Request and response in `verification.md` (B5).
 
 ## Docs to update in this PR
-- [ ] docs/features/RAG-6.7/spec.md (criteria checked off), verification.md
-- [ ] docs/ARCHITECTURE.md (sub-folder list, `reranking_factory.py` in the top-level file list, flow 5 and 6), docs/DOMAIN_GLOSSARY.md (MMR; "Reranking" and "Retrieval strategy" rows)
-- [ ] docs/decisions/ADR-144 (rank relevance instead of cosine, the reranking stage, exclusivity, no fallback, λ 0.7)
-- [ ] docs/RUNBOOK.md (switching on), docs/EVALUATION.md (built, not measured)
-- [ ] `.claude/rules/api-project-structure.md` (`mmr/`, `reranking_factory.py`); an ask-first path, so the human confirms that edit
+- [x] docs/features/RAG-6.7/spec.md (criteria checked off), verification.md
+- [x] docs/ARCHITECTURE.md (sub-folder list, `reranking_factory.py` in the top-level file list, flow 5 and 6), docs/DOMAIN_GLOSSARY.md (MMR; "Reranking" and "Retrieval strategy" rows)
+- [x] docs/decisions/ADR-144 (rank relevance instead of cosine, the reranking stage, exclusivity, no fallback, λ 0.7)
+- [x] docs/RUNBOOK.md (switching on), docs/EVALUATION.md (built, not measured)
+- [x] `.claude/rules/api-project-structure.md` (`mmr/`, `reranking_factory.py`); an ask-first path, so the human confirms that edit
 
 ## Risks
 | Risk | Impact | Cheapest way to find out early |
