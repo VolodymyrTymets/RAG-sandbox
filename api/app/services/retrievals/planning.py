@@ -4,7 +4,7 @@ As `SearchFactory` does for the first stage: the choice between techniques lives
 (ADR-138). HyDE, self-query and multi-query all plan extra queries, and only one of them runs.
 """
 
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable
 
 from app.services.retrievals.hyde.passage import PassageGenerating
 from app.services.retrievals.hyde.planning import HydePlanning
@@ -12,6 +12,7 @@ from app.services.retrievals.multi_query.planning import MultiQueryPlanning
 from app.services.retrievals.multi_query.query_expander import QueryExpanding
 from app.services.retrievals.self_query.extractor import SectionExtracting
 from app.services.retrievals.self_query.planning import SelfQueryPlanning
+from app.services.retrievals.self_query.sections_extractor import SectionsReading
 from app.services.retrievals.strategies import FirstStageSearch, QueryPlanning
 
 
@@ -25,7 +26,7 @@ class PlanningFactory:
         rrf_k: int,
         *,
         extractor: SectionExtracting | None = None,
-        sections: Callable[[], Awaitable[Mapping[str, Sequence[str]]]] | None = None,
+        sections: SectionsReading | None = None,
     ) -> QueryPlanning:
         """HyDE with a passage generator, self-query with a section extractor, else multi-query, which with no expander plans nothing."""
         # `Settings` refuses a pair from the environment; a service built by hand must not drop one of them silently.

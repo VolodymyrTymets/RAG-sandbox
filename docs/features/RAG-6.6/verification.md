@@ -74,3 +74,11 @@ Image rebuilt: the R0 lists are identical, and the live `/search` with self-quer
 ## Not verified
 - No eval run: whether self-query helps is 6.6.a's measurement. The eval fixtures were not run.
 - Reranking with self-query ran with a fake reranker only, not the real cross-encoder.
+
+## PR 43 review: `SectionsExtractor`
+The section listing and `group_pages` moved from `RetrievalService` and `SelfQueryPlanning` into `self_query/sections_extractor.py`, which takes
+the session factory; the planner gets it injected (this replaces the injected callable of the plan). One test added: sections that cannot be read
+are a 503.
+`ruff check`, `ruff format --check` (360 files), `mypy` (356 files) clean; `TEST_REDIS_URL= uv --directory api run pytest`: 2124 passed.
+Image rebuilt: with self-query on, `POST /search` for the WebSocket pipe question gives 200 and the same top 5 as before; the default-path
+chunk lists are identical to `main`'s.

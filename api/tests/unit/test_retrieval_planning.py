@@ -5,7 +5,7 @@ from typing import cast
 
 import pytest
 from fastapi import Request
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from utils.hypothetical_passage import FakePassageGenerator
 from utils.query_expander import FakeQueryExpander
 from utils.section_extractor import FakeSectionExtractor
@@ -21,6 +21,9 @@ from app.services.retrievals.multi_query.query_expander import QueryExpanding
 from app.services.retrievals.planning import PlanningFactory
 from app.services.retrievals.self_query.extractor import SectionExtractionUnavailable
 from app.services.retrievals.self_query.planning import SelfQueryPlanning
+from app.services.retrievals.self_query.sections_extractor import (
+    SectionsExtractor,
+)
 from app.services.retrievals.strategies import QueryVector
 
 
@@ -110,23 +113,27 @@ def test_the_factory_refuses_to_drop_one_of_two_techniques() -> None:
 # RAG-6.6 (ADR-143): self-query.
 
 
-async def read_sections() -> dict[str, list[str]]:
-    return {"websockets": ["pipes"], "": ["guards"]}
+SECTIONS = {"websockets": ["pipes"], "": ["guards"]}
+
+
+class FakeSectionsExtractor:
+    async def extract(self) -> dict[str, list[str]]:
+        return SECTIONS
 
 
 async def test_self_query_plans_the_question_within_the_picked_section() -> None:
     extractor = FakeSectionExtractor("websockets")
-    planning = SelfQueryPlanning(extractor, read_sections, VectorSearch(), 60)
+    planning = SelfQueryPlanning(extractor, FakeSectionsExtractor(), VectorSearch(), 60)
 
     queries = await planning.queries("a question")
 
     assert queries == [QueryVector("a question", None, "websockets")]
-    assert extractor.calls == [("a question", await read_sections())]
+    assert extractor.calls == [("a question", SECTIONS)]
 
 
 async def test_with_no_section_picked_self_query_plans_nothing() -> None:
     planning = SelfQueryPlanning(
-        FakeSectionExtractor(None), read_sections, VectorSearch(), 60
+        FakeSectionExtractor(None), FakeSectionsExtractor(), VectorSearch(), 60
     )
 
     assert await planning.queries("a question") == []
@@ -134,7 +141,7 @@ async def test_with_no_section_picked_self_query_plans_nothing() -> None:
 
 async def test_a_section_that_cannot_be_picked_is_a_503() -> None:
     extractor = FakeSectionExtractor(error=SectionExtractionUnavailable())
-    planning = SelfQueryPlanning(extractor, read_sections, VectorSearch(), 60)
+    planning = SelfQueryPlanning(extractor, FakeSectionsExtractor(), VectorSearch(), 60)
 
     with pytest.raises(ServiceUnavailableError):
         await planning.queries("a question")
@@ -143,7 +150,7 @@ async def test_a_section_that_cannot_be_picked_is_a_503() -> None:
 def test_pages_are_grouped_by_top_folder_and_top_level_files_have_no_section() -> None:
     paths = ["cli/usages.md", "guards.md", "openapi/a/b.md"]
 
-    assert SelfQueryPlanning.group_pages(paths) == {
+    assert SectionsExtractor.group_pages(paths) == {
         "cli": ["usages"],
         "": ["guards"],
         "openapi": ["a/b"],
@@ -158,7 +165,7 @@ def test_the_factory_builds_self_query_when_it_has_an_extractor() -> None:
         VectorSearch(),
         60,
         extractor=FakeSectionExtractor(),
-        sections=read_sections,
+        sections=FakeSectionsExtractor(),
     )
 
     assert isinstance(planning, SelfQueryPlanning)
@@ -179,5 +186,15 @@ def test_the_factory_refuses_self_query_next_to_another_planning(
             VectorSearch(),
             60,
             extractor=FakeSectionExtractor(),
-            sections=read_sections,
+            sections=FakeSectionsExtractor(),
         )
+
+
+async def test_sections_that_cannot_be_read_are_a_503() -> None:
+    def refused() -> AsyncSession:
+        raise ConnectionRefusedError
+
+    extractor = SectionsExtractor(cast("async_sessionmaker[AsyncSession]", refused))
+
+    with pytest.raises(ServiceUnavailableError):
+        await extractor.extract()

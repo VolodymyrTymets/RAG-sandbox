@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from typing import Self
 
 from langchain_core.embeddings import Embeddings
-from sqlalchemy import Select, select
+from sqlalchemy import Select
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -21,7 +21,6 @@ from app.config import RetrievalMode, Settings
 from app.core.errors import ServiceUnavailableError
 from app.core.health import DEPENDENCY_ERRORS
 from app.core.rerank import Reranker
-from app.models import Document
 from app.services.retrievals.chunks import ChunkRow, RetrievedChunk
 from app.services.retrievals.hybrid_search.factory import SearchFactory
 from app.services.retrievals.hybrid_search.hybrid import HybridSearch
@@ -30,7 +29,7 @@ from app.services.retrievals.multi_query.query_expander import QueryExpanding
 from app.services.retrievals.planning import PlanningFactory
 from app.services.retrievals.reranking.cross_encoder import CrossEncoderReranking
 from app.services.retrievals.self_query.extractor import SectionExtracting
-from app.services.retrievals.self_query.planning import SelfQueryPlanning
+from app.services.retrievals.self_query.sections_extractor import SectionsExtractor
 from app.services.retrievals.strategies import (
     FirstStageSearch,
     QueryPlanning,
@@ -89,7 +88,7 @@ class RetrievalService:
             self._first_stage,
             rrf_k,
             extractor=self_query,
-            sections=self._sections,
+            sections=SectionsExtractor(session_factory),
         )
 
     @classmethod
@@ -203,21 +202,6 @@ class RetrievalService:
         chunks = [RetrievedChunk.from_row(row) for row in rows]
         # The session is closed: a slow reranker must not hold a database connection.
         return await self._reranking.rerank(question, chunks, k)
-
-    async def _sections(self) -> dict[str, list[str]]:
-        """The sections of the live documents with their pages, for self-query. Its session closes before the model is asked."""
-        statement = (
-            select(Document.source_path)
-            .where(Document.deleted.is_(False))
-            .order_by(Document.source_path)
-        )
-        try:
-            async with self._session_factory() as session:
-                paths = (await session.execute(statement)).scalars().all()
-        except _DATABASE_DOWN as error:
-            logger.warning("database is down: %s", type(error).__name__)
-            raise ServiceUnavailableError from error
-        return SelfQueryPlanning.group_pages(paths)
 
     async def _embed_query(self, text: str) -> list[float]:
         try:

@@ -17,7 +17,7 @@ filter out of the question. The chunks' only metadata is their heading path.
 - **The reply is a JSON schema** whose `section` is one of the names or the string `none` (a JSON `null` in the list was never chosen), `qwen3:8b`, temperature 0. Anything else, or no answer, is a 503 with no fallback (P2, ADR-135).
 - **The extracted text is the question itself;** no separate query is written.
 - **Off by default** (`RETRIEVAL_SELF_QUERY`), recorded in `scores.json` as `self_query` only when on. **Refused together with multi-query or HyDE.**
-- **Structure:** `retrievals/self_query/` (`extractor.py`, `planning.py`). `QueryVector` became a `NamedTuple` with an optional `section`, and `FirstStageSearch.rank` takes one, because a planner is shared between requests and keeps nothing of one. The planner gets the section reader injected. A query whose vector is `None` reuses the question's embedding, so self-query embeds nothing of its own.
+- **Structure:** `retrievals/self_query/` (`extractor.py`, `sections_extractor.py`, `planning.py`). `QueryVector` became a `NamedTuple` with an optional `section`, and `FirstStageSearch.rank` takes one, because a planner is shared between requests and keeps nothing of one. The planner gets a `SectionsExtractor` injected, which reads the sections of the live documents on its own session (PR 43 review). A query whose vector is `None` reuses the question's embedding, so self-query embeds nothing of its own.
 - **No `hnsw.iterative_scan`:** the app's vector statement is an exact search, so a filter cannot thin it.
 
 ## Rejected alternatives
