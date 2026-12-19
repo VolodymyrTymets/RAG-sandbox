@@ -57,8 +57,17 @@ Same one-off container, `POST /api/v1/chat/stream`: "What is the capital city of
 "How do I apply a pipe to a WebSocket gateway?" → answered, sources `realtime-chat.md`, `websockets/gateways.md`, `websockets/pipes.md`, …
 No question text in that container's log.
 
+**Eval wiring:** `RETRIEVAL_SMALL_TO_BIG=true uv --directory api run --group eval pytest tests/eval/test_eval_search.py -q`: `1 passed` in
+20 min; the run printed `ingestion: done, 6489 chunks stored`, `child chunks: built` (11.5 min) and the header
+`retrieval vector · no reranker · small-to-big`. Its scores are not logged or compared here (signed plan); RAG-6.8.a measures.
+
+## After the self-review (2026-12-19)
+The review found nothing blocking. Fixed: the coverage rule moved onto `ChildChunkBuilder`, and a chunk soft-deleted while its pieces were being
+embedded now gets no children (new database test). Rebuilt `api`: the command built 0 (all covered), and a search with the setting on returned
+the same five results as above.
+
 ## Checks (2026-12-19)
-`ruff check`, `ruff format --check` (380 files), `mypy` (376 files) clean. `TEST_REDIS_URL= uv --directory api run pytest`: 2205 passed.
+`ruff check`, `ruff format --check` (380 files), `mypy` (376 files) clean. `TEST_REDIS_URL= uv --directory api run pytest`: 2206 passed.
 `api/eval`, `openapi.json`, `uv.lock`, `pyproject.toml` unchanged.
 
 ## Not verified
