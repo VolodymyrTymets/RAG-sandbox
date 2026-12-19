@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from utils.hypothetical_passage import FakePassageGenerator
 from utils.query_expander import FakeQueryExpander
 from utils.rerank import FakeReranker
 
@@ -20,6 +21,7 @@ from app.config import get_settings
 from app.core.errors import ServiceUnavailableError
 from app.core.rerank import RerankError, RerankUnavailable
 from app.models import Chunk, Document
+from app.services.retrievals.hyde.passage import PassageUnavailable
 from app.services.retrievals.multi_query.query_expander import QueryExpansionUnavailable
 from app.services.retrievals.service import RetrievalService
 
@@ -940,4 +942,125 @@ async def test_a_variant_embedding_of_the_wrong_length_is_a_bug_not_a_503(
     with pytest.raises(RuntimeError, match="VECTOR_DIMENSION"):
         await multi_query_service(
             unseeded_session_factory, embeddings, FakeQueryExpander(["short"])
+        ).search(QUESTION, 2)
+
+
+# RAG-6.5 (ADR-142): HyDE.
+
+PASSAGE = "a hypothetical passage that answers"
+
+
+def hyde_service(
+    factory: Factory,
+    embeddings: Embeddings,
+    generator: FakePassageGenerator,
+    *,
+    mode: str = "vector",
+    reranker: FakeReranker | None = None,
+    rerank_candidates: int = 20,
+) -> RetrievalService:
+    return RetrievalService(
+        factory,
+        embeddings,
+        DIMENSION,
+        mode="hybrid" if mode == "hybrid" else "vector",
+        reranker=reranker,
+        rerank_candidates=rerank_candidates,
+        hyde=generator,
+    )
+
+
+async def test_a_chunk_only_the_passage_finds_is_returned_with_its_distance_to_the_question(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC2 and AC3: chunk 5 is orthogonal to the question, so its distance to it is 1, not the 0 the passage gives it."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_axis_chunks(unseeded_session_factory, document_id, 8)
+    embeddings = WordingEmbeddings({PASSAGE: near(5, second=6)}, near(0, second=1))
+    generator = FakePassageGenerator(PASSAGE)
+
+    found = await hyde_service(unseeded_session_factory, embeddings, generator).search(
+        QUESTION, 2
+    )
+
+    by_content = {chunk.content: chunk.distance for chunk in found}
+    assert {"chunk 0", "chunk 5"} == set(by_content)
+    assert by_content["chunk 5"] == pytest.approx(1.0)
+    assert by_content["chunk 0"] < by_content["chunk 5"]
+    assert generator.calls == [QUESTION]
+
+
+async def test_hyde_never_returns_a_deleted_chunk_the_passage_would_find(
+    unseeded_session_factory: Factory,
+) -> None:
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_axis_chunks(unseeded_session_factory, document_id, 3)
+    await add_chunk(unseeded_session_factory, document_id, 5, one_hot(5), deleted=True)
+    embeddings = WordingEmbeddings({PASSAGE: near(5, second=1)}, near(0, second=1))
+
+    found = await hyde_service(
+        unseeded_session_factory, embeddings, FakePassageGenerator(PASSAGE)
+    ).search(QUESTION, 10)
+
+    assert sorted(chunk.content for chunk in found) == ["chunk 0", "chunk 1", "chunk 2"]
+
+
+async def test_hybrid_mode_ranks_the_passage_with_its_own_words(
+    unseeded_session_factory: Factory,
+) -> None:
+    """As for a multi-query wording: the chunk points away from the question, so only the passage's keyword leg can bring it up."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_axis_chunks(unseeded_session_factory, document_id, 4)
+    rare = await add_chunk(
+        unseeded_session_factory,
+        document_id,
+        50,
+        one_hot(0, weight=-1.0),
+        content="The zebracorn adapter is wired in the module",
+    )
+
+    found = await hyde_service(
+        unseeded_session_factory,
+        WordingEmbeddings({}, near(0, second=1)),
+        FakePassageGenerator("zebracorn adapter"),
+        mode="hybrid",
+    ).search(QUESTION, 3)
+
+    assert rare in [chunk.chunk_id for chunk in found]
+
+
+async def test_with_hyde_the_reranker_gets_the_original_question(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC7."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_axis_chunks(unseeded_session_factory, document_id, 8)
+    embeddings = WordingEmbeddings({PASSAGE: near(5, second=6)}, near(0, second=1))
+    reranker = FakeReranker({"chunk 5": 9.0})
+
+    await hyde_service(
+        unseeded_session_factory,
+        embeddings,
+        FakePassageGenerator(PASSAGE),
+        reranker=reranker,
+        rerank_candidates=2,
+    ).search(QUESTION, 2)
+
+    (query, texts) = reranker.calls[0]
+    assert query == QUESTION
+    assert set(texts) == {"chunk 0", "chunk 5"}
+
+
+async def test_a_passage_that_cannot_be_written_is_a_503_with_no_fallback(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC5. What is logged is covered by `test_hypothetical_passage.py`: the fake raises before anything logs."""
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    await add_axis_chunks(unseeded_session_factory, document_id, 3)
+
+    with pytest.raises(ServiceUnavailableError):
+        await hyde_service(
+            unseeded_session_factory,
+            WordingEmbeddings({}, near(0, second=1)),
+            FakePassageGenerator(error=PassageUnavailable()),
         ).search(QUESTION, 2)

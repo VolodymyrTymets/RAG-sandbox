@@ -90,6 +90,8 @@ def get_retrieval_service(
         request.app.state.reranker,
         # Built once at startup (app/main.py), None while RETRIEVAL_MULTI_QUERY is off.
         expander=request.app.state.query_expander,
+        # Built once at startup (app/main.py), None while RETRIEVAL_HYDE is off.
+        hyde=request.app.state.hypothetical_passage,
     )
 
 

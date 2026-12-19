@@ -5,7 +5,7 @@ model generates, and a request session stays open until the stream ends, so it w
 This departs from "a service is a class over an `AsyncSession`", as `HealthService` does (ADR-110).
 
 It embeds the question and runs the stages that are enabled: the first-stage search (`hybrid_search/`: `vector`, the baseline of run 0, or
-`hybrid`, ADR-134), query planning (`multi_query/`: ADR-137) and reranking (`reranking/`: ADR-135).
+`hybrid`, ADR-134), query planning (`multi_query/`: ADR-137, or `hyde/`: ADR-142) and reranking (`reranking/`: ADR-135).
 """
 
 import logging
@@ -24,8 +24,9 @@ from app.core.rerank import Reranker
 from app.services.retrievals.chunks import ChunkRow, RetrievedChunk
 from app.services.retrievals.hybrid_search.factory import SearchFactory
 from app.services.retrievals.hybrid_search.hybrid import HybridSearch
-from app.services.retrievals.multi_query.planning import MultiQueryPlanning
+from app.services.retrievals.hyde.passage import PassageGenerating
 from app.services.retrievals.multi_query.query_expander import QueryExpanding
+from app.services.retrievals.planning import PlanningFactory
 from app.services.retrievals.reranking.cross_encoder import CrossEncoderReranking
 from app.services.retrievals.strategies import (
     FirstStageSearch,
@@ -54,6 +55,7 @@ class RetrievalService:
         reranker: Reranker | None = None,
         rerank_candidates: int = 20,
         expander: QueryExpanding | None = None,
+        hyde: PassageGenerating | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._embeddings = embeddings
@@ -71,9 +73,11 @@ class RetrievalService:
         self._reranking: Reranking = CrossEncoderReranking(reranker, rerank_candidates)
         # `RETRIEVAL_MULTI_QUERY` (ADR-137). No expander is the baseline: the question is embedded and ranked once.
         self._expander = expander
-        # Always built; with no expander it plans no query and never calls anything.
-        self._planning: QueryPlanning = MultiQueryPlanning(
-            expander, self._embed_query, self._first_stage, rrf_k
+        # `RETRIEVAL_HYDE` (ADR-142). No generator is the baseline too: no passage is asked for.
+        self._hyde = hyde
+        # Always built; with no expander and no generator it plans no query and never calls anything.
+        self._planning: QueryPlanning = PlanningFactory.create(
+            expander, hyde, self._embed_query, self._first_stage, rrf_k
         )
 
     @classmethod
@@ -84,6 +88,7 @@ class RetrievalService:
         embeddings: Embeddings,
         reranker: Reranker | None,
         expander: QueryExpanding | None = None,
+        hyde: PassageGenerating | None = None,
     ) -> Self:
         """The one place that turns the retrieval settings into a service, for the app and for the eval (ADR-136).
 
@@ -98,6 +103,10 @@ class RetrievalService:
             raise RuntimeError(
                 "RETRIEVAL_MULTI_QUERY and the expander disagree: a run would not measure what its settings say"
             )
+        if settings.retrieval_hyde != (hyde is not None):
+            raise RuntimeError(
+                "RETRIEVAL_HYDE and the passage generator disagree: a run would not measure what its settings say"
+            )
         return cls(
             session_factory,
             embeddings,
@@ -108,6 +117,7 @@ class RetrievalService:
             reranker=reranker,
             rerank_candidates=settings.retrieval_rerank_candidates,
             expander=expander,
+            hyde=hyde,
         )
 
     @property
@@ -141,6 +151,10 @@ class RetrievalService:
     @property
     def expander(self) -> QueryExpanding | None:
         return self._expander
+
+    @property
+    def hyde(self) -> PassageGenerating | None:
+        return self._hyde
 
     @property
     def reranker(self) -> Reranker | None:

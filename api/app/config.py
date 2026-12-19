@@ -194,6 +194,10 @@ class Settings(BaseSettings):
     # rankings are fused. Not in the frozen list of run 0, so the default must stay off until a measured run says otherwise (P2).
     retrieval_multi_query: bool = False
     retrieval_multi_query_variants: int = Field(default=3, ge=1, le=5)
+    # RAG-6.5 (ADR-142). Off is the baseline. On, the local chat model writes a hypothetical passage that answers the question, the passage is
+    # searched like the question (with the mode above) and the two rankings are fused. Not together with `retrieval_multi_query`: both plan extra
+    # queries, and a run measures one change (P2). Not in run 0's frozen list; stays off until measured.
+    retrieval_hyde: bool = False
     # RAG-6.4 (ADR-139). Off is the baseline: the chat searches the question as asked. On, a follow-up in a chat with earlier turns is first
     # rewritten by the local chat model into a standalone question from the last `chat_rewrite_history_turns` turns; the rewrite is only searched,
     # never stored or put in the prompt. A chat setting, not a search one: `/search` has no history. Not in run 0's frozen list; stays off until measured (P2).
@@ -313,6 +317,14 @@ class Settings(BaseSettings):
     def _require_overlap_below_size(self) -> Self:
         if self.chunk_overlap >= self.chunk_size:
             raise ValueError("chunk_overlap must be smaller than chunk_size")
+        return self
+
+    @model_validator(mode="after")
+    def _require_one_query_planning(self) -> Self:
+        if self.retrieval_hyde and self.retrieval_multi_query:
+            raise ValueError(
+                "retrieval_hyde and retrieval_multi_query cannot both be on: switch one off"
+            )
         return self
 
     @model_validator(mode="after")

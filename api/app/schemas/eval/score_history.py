@@ -41,7 +41,7 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-# The settings of the techniques of Phase 6 (ADR-134, ADR-135, ADR-137). A key that holds the value run 0 had is left out of the JSON,
+# The settings of the techniques of Phase 6 (ADR-134, ADR-135, ADR-137, ADR-142). A key that holds the value run 0 had is left out of the JSON,
 # so the committed `scores.json` and `baseline.json` keep their bytes and a run without a technique looks like run 0 (ADR-136).
 TECHNIQUE_KEYS = (
     "retrieval_mode",
@@ -52,6 +52,7 @@ TECHNIQUE_KEYS = (
     "rerank_model",
     "multi_query",
     "multi_query_variants",
+    "hyde",
 )
 
 
@@ -81,6 +82,8 @@ class RunSettings(_Strict):
     # RAG-6.3 (ADR-137): the variant count belongs to multi-query and is None without it.
     multi_query: bool = False
     multi_query_variants: Annotated[int, Field(ge=1, le=5)] | None = None
+    # RAG-6.5 (ADR-142): no settings of its own, the passage length is a constant of the code.
+    hyde: bool = False
 
     @model_validator(mode="after")
     def _only_what_applies_is_set(self) -> Self:
@@ -102,6 +105,8 @@ class RunSettings(_Strict):
                     raise ValueError(f"{name} is required for this run")
                 if not applies and value is not None:
                     raise ValueError(f"{name} does not apply to this run")
+        if self.multi_query and self.hyde:
+            raise ValueError("multi_query and hyde cannot both be on in one run")
         if self.rerank_model is not None and (
             "/" in self.rerank_model or "\\" in self.rerank_model
         ):

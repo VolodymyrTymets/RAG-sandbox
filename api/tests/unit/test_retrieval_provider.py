@@ -7,11 +7,13 @@ import pytest
 from fastapi import Request
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from utils.documents import FakeEmbeddings
+from utils.hypothetical_passage import FakePassageGenerator
 from utils.query_expander import FakeQueryExpander
 
 from app.config import Settings
 from app.core.rerank import RerankerClient
 from app.dependencies import get_retrieval_service
+from app.services.retrievals.hyde.passage import PassageGenerating
 from app.services.retrievals.multi_query.query_expander import QueryExpanding
 from app.services.retrievals.service import RetrievalService
 
@@ -19,12 +21,14 @@ from app.services.retrievals.service import RetrievalService
 def request_with_state(
     reranker: RerankerClient | None = None,
     query_expander: QueryExpanding | None = None,
+    hypothetical_passage: PassageGenerating | None = None,
 ) -> Request:
     state = SimpleNamespace(
         session_factory=object(),
         embeddings=object(),
         reranker=reranker,
         query_expander=query_expander,
+        hypothetical_passage=hypothetical_passage,
     )
     return cast(Request, SimpleNamespace(app=SimpleNamespace(state=state)))
 
@@ -149,6 +153,45 @@ def test_the_setting_on_with_no_expander_is_refused() -> None:
     with pytest.raises(RuntimeError, match="RETRIEVAL_MULTI_QUERY"):
         RetrievalService.from_settings(
             Settings(retrieval_multi_query=True),
+            async_sessionmaker(),
+            FakeEmbeddings([0.0]),
+            None,
+        )
+
+
+# RAG-6.5 (ADR-142): the passage generator.
+
+
+def test_the_provider_builds_a_service_without_a_passage_generator_by_default() -> None:
+    assert get_retrieval_service(request_with_state(), Settings()).hyde is None
+
+
+def test_the_provider_hands_the_generator_of_the_app_state_to_the_service() -> None:
+    generator = FakePassageGenerator("a passage")
+
+    service = get_retrieval_service(
+        request_with_state(hypothetical_passage=generator),
+        Settings(retrieval_hyde=True),
+    )
+
+    assert service.hyde is generator
+
+
+def test_a_generator_with_the_setting_off_is_refused() -> None:
+    with pytest.raises(RuntimeError, match="RETRIEVAL_HYDE"):
+        RetrievalService.from_settings(
+            Settings(),
+            async_sessionmaker(),
+            FakeEmbeddings([0.0]),
+            None,
+            hyde=FakePassageGenerator("a passage"),
+        )
+
+
+def test_hyde_on_with_no_generator_is_refused() -> None:
+    with pytest.raises(RuntimeError, match="RETRIEVAL_HYDE"):
+        RetrievalService.from_settings(
+            Settings(retrieval_hyde=True),
             async_sessionmaker(),
             FakeEmbeddings([0.0]),
             None,
