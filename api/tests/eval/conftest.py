@@ -42,6 +42,7 @@ from app.services.eval.score_history_file import ScoreHistoryFile
 from app.services.retrievals.hyde.passage import HypotheticalPassage
 from app.services.retrievals.multi_query.query_expander import QueryExpander
 from app.services.retrievals.query_rewriting.query_rewriter import QueryRewriter
+from app.services.retrievals.self_query.extractor import SectionExtractor
 from app.services.retrievals.service import RetrievalService
 
 # api/, where the `.env` of the app lives.
@@ -237,6 +238,12 @@ def hypothetical_passage(ingested_settings: Settings) -> HypotheticalPassage | N
 
 
 @pytest.fixture
+def section_extractor(ingested_settings: Settings) -> SectionExtractor | None:
+    """The section extractor the settings ask for (None while RETRIEVAL_SELF_QUERY is off), as the app builds it (ADR-143)."""
+    return SectionExtractor.from_settings(ingested_settings)
+
+
+@pytest.fixture
 def query_rewriter(ingested_settings: Settings) -> QueryRewriter:
     """The rewriter of the app with the technique on, whatever `CHAT_QUERY_REWRITE` says: the model, the temperature and the history length are the app's (ADR-139)."""
     return QueryRewriter.from_settings(
@@ -251,6 +258,7 @@ def retrieval_service(
     reranker: Reranker | None,
     query_expander: QueryExpander | None,
     hypothetical_passage: HypotheticalPassage | None,
+    section_extractor: SectionExtractor | None,
 ) -> RetrievalService:
     """The search of the run: the same `from_settings` the app uses, so what the settings say is what is measured (ADR-136)."""
     return RetrievalService.from_settings(
@@ -260,6 +268,7 @@ def retrieval_service(
         reranker,
         expander=query_expander,
         hyde=hypothetical_passage,
+        self_query=section_extractor,
     )
 
 

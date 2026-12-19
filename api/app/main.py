@@ -37,6 +37,7 @@ from app.seeds.runner import run_seeds
 from app.services.retrievals.hyde.passage import HypotheticalPassage
 from app.services.retrievals.multi_query.query_expander import QueryExpander
 from app.services.retrievals.query_rewriting.query_rewriter import QueryRewriter
+from app.services.retrievals.self_query.extractor import SectionExtractor
 
 API_PREFIX = "/api/v1"
 
@@ -134,6 +135,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.query_expander = QueryExpander.from_settings(settings)
     # RAG-6.5: None unless RETRIEVAL_HYDE is on (the baseline); a client of the chat model too (ADR-142).
     app.state.hypothetical_passage = HypotheticalPassage.from_settings(settings)
+    # RAG-6.6: None unless RETRIEVAL_SELF_QUERY is on (the baseline); a client of the chat model too (ADR-143).
+    app.state.section_extractor = SectionExtractor.from_settings(settings)
     app.state.query_rewriter = QueryRewriter.from_settings(settings)
     # Added before CORS on purpose: the last middleware added is the outermost, and a 413
     # must still carry the CORS headers or a browser reports a CORS error instead.

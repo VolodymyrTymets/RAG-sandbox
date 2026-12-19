@@ -10,6 +10,7 @@ from utils.eval.scores import SETTINGS
 from utils.hypothetical_passage import FakePassageGenerator
 from utils.query_expander import FakeQueryExpander
 from utils.rerank import FakeReranker
+from utils.section_extractor import FakeSectionExtractor
 
 from app.config import Settings
 from app.schemas.eval.score_history import RunSettings
@@ -140,3 +141,16 @@ def test_a_hyde_service_is_recorded_as_hyde_and_named_in_the_header() -> None:
 
 def test_a_service_without_hyde_is_recorded_as_run_0_is() -> None:
     assert build(service()).hyde is False
+
+
+def test_a_self_query_service_is_recorded_and_named_in_the_header() -> None:
+    self_query = service(self_query=FakeSectionExtractor())
+
+    assert build(self_query).self_query is True
+    assert RunSettingsBuilder.describe(self_query, None) == (
+        "retrieval vector · no reranker · self-query"
+    )
+
+
+def test_a_service_without_self_query_is_recorded_as_run_0_is() -> None:
+    assert build(service()).self_query is False

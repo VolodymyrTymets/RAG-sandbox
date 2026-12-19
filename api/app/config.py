@@ -332,9 +332,7 @@ class Settings(BaseSettings):
         }
         on = [name for name, value in planning.items() if value]
         if len(on) > 1:
-            raise ValueError(
-                f"{' and '.join(on)} cannot be on together: switch all but one off"
-            )
+            raise ValueError(f"{' and '.join(on)} cannot both be on: switch one off")
         return self
 
     @model_validator(mode="after")

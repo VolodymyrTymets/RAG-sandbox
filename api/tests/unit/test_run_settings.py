@@ -16,6 +16,7 @@ RERANKED = {
 }
 MULTI_QUERY = {"multi_query": True, "multi_query_variants": 3}
 HYDE = {"hyde": True}
+SELF_QUERY = {"self_query": True}
 
 
 def with_(**changes: object) -> RunSettings:
@@ -35,6 +36,7 @@ def test_settings_without_a_technique_have_run_0s_values() -> None:
         "multi_query": False,
         "multi_query_variants": None,
         "hyde": False,
+        "self_query": False,
     }
 
 
@@ -53,13 +55,14 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
         (RERANKED, {"rerank", "rerank_candidates", "rerank_model"}),
         (MULTI_QUERY, {"multi_query", "multi_query_variants"}),
         (HYDE, {"hyde"}),
+        (SELF_QUERY, {"self_query"}),
         (
             {**HYBRID, **RERANKED},
-            set(TECHNIQUE_KEYS) - set(MULTI_QUERY) - set(HYDE),
+            set(TECHNIQUE_KEYS) - set(MULTI_QUERY) - set(HYDE) - set(SELF_QUERY),
         ),
         (
             {**HYBRID, **RERANKED, **MULTI_QUERY},
-            set(TECHNIQUE_KEYS) - set(HYDE),
+            set(TECHNIQUE_KEYS) - set(HYDE) - set(SELF_QUERY),
         ),
     ],
     ids=[
@@ -67,6 +70,7 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
         "reranked",
         "multi-query",
         "hyde",
+        "self-query",
         "hybrid and reranked",
         "all three",
     ],
@@ -157,3 +161,11 @@ def test_a_variant_count_outside_one_to_five_is_refused(count: int) -> None:
 def test_a_run_with_both_query_planning_techniques_is_refused() -> None:
     with pytest.raises(ValueError, match="cannot both be on"):
         with_(**MULTI_QUERY, **HYDE)
+
+
+@pytest.mark.parametrize("other", [MULTI_QUERY, HYDE], ids=["multi-query", "hyde"])
+def test_a_run_with_self_query_and_another_planning_is_refused(
+    other: dict[str, Any],
+) -> None:
+    with pytest.raises(ValueError, match="cannot both be on"):
+        with_(**SELF_QUERY, **other)

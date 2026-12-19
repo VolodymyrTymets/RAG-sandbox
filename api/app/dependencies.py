@@ -92,6 +92,8 @@ def get_retrieval_service(
         expander=request.app.state.query_expander,
         # Built once at startup (app/main.py), None while RETRIEVAL_HYDE is off.
         hyde=request.app.state.hypothetical_passage,
+        # Built once at startup (app/main.py), None while RETRIEVAL_SELF_QUERY is off.
+        self_query=request.app.state.section_extractor,
     )
 
 

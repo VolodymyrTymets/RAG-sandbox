@@ -19,6 +19,7 @@ def request_with_reranker(reranker: RerankerClient | None) -> Request:
         reranker=reranker,
         query_expander=None,
         hypothetical_passage=None,
+        section_extractor=None,
     )
     return cast(Request, SimpleNamespace(app=SimpleNamespace(state=state)))
 

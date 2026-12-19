@@ -35,6 +35,8 @@ class RunSettingsBuilder:
             }
         if service.hyde is not None:
             values["hyde"] = True
+        if service.self_query is not None:
+            values["self_query"] = True
         return values
 
     @staticmethod
@@ -81,4 +83,6 @@ class RunSettingsBuilder:
             parts.append(f"multi-query of {service.expander.variants} variants")
         if service.hyde is not None:
             parts.append("HyDE")
+        if service.self_query is not None:
+            parts.append("self-query")
         return " · ".join(parts)
