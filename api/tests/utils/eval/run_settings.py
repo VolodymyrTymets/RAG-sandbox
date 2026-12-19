@@ -1,4 +1,4 @@
-"""What a run measured with, read from the retrieval service the eval built, and a line to print about it. Tasks: RAG-6.2.a (ADR-136), RAG-6.3 (ADR-137), RAG-6.5 (ADR-142), RAG-6.7 (ADR-144).
+"""What a run measured with, read from the retrieval service the eval built, and a line to print about it. Tasks: RAG-6.2.a (ADR-136), RAG-6.3 (ADR-137), RAG-6.5 (ADR-142), RAG-6.7 (ADR-144), RAG-6.8 (ADR-145).
 
 The values come from the service object and not from `Settings`: a second copy of the settings is how a run could say `vector` and measure
 `hybrid`, which is the bug this class exists to rule out (P2).
@@ -28,6 +28,8 @@ class RunSettingsBuilder:
                 if rerank_model is None
                 else RerankPreflight.file_name(rerank_model),
             }
+        if service.small_to_big:
+            values["small_to_big"] = True
         if service.expander is not None:
             values |= {
                 "multi_query": True,
@@ -70,6 +72,15 @@ class RunSettingsBuilder:
                 "k": k,
                 "ragas_version": ragas_version,
                 **RunSettingsBuilder.technique(service, rerank_model),
+                # The sizes are read when the children are built, so they come from the settings and not from the service.
+                **(
+                    {
+                        "child_chunk_size": settings.child_chunk_size,
+                        "child_chunk_overlap": settings.child_chunk_overlap,
+                    }
+                    if service.small_to_big
+                    else {}
+                ),
             }
         )
 
@@ -85,6 +96,8 @@ class RunSettingsBuilder:
             parts.append(
                 f"reranked by {rerank_model} over a pool of {service.rerank_candidates}"
             )
+        if service.small_to_big:
+            parts.append("small-to-big")
         if service.expander is not None:
             parts.append(f"multi-query of {service.expander.variants} variants")
         if service.hyde is not None:

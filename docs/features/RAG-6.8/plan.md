@@ -80,11 +80,11 @@ parents, and 6.8.a measures one change.
   only proves the wiring: its scores are not logged, not compared and not used to change anything; 6.8.a measures.
 
 ## Docs to update in this PR
-- [ ] spec.md (criteria), verification.md
-- [ ] docs/ARCHITECTURE.md (folder, table, command, flows 5 and 6), docs/DOMAIN_GLOSSARY.md (parent, child chunk; "Chunk" row)
-- [ ] docs/decisions/ADR-145 (own table, `parent_id` stays empty, the revisit trigger of ADR-121; vector leg only; parent's distance; 503)
-- [ ] docs/RUNBOOK.md (build, switch on, rerun after a changed file, `chunk_children` in the `truncate` line), docs/EVALUATION.md (built, not measured)
-- [ ] `.claude/rules/api-project-structure.md` (`small_to_big/`); an ask-first path, the human confirms
+- [x] spec.md (criteria), verification.md
+- [x] docs/ARCHITECTURE.md (folder, table, command, flows 5 and 6), docs/DOMAIN_GLOSSARY.md (parent, child chunk; "Chunk" row)
+- [x] docs/decisions/ADR-145 (own table, `parent_id` stays empty, the revisit trigger of ADR-121; vector leg only; parent's distance; 503)
+- [x] docs/RUNBOOK.md (build, switch on, rerun after a changed file, `chunk_children` in the `truncate` line), docs/EVALUATION.md (built, not measured)
+- [x] `.claude/rules/api-project-structure.md` (`small_to_big/`); an ask-first path, the human confirms
 
 ## Risks
 | Risk | Impact | Cheapest way to find out early |

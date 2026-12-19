@@ -18,15 +18,15 @@ Goal 1 (learn small-to-big retrieval) and goal 2 (it is measured against the pre
 Decided by the maintainer on 2026-12-19: textbook small children over expansion at search time; the parent is today's ~1000-character chunk.
 
 ## Acceptance criteria
-- [ ] AC1 Given the setting off, when searching in any mode and combination, then the chunk ids equal those of `main`, also after children are built.
-- [ ] AC2 Given the command, then every live chunk of a live document has at least one child (a short chunk is its own single child).
-- [ ] AC3 Given the command run again, then nothing is embedded or written; given a replaced file, only its new chunks get children.
-- [ ] AC4 Given it on, when a parent's child is nearest to the question, then that parent is returned once, however many of its children match.
-- [ ] AC5 Given a returned parent, its text and its distance are the parent's own, so the "not found" limit (0.55) means what it meant.
-- [ ] AC6 Given it on and a soft-deleted parent or document, then none of its children brings it back.
-- [ ] AC7 Given it on and a live chunk without children, then the search is a 503 and the log names `--build-child-chunks`; no partial result.
-- [ ] AC8 Given `hybrid`, then only the vector leg changes; the keyword leg ranks parents as before.
-- [ ] AC9 `scores.json` and `baseline.json` keep their bytes; a run with the setting on records it, the child size and overlap.
+- [x] AC1 Given the setting off, when searching in any mode and combination, then the chunk ids equal those of `main`, also after children are built.
+- [x] AC2 Given the command, then every live chunk of a live document has at least one child (a short chunk is its own single child).
+- [x] AC3 Given the command run again, then nothing is embedded or written; given a replaced file, only its new chunks get children.
+- [x] AC4 Given it on, when a parent's child is nearest to the question, then that parent is returned once, however many of its children match.
+- [x] AC5 Given a returned parent, its text and its distance are the parent's own, so the "not found" limit (0.55) means what it meant.
+- [x] AC6 Given it on and a soft-deleted parent or document, then none of its children brings it back.
+- [x] AC7 Given it on and a live chunk without children, then the search is a 503 and the log names `--build-child-chunks`; no partial result.
+- [x] AC8 Given `hybrid`, then only the vector leg changes; the keyword leg ranks parents as before.
+- [x] AC9 `scores.json` and `baseline.json` keep their bytes; a run with the setting on records it, the child size and overlap.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

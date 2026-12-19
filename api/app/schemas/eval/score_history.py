@@ -41,7 +41,7 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-# The settings of the techniques of Phase 6 (ADR-134, ADR-135, ADR-137, ADR-142, ADR-143, ADR-144). A key that holds the value run 0 had is left out of the JSON,
+# The settings of the techniques of Phase 6 (ADR-134, ADR-135, ADR-137, ADR-142, ADR-143, ADR-144, ADR-145). A key that holds the value run 0 had is left out of the JSON,
 # so the committed `scores.json` and `baseline.json` keep their bytes and a run without a technique looks like run 0 (ADR-136).
 TECHNIQUE_KEYS = (
     "retrieval_mode",
@@ -57,6 +57,9 @@ TECHNIQUE_KEYS = (
     "mmr",
     "mmr_lambda",
     "mmr_candidates",
+    "small_to_big",
+    "child_chunk_size",
+    "child_chunk_overlap",
 )
 
 
@@ -94,6 +97,10 @@ class RunSettings(_Strict):
     mmr: bool = False
     mmr_lambda: Score | None = None
     mmr_candidates: Annotated[int, Field(ge=1)] | None = None
+    # RAG-6.8 (ADR-145): how the child chunks of the run were cut; None without small-to-big.
+    small_to_big: bool = False
+    child_chunk_size: Annotated[int, Field(ge=1)] | None = None
+    child_chunk_overlap: Annotated[int, Field(ge=0)] | None = None
 
     @model_validator(mode="after")
     def _only_what_applies_is_set(self) -> Self:
@@ -109,11 +116,16 @@ class RunSettings(_Strict):
             "mmr_lambda": self.mmr_lambda,
             "mmr_candidates": self.mmr_candidates,
         }
+        children = {
+            "child_chunk_size": self.child_chunk_size,
+            "child_chunk_overlap": self.child_chunk_overlap,
+        }
         for applies, group in (
             (self.retrieval_mode == "hybrid", hybrid),
             (self.rerank, reranked),
             (self.multi_query, expanded),
             (self.mmr, diverse),
+            (self.small_to_big, children),
         ):
             for name, value in group.items():
                 if applies and value is None:

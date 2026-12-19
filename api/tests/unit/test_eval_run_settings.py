@@ -172,3 +172,25 @@ def test_an_mmr_service_is_recorded_with_its_lambda_and_pool() -> None:
 
 def test_a_service_without_mmr_is_recorded_as_run_0_is() -> None:
     assert build(service()).mmr is False
+
+
+def test_a_small_to_big_service_is_recorded_with_how_the_children_were_cut() -> None:
+    small = service(small_to_big=True)
+    settings = build(small)
+
+    assert (
+        settings.small_to_big,
+        settings.child_chunk_size,
+        settings.child_chunk_overlap,
+    ) == (True, 300, 50)
+    assert RunSettingsBuilder.describe(small, None) == (
+        "retrieval vector · no reranker · small-to-big"
+    )
+
+
+def test_a_service_without_small_to_big_leaves_its_keys_out_of_the_file() -> None:
+    written = build(service()).model_dump(mode="json")
+
+    assert not {"small_to_big", "child_chunk_size", "child_chunk_overlap"} & set(
+        written
+    )
