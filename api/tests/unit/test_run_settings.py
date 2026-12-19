@@ -17,6 +17,7 @@ RERANKED = {
 MULTI_QUERY = {"multi_query": True, "multi_query_variants": 3}
 HYDE = {"hyde": True}
 SELF_QUERY = {"self_query": True}
+MMR = {"mmr": True, "mmr_lambda": 0.5, "mmr_candidates": 20}
 
 
 def with_(**changes: object) -> RunSettings:
@@ -37,6 +38,9 @@ def test_settings_without_a_technique_have_run_0s_values() -> None:
         "multi_query_variants": None,
         "hyde": False,
         "self_query": False,
+        "mmr": False,
+        "mmr_lambda": None,
+        "mmr_candidates": None,
     }
 
 
@@ -56,13 +60,18 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
         (MULTI_QUERY, {"multi_query", "multi_query_variants"}),
         (HYDE, {"hyde"}),
         (SELF_QUERY, {"self_query"}),
+        (MMR, {"mmr", "mmr_lambda", "mmr_candidates"}),
         (
             {**HYBRID, **RERANKED},
-            set(TECHNIQUE_KEYS) - set(MULTI_QUERY) - set(HYDE) - set(SELF_QUERY),
+            set(TECHNIQUE_KEYS)
+            - set(MULTI_QUERY)
+            - set(HYDE)
+            - set(SELF_QUERY)
+            - set(MMR),
         ),
         (
             {**HYBRID, **RERANKED, **MULTI_QUERY},
-            set(TECHNIQUE_KEYS) - set(HYDE) - set(SELF_QUERY),
+            set(TECHNIQUE_KEYS) - set(HYDE) - set(SELF_QUERY) - set(MMR),
         ),
     ],
     ids=[
@@ -71,6 +80,7 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
         "multi-query",
         "hyde",
         "self-query",
+        "mmr",
         "hybrid and reranked",
         "all three",
     ],
@@ -169,3 +179,20 @@ def test_a_run_with_self_query_and_another_planning_is_refused(
 ) -> None:
     with pytest.raises(ValueError, match="cannot both be on"):
         with_(**SELF_QUERY, **other)
+
+
+@pytest.mark.parametrize("missing", ["mmr_lambda", "mmr_candidates"])
+def test_an_mmr_run_without_one_of_its_settings_is_refused(missing: str) -> None:
+    with pytest.raises(ValueError, match=f"{missing} is required"):
+        with_(**{**MMR, missing: None})
+
+
+@pytest.mark.parametrize("name", ["mmr_lambda", "mmr_candidates"])
+def test_an_mmr_setting_on_a_run_without_mmr_is_refused(name: str) -> None:
+    with pytest.raises(ValueError, match=f"{name} does not apply"):
+        with_(**{name: MMR[name]})
+
+
+def test_a_run_with_mmr_and_reranking_is_refused() -> None:
+    with pytest.raises(ValueError, match="cannot both be on"):
+        with_(**MMR, **RERANKED)

@@ -5,7 +5,8 @@ model generates, and a request session stays open until the stream ends, so it w
 This departs from "a service is a class over an `AsyncSession`", as `HealthService` does (ADR-110).
 
 It embeds the question and runs the stages that are enabled: the first-stage search (`hybrid_search/`: `vector`, the baseline of run 0, or
-`hybrid`, ADR-134), query planning (`multi_query/`: ADR-137, `hyde/`: ADR-142, or `self_query/`: ADR-143) and reranking (`reranking/`: ADR-135).
+`hybrid`, ADR-134), query planning (`multi_query/`: ADR-137, `hyde/`: ADR-142, or `self_query/`: ADR-143) and reranking (`reranking/`:
+ADR-135, or `mmr/`: ADR-144).
 """
 
 import logging
@@ -25,9 +26,11 @@ from app.services.retrievals.chunks import ChunkRow, RetrievedChunk
 from app.services.retrievals.hybrid_search.factory import SearchFactory
 from app.services.retrievals.hybrid_search.hybrid import HybridSearch
 from app.services.retrievals.hyde.passage import PassageGenerating
+from app.services.retrievals.mmr.embeddings_reader import ChunkEmbeddingsReader
 from app.services.retrievals.multi_query.query_expander import QueryExpanding
 from app.services.retrievals.planning import PlanningFactory
 from app.services.retrievals.reranking.cross_encoder import CrossEncoderReranking
+from app.services.retrievals.reranking_factory import RerankingFactory
 from app.services.retrievals.self_query.extractor import SectionExtracting
 from app.services.retrievals.self_query.sections_extractor import SectionsExtractor
 from app.services.retrievals.strategies import (
@@ -59,6 +62,8 @@ class RetrievalService:
         expander: QueryExpanding | None = None,
         hyde: PassageGenerating | None = None,
         self_query: SectionExtracting | None = None,
+        mmr_lambda: float | None = None,
+        mmr_candidates: int = 20,
     ) -> None:
         self._session_factory = session_factory
         self._embeddings = embeddings
@@ -72,8 +77,17 @@ class RetrievalService:
         # `RETRIEVAL_RERANK` and `RETRIEVAL_RERANK_CANDIDATES` (ADR-135). No reranker is the baseline: nothing below changes.
         self._reranker = reranker
         self._rerank_candidates = rerank_candidates
-        # Always built; with no reranker it returns the pool as it is and never calls anything.
-        self._reranking: Reranking = CrossEncoderReranking(reranker, rerank_candidates)
+        # `RETRIEVAL_MMR` (ADR-144): a lambda switches it on. None is the baseline too: no embedding is read.
+        self._mmr_lambda = mmr_lambda
+        self._mmr_candidates = mmr_candidates
+        # Always built; with no reranker and no lambda it returns the pool as it is and never calls anything.
+        self._reranking: Reranking = RerankingFactory.create(
+            reranker,
+            rerank_candidates,
+            mmr_lambda=mmr_lambda,
+            mmr_candidates=mmr_candidates,
+            embeddings=ChunkEmbeddingsReader(session_factory),
+        )
         # `RETRIEVAL_MULTI_QUERY` (ADR-137). No expander is the baseline: the question is embedded and ranked once.
         self._expander = expander
         # `RETRIEVAL_HYDE` (ADR-142). No generator is the baseline too: no passage is asked for.
@@ -135,6 +149,10 @@ class RetrievalService:
             expander=expander,
             hyde=hyde,
             self_query=self_query,
+            mmr_lambda=settings.retrieval_mmr_lambda
+            if settings.retrieval_mmr
+            else None,
+            mmr_candidates=settings.retrieval_mmr_candidates,
         )
 
     @property
@@ -164,6 +182,14 @@ class RetrievalService:
     @property
     def rerank_candidates(self) -> int:
         return self._rerank_candidates
+
+    @property
+    def mmr_lambda(self) -> float | None:
+        return self._mmr_lambda
+
+    @property
+    def mmr_candidates(self) -> int:
+        return self._mmr_candidates
 
     @property
     def expander(self) -> QueryExpanding | None:
