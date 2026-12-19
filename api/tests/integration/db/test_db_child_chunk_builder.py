@@ -129,6 +129,25 @@ async def test_chunks_of_a_deleted_document_get_none(factory: Factory) -> None:
     assert summary == BuildSummary(parents=0, children=0)
 
 
+async def test_a_chunk_replaced_while_it_was_embedded_gets_no_children(
+    factory: Factory,
+) -> None:
+    (chunk_id,) = await add_chunks(factory, "old text")
+
+    class Replacing(FakeEmbeddings):
+        async def aembed_documents(self, texts: list[str]) -> list[list[float]]:
+            async with factory() as session, session.begin():
+                await session.execute(
+                    update(Chunk).where(Chunk.id == chunk_id).values(deleted=True)
+                )
+            return await super().aembed_documents(texts)
+
+    summary = await builder(factory, Replacing(VECTOR)).build()
+
+    assert summary == BuildSummary(parents=0, children=0)
+    assert await children(factory) == []
+
+
 async def test_more_chunks_than_one_transaction_holds_are_all_built(
     factory: Factory,
 ) -> None:

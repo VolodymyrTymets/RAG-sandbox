@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ServiceUnavailableError
 from app.models import Chunk, ChunkChild, Document
-from app.services.embedding.child_chunks import has_no_live_child
+from app.services.embedding.child_chunks import ChildChunkBuilder
 from app.services.retrievals.chunks import ChunkRow
 from app.services.retrievals.hybrid_search.vector import VectorSearch
 
@@ -71,7 +71,7 @@ class ChildVectorSearch:
             .where(
                 Chunk.deleted.is_(False),
                 Document.deleted.is_(False),
-                has_no_live_child(),
+                ChildChunkBuilder.has_no_live_child(),
             )
             .limit(1)
         )

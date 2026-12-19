@@ -59,13 +59,6 @@ class BuildSummary:
     children: int
 
 
-def has_no_live_child() -> ColumnElement[bool]:
-    """A condition over `Chunk`: none of its children is live."""
-    return ~exists().where(
-        ChunkChild.parent_id == Chunk.id, ChunkChild.deleted.is_(False)
-    )
-
-
 class ChildChunkBuilder:
     def __init__(
         self,
@@ -82,6 +75,13 @@ class ChildChunkBuilder:
         # `VECTOR_DIMENSION` and `EMBEDDING_BATCH_SIZE`, as for the chunks themselves.
         self._dimension = dimension
         self._batch_size = batch_size
+
+    @staticmethod
+    def has_no_live_child() -> ColumnElement[bool]:
+        """A condition over `Chunk`: none of its children is live. The builder and the search read "covered" the same way."""
+        return ~exists().where(
+            ChunkChild.parent_id == Chunk.id, ChunkChild.deleted.is_(False)
+        )
 
     async def build(self) -> BuildSummary:
         """Give every live chunk of a live document its children; a chunk that has some is left as it is."""
@@ -104,7 +104,7 @@ class ChildChunkBuilder:
             .where(
                 Chunk.deleted.is_(False),
                 Document.deleted.is_(False),
-                has_no_live_child(),
+                self.has_no_live_child(),
             )
             .order_by(Chunk.id)
             .limit(_PARENTS_PER_BATCH)
@@ -140,13 +140,18 @@ class ChildChunkBuilder:
         remaining = iter(vectors)
         parents = children = 0
         # The lock makes a second run wait, and the check after it sees what the first one wrote.
-        lock = select(Chunk.id).where(Chunk.id.in_(pieces)).with_for_update()
+        # A parent soft-deleted since it was read (a file replaced meanwhile) is not returned, so it gets no children.
+        lock = (
+            select(Chunk.id)
+            .where(Chunk.id.in_(pieces), Chunk.deleted.is_(False))
+            .with_for_update()
+        )
         done = select(func.distinct(ChunkChild.parent_id)).where(
             ChunkChild.parent_id.in_(pieces), ChunkChild.deleted.is_(False)
         )
         try:
             async with self._session_factory() as session, session.begin():
-                await session.execute(lock)
+                live = set((await session.execute(lock)).scalars().all())
                 taken = set((await session.execute(done)).scalars().all())
                 for parent_id, parts in pieces.items():
                     rows = [
@@ -158,7 +163,7 @@ class ChildChunkBuilder:
                         )
                         for index, content in enumerate(parts)
                     ]
-                    if parent_id in taken:
+                    if parent_id in taken or parent_id not in live:
                         continue
                     session.add_all(rows)
                     parents += 1

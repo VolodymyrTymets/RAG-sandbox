@@ -36,7 +36,7 @@ until the command is run again.
 | Falling back to the chunk's own embedding when it has no child | two rankings mixed, and a run would not measure what its settings say |
 
 ## Consequences
-- About 23,600 child vectors, about 133 MB of table; the build took about 12 minutes. No new model or service (P4).
+- 22,970 child vectors, 131 MB of table; the build took 11 min 42 s. No new model or service (P4).
 - A search reads every child vector: 85 to 130 ms on a test table of that size, plus about 4 ms for the coverage check.
 - Parents are ordered by their best child but judged by their own distance, so the nearest chunk can be missing from the list and the chat can
   refuse more often.
