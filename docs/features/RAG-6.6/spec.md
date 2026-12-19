@@ -17,15 +17,15 @@ Goal 1 (learn a technique: self-query) and goal 2 (it is measured against the pr
 Both behaviours above (soft fusion, section from the file path) were decided by the maintainer on 2026-12-19.
 
 ## Acceptance criteria
-- [ ] AC1 Given the setting off, when searching in `vector` or `hybrid`, then the model is never asked and the chunk ids equal those of `main`.
-- [ ] AC2 Given it on and the model picks a section, then a chunk of that section that the unfiltered pool misses can be returned.
-- [ ] AC3 Given it on, then a chunk outside the section can still be returned: the filter never removes one from the unfiltered ranking before fusion.
-- [ ] AC4 Given the model picks no section, then the result equals the result with the setting off.
-- [ ] AC5 Given a returned chunk, its distance is to the question, so the chat's "not found" limit reads what it read before.
-- [ ] AC6 Given a section with few chunks, the filtered ranking returns `min(pool, live chunks of the section)` chunks.
-- [ ] AC7 Given the model does not answer or its reply is unusable, then 503, with no fallback; no log holds the question or the reply.
-- [ ] AC8 Given it on together with `RETRIEVAL_MULTI_QUERY` or `RETRIEVAL_HYDE`, then the app refuses to start and names both.
-- [ ] AC9 `scores.json` and `baseline.json` keep their bytes; an eval run with the setting on records `self_query`.
+- [x] AC1 Given the setting off, when searching in `vector` or `hybrid`, then the model is never asked and the chunk ids equal those of `main`.
+- [x] AC2 Given it on and the model picks a section, then a chunk of that section that the unfiltered pool misses can be returned.
+- [x] AC3 Given it on, then a chunk outside the section can still be returned: the filter never removes one from the unfiltered ranking before fusion.
+- [x] AC4 Given the model picks no section, then the result equals the result with the setting off.
+- [x] AC5 Given a returned chunk, its distance is to the question, so the chat's "not found" limit reads what it read before.
+- [x] AC6 Given a section with few chunks, the filtered ranking returns `min(pool, live chunks of the section)` chunks.
+- [x] AC7 Given the model does not answer or its reply is unusable, then 503, with no fallback; no log holds the question or the reply.
+- [x] AC8 Given it on together with `RETRIEVAL_MULTI_QUERY` or `RETRIEVAL_HYDE`, then the app refuses to start and names both.
+- [x] AC9 `scores.json` and `baseline.json` keep their bytes; an eval run with the setting on records `self_query`.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |
