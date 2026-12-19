@@ -6,15 +6,22 @@ are stages that can be off. `RetrievalService.__init__` builds all three; a stag
 """
 
 from collections.abc import Sequence
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 from sqlalchemy import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.retrievals.chunks import ChunkRow, RetrievedChunk
 
-# A query to search and its embedding: the question itself, or a wording of it.
-QueryVector = tuple[str, list[float]]
+
+class QueryVector(NamedTuple):
+    """An extra query to search and its embedding: a wording of the question, a passage, or the question itself within a section."""
+
+    text: str
+    vector: list[float]
+    # The top folder of the docs this query is searched in (self-query, ADR-143); `None` searches everything. It travels with the query
+    # because a planner is shared between requests and keeps nothing of one.
+    section: str | None = None
 
 
 class FirstStageSearch(Protocol):
@@ -33,7 +40,7 @@ class FirstStageSearch(Protocol):
 
 
 class QueryPlanning(Protocol):
-    """Decides which queries besides the question are searched (multi-query, ADR-137; HyDE, ADR-142) and merges their rankings into the question's."""
+    """Decides which queries besides the question are searched (multi-query, ADR-137; HyDE, ADR-142; self-query, ADR-143) and merges their rankings into the question's."""
 
     async def queries(self, question: str) -> list[QueryVector]: ...
 

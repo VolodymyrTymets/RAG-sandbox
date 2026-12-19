@@ -32,7 +32,7 @@ Both behaviours above (soft fusion, section from the file path) were decided by 
 |------|--------------------|-----------|
 | File in the corpus root (16 files) | has no section; still found by the unfiltered ranking | maintainer (file path) |
 | Question names no area, or two | the model picks none, or one | assumption |
-| Model picks the wrong section | the unfiltered ranking still takes part; rank may get worse, measured in 6.6.a | maintainer (soft) |
+| Model picks the wrong section | rank fusion interleaves the two lists: at top 5 the unfiltered ranks 1-2 stay for certain, rank 3 by tie-break, 4-5 are pushed out. Measured in 6.6.a | maintainer (keep RRF, 2026-12-19) |
 | No documents with a folder | no model call, plain search | assumption |
 | `hybrid` mode | the section filters both legs of the filtered ranking | assumption |
 | Reranking on | reorders the fused pool, with the original question | assumption |

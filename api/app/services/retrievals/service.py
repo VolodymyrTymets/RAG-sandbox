@@ -5,7 +5,7 @@ model generates, and a request session stays open until the stream ends, so it w
 This departs from "a service is a class over an `AsyncSession`", as `HealthService` does (ADR-110).
 
 It embeds the question and runs the stages that are enabled: the first-stage search (`hybrid_search/`: `vector`, the baseline of run 0, or
-`hybrid`, ADR-134), query planning (`multi_query/`: ADR-137, or `hyde/`: ADR-142) and reranking (`reranking/`: ADR-135).
+`hybrid`, ADR-134), query planning (`multi_query/`: ADR-137, `hyde/`: ADR-142, or `self_query/`: ADR-143) and reranking (`reranking/`: ADR-135).
 """
 
 import logging
@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from typing import Self
 
 from langchain_core.embeddings import Embeddings
-from sqlalchemy import Select
+from sqlalchemy import Select, select
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -21,6 +21,7 @@ from app.config import RetrievalMode, Settings
 from app.core.errors import ServiceUnavailableError
 from app.core.health import DEPENDENCY_ERRORS
 from app.core.rerank import Reranker
+from app.models import Document
 from app.services.retrievals.chunks import ChunkRow, RetrievedChunk
 from app.services.retrievals.hybrid_search.factory import SearchFactory
 from app.services.retrievals.hybrid_search.hybrid import HybridSearch
@@ -28,6 +29,8 @@ from app.services.retrievals.hyde.passage import PassageGenerating
 from app.services.retrievals.multi_query.query_expander import QueryExpanding
 from app.services.retrievals.planning import PlanningFactory
 from app.services.retrievals.reranking.cross_encoder import CrossEncoderReranking
+from app.services.retrievals.self_query.extractor import SectionExtracting
+from app.services.retrievals.self_query.planning import SelfQueryPlanning
 from app.services.retrievals.strategies import (
     FirstStageSearch,
     QueryPlanning,
@@ -56,6 +59,7 @@ class RetrievalService:
         rerank_candidates: int = 20,
         expander: QueryExpanding | None = None,
         hyde: PassageGenerating | None = None,
+        self_query: SectionExtracting | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._embeddings = embeddings
@@ -75,9 +79,17 @@ class RetrievalService:
         self._expander = expander
         # `RETRIEVAL_HYDE` (ADR-142). No generator is the baseline too: no passage is asked for.
         self._hyde = hyde
-        # Always built; with no expander and no generator it plans no query and never calls anything.
+        # `RETRIEVAL_SELF_QUERY` (ADR-143). No extractor is the baseline too: no section is read and none is asked for.
+        self._self_query = self_query
+        # Always built; with no expander, generator or extractor it plans no query and never calls anything.
         self._planning: QueryPlanning = PlanningFactory.create(
-            expander, hyde, self._embed_query, self._first_stage, rrf_k
+            expander,
+            hyde,
+            self._embed_query,
+            self._first_stage,
+            rrf_k,
+            extractor=self_query,
+            sections=self._sections,
         )
 
     @classmethod
@@ -89,6 +101,7 @@ class RetrievalService:
         reranker: Reranker | None,
         expander: QueryExpanding | None = None,
         hyde: PassageGenerating | None = None,
+        self_query: SectionExtracting | None = None,
     ) -> Self:
         """The one place that turns the retrieval settings into a service, for the app and for the eval (ADR-136).
 
@@ -107,6 +120,10 @@ class RetrievalService:
             raise RuntimeError(
                 "RETRIEVAL_HYDE and the passage generator disagree: a run would not measure what its settings say"
             )
+        if settings.retrieval_self_query != (self_query is not None):
+            raise RuntimeError(
+                "RETRIEVAL_SELF_QUERY and the section extractor disagree: a run would not measure what its settings say"
+            )
         return cls(
             session_factory,
             embeddings,
@@ -118,6 +135,7 @@ class RetrievalService:
             rerank_candidates=settings.retrieval_rerank_candidates,
             expander=expander,
             hyde=hyde,
+            self_query=self_query,
         )
 
     @property
@@ -157,6 +175,10 @@ class RetrievalService:
         return self._hyde
 
     @property
+    def self_query(self) -> SectionExtracting | None:
+        return self._self_query
+
+    @property
     def reranker(self) -> Reranker | None:
         return self._reranker
 
@@ -181,6 +203,21 @@ class RetrievalService:
         chunks = [RetrievedChunk.from_row(row) for row in rows]
         # The session is closed: a slow reranker must not hold a database connection.
         return await self._reranking.rerank(question, chunks, k)
+
+    async def _sections(self) -> dict[str, list[str]]:
+        """The sections of the live documents with their pages, for self-query. Its session closes before the model is asked."""
+        statement = (
+            select(Document.source_path)
+            .where(Document.deleted.is_(False))
+            .order_by(Document.source_path)
+        )
+        try:
+            async with self._session_factory() as session:
+                paths = (await session.execute(statement)).scalars().all()
+        except _DATABASE_DOWN as error:
+            logger.warning("database is down: %s", type(error).__name__)
+            raise ServiceUnavailableError from error
+        return SelfQueryPlanning.group_pages(paths)
 
     async def _embed_query(self, text: str) -> list[float]:
         try:

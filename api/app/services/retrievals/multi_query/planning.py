@@ -37,4 +37,6 @@ class MultiQueryPlanning(FusedPlanning):
             wordings = await self._expander.expand(question)
         except QueryExpansionUnavailable as error:
             raise ServiceUnavailableError from error
-        return [(wording, await self._embed(wording)) for wording in wordings]
+        return [
+            QueryVector(wording, await self._embed(wording)) for wording in wordings
+        ]

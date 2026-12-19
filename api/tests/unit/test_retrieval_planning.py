@@ -8,6 +8,7 @@ from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from utils.hypothetical_passage import FakePassageGenerator
 from utils.query_expander import FakeQueryExpander
+from utils.section_extractor import FakeSectionExtractor
 
 from app.config import Settings
 from app.core.errors import ServiceUnavailableError
@@ -18,6 +19,9 @@ from app.services.retrievals.hyde.planning import HydePlanning
 from app.services.retrievals.multi_query.planning import MultiQueryPlanning
 from app.services.retrievals.multi_query.query_expander import QueryExpanding
 from app.services.retrievals.planning import PlanningFactory
+from app.services.retrievals.self_query.extractor import SectionExtractionUnavailable
+from app.services.retrievals.self_query.planning import SelfQueryPlanning
+from app.services.retrievals.strategies import QueryVector
 
 
 def request_with_expander(expander: QueryExpanding | None) -> Request:
@@ -27,6 +31,7 @@ def request_with_expander(expander: QueryExpanding | None) -> Request:
         reranker=None,
         query_expander=expander,
         hypothetical_passage=None,
+        section_extractor=None,
     )
     return cast(Request, SimpleNamespace(app=SimpleNamespace(state=state)))
 
@@ -51,7 +56,7 @@ async def test_with_multi_query_on_the_planning_asks_the_expander() -> None:
 
     queries = await planning.queries("a question")
 
-    assert [text for text, _ in queries] == ["another wording"]
+    assert [query.text for query in queries] == ["another wording"]
     assert expander.calls == ["a question"]
 
 
@@ -65,7 +70,7 @@ async def test_hyde_plans_the_passage_as_its_one_query() -> None:
 
     queries = await planning.queries("a question")
 
-    assert queries == [("a passage that answers", [0.5])]
+    assert queries == [QueryVector("a passage that answers", [0.5])]
     assert generator.calls == ["a question"]
 
 
@@ -92,11 +97,91 @@ async def test_the_factory_with_neither_technique_plans_nothing() -> None:
 
 
 def test_the_factory_refuses_to_drop_one_of_two_techniques() -> None:
-    with pytest.raises(ValueError, match="cannot both be given"):
+    with pytest.raises(ValueError, match="only one of"):
         PlanningFactory.create(
             FakeQueryExpander(["w"]),
             FakePassageGenerator("p"),
             fixed_embed,
             VectorSearch(),
             60,
+        )
+
+
+# RAG-6.6 (ADR-143): self-query.
+
+
+async def read_sections() -> dict[str, list[str]]:
+    return {"websockets": ["pipes"], "": ["guards"]}
+
+
+async def test_self_query_plans_the_question_within_the_picked_section() -> None:
+    extractor = FakeSectionExtractor("websockets")
+    planning = SelfQueryPlanning(
+        extractor, read_sections, fixed_embed, VectorSearch(), 60
+    )
+
+    queries = await planning.queries("a question")
+
+    assert queries == [QueryVector("a question", [0.5], "websockets")]
+    assert extractor.calls == [("a question", await read_sections())]
+
+
+async def test_with_no_section_picked_self_query_plans_nothing() -> None:
+    planning = SelfQueryPlanning(
+        FakeSectionExtractor(None), read_sections, fixed_embed, VectorSearch(), 60
+    )
+
+    assert await planning.queries("a question") == []
+
+
+async def test_a_section_that_cannot_be_picked_is_a_503() -> None:
+    extractor = FakeSectionExtractor(error=SectionExtractionUnavailable())
+    planning = SelfQueryPlanning(
+        extractor, read_sections, fixed_embed, VectorSearch(), 60
+    )
+
+    with pytest.raises(ServiceUnavailableError):
+        await planning.queries("a question")
+
+
+def test_pages_are_grouped_by_top_folder_and_top_level_files_have_no_section() -> None:
+    paths = ["cli/usages.md", "guards.md", "openapi/a/b.md"]
+
+    assert SelfQueryPlanning.group_pages(paths) == {
+        "cli": ["usages"],
+        "": ["guards"],
+        "openapi": ["a/b"],
+    }
+
+
+def test_the_factory_builds_self_query_when_it_has_an_extractor() -> None:
+    planning = PlanningFactory.create(
+        None,
+        None,
+        fixed_embed,
+        VectorSearch(),
+        60,
+        extractor=FakeSectionExtractor(),
+        sections=read_sections,
+    )
+
+    assert isinstance(planning, SelfQueryPlanning)
+
+
+@pytest.mark.parametrize(
+    ("expander", "hyde"),
+    [(FakeQueryExpander(["w"]), None), (None, FakePassageGenerator("p"))],
+)
+def test_the_factory_refuses_self_query_next_to_another_planning(
+    expander: FakeQueryExpander | None, hyde: FakePassageGenerator | None
+) -> None:
+    with pytest.raises(ValueError, match="only one of"):
+        PlanningFactory.create(
+            expander,
+            hyde,
+            fixed_embed,
+            VectorSearch(),
+            60,
+            extractor=FakeSectionExtractor(),
+            sections=read_sections,
         )

@@ -31,4 +31,4 @@ class HydePlanning(FusedPlanning):
             passage = await self._generator.generate(question)
         except PassageUnavailable as error:
             raise ServiceUnavailableError from error
-        return [(passage, await self._embed(passage))]
+        return [QueryVector(passage, await self._embed(passage))]

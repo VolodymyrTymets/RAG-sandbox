@@ -1,6 +1,7 @@
 """The merge every query-planning technique shares: fuse the question's ranking with one ranking per extra query. Task: RAG-6.3 (ADR-137); moved here by RAG-6.5 (ADR-142).
 
-Multi-query (rewordings) and HyDE (a hypothetical passage) differ only in which extra queries they search. Each kept chunk carries its
+Multi-query (rewordings), HyDE (a hypothetical passage) and self-query (the question within one docs section) differ only in which extra queries
+they search. Each kept chunk carries its
 distance to the question, so the chat's limit reads what it always read.
 """
 
@@ -34,8 +35,10 @@ class FusedPlanning:
         if not queries:
             return rows
         rankings = [[row.id for row in rows]]
-        for wording, query_vector in queries:
-            ranked = await self._ranking.rank(session, wording, query_vector, pool)
+        for query in queries:
+            ranked = await self._ranking.rank(
+                session, query.text, query.vector, pool, query.section
+            )
             rankings.append([row.id for row in ranked])
         chosen = HybridSearch.fuse(rankings, pool, self._rrf_k)
         by_id = {row.id: row for row in rows}
