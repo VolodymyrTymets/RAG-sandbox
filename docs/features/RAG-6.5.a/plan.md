@@ -12,6 +12,8 @@ No code changes. Size: S. Machine time: about 50 minutes for the four runs left,
 `feat/RAG-6.5.a-eval-hyde` from `feat/RAG-6.5-hyde` (draft PR #41, not merged). Draft PR with base `feat/RAG-6.5-hyde`, so its diff is
 docs only; if #41 merges first, rebase onto `main` and use that base. `dump.rdb` and `.serena/` stay out of this PR (C1, A6).
 
+Since signing: #41 was merged into `main` (`54032f7`), so the PR's base is `main`, and a code fix would be its own PR from `main`.
+
 ## Requirements
 
 ### R1 — control runs: hybrid, three times
