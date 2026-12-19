@@ -1,4 +1,4 @@
-"""What a run measured with, read from the retrieval service the eval built, and a line to print about it. Tasks: RAG-6.2.a (ADR-136), RAG-6.3 (ADR-137), RAG-6.5 (ADR-142).
+"""What a run measured with, read from the retrieval service the eval built, and a line to print about it. Tasks: RAG-6.2.a (ADR-136), RAG-6.3 (ADR-137), RAG-6.5 (ADR-142), RAG-6.7 (ADR-144).
 
 The values come from the service object and not from `Settings`: a second copy of the settings is how a run could say `vector` and measure
 `hybrid`, which is the bug this class exists to rule out (P2).
@@ -37,6 +37,12 @@ class RunSettingsBuilder:
             values["hyde"] = True
         if service.self_query is not None:
             values["self_query"] = True
+        if service.mmr_lambda is not None:
+            values |= {
+                "mmr": True,
+                "mmr_lambda": service.mmr_lambda,
+                "mmr_candidates": service.mmr_candidates,
+            }
         return values
 
     @staticmethod
@@ -85,4 +91,8 @@ class RunSettingsBuilder:
             parts.append("HyDE")
         if service.self_query is not None:
             parts.append("self-query")
+        if service.mmr_lambda is not None:
+            parts.append(
+                f"MMR lambda={service.mmr_lambda} over a pool of {service.mmr_candidates}"
+            )
         return " · ".join(parts)

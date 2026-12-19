@@ -154,3 +154,21 @@ def test_a_self_query_service_is_recorded_and_named_in_the_header() -> None:
 
 def test_a_service_without_self_query_is_recorded_as_run_0_is() -> None:
     assert build(service()).self_query is False
+
+
+def test_an_mmr_service_is_recorded_with_its_lambda_and_pool() -> None:
+    mmr = service(mmr_lambda=0.5, mmr_candidates=30)
+    settings = build(mmr)
+
+    assert (settings.mmr, settings.mmr_lambda, settings.mmr_candidates) == (
+        True,
+        0.5,
+        30,
+    )
+    assert RunSettingsBuilder.describe(mmr, None) == (
+        "retrieval vector · no reranker · MMR lambda=0.5 over a pool of 30"
+    )
+
+
+def test_a_service_without_mmr_is_recorded_as_run_0_is() -> None:
+    assert build(service()).mmr is False
