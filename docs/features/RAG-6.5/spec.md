@@ -22,20 +22,20 @@ Ollama, so no second model (P4).
     a new runtime dependency, compose service, second model or cloud model.
 
 ## Acceptance criteria
-- [ ] AC1 Given `RETRIEVAL_HYDE` unset or false, `search` returns what it returns today in `vector` and `hybrid` mode (same `chunk_id` lists for the
+- [x] AC1 Given `RETRIEVAL_HYDE` unset or false, `search` returns what it returns today in `vector` and `hybrid` mode (same `chunk_id` lists for the
       5 RAG-3.6 sample questions, and multi-query on/off too), and the chat model is not called for a passage.
-- [ ] AC2 Given it is on, the passage is embedded (`aembed_query`) and ranked with the current mode over the same pool as the question; the two
+- [x] AC2 Given it is on, the passage is embedded (`aembed_query`) and ranked with the current mode over the same pool as the question; the two
       rankings are fused by RRF (`RETRIEVAL_RRF_K`, each counting once); the best `k` come back.
-- [ ] AC3 Each returned chunk carries its cosine distance to the **original question**, including a chunk only the passage found, so the chat's
+- [x] AC3 Each returned chunk carries its cosine distance to the **original question**, including a chunk only the passage found, so the chat's
       "not found in the docs" check (P3) reads what it read before. An off-topic question with HyDE on still gets "not found in the docs".
-- [ ] AC4 The passage is trimmed and capped at 1000 characters (`CHUNK_SIZE`); a blank passage is an error (AC5).
-- [ ] AC5 Given it is on and Ollama cannot be reached, or the reply is blank, the search is a 503 `SERVICE_UNAVAILABLE`, with no
+- [x] AC4 The passage is trimmed and capped at 1000 characters (`CHUNK_SIZE`); a blank passage is an error (AC5).
+- [x] AC5 Given it is on and Ollama cannot be reached, or the reply is blank, the search is a 503 `SERVICE_UNAVAILABLE`, with no
       fallback to the plain search (P2, as ADR-135/137). "Blank" means empty after trimming, or content that is not a string. Neither the question nor the passage is logged (D8).
-- [ ] AC6 `RETRIEVAL_HYDE` and `RETRIEVAL_MULTI_QUERY` both true fails at startup with a clear message: both are query planning, and one change per
+- [x] AC6 `RETRIEVAL_HYDE` and `RETRIEVAL_MULTI_QUERY` both true fails at startup with a clear message: both are query planning, and one change per
       run (P2).
-- [ ] AC7 With reranking on, the rerank step takes the fused pool and scores it against the original question only.
-- [ ] AC8 `RunSettings` records `hyde`; a run with it off renders `scores.json` and `baseline.json` byte for byte as committed.
-- [ ] AC9 `ruff`, `format`, `mypy`, the unit suite and `pytest` pass; `api/openapi.json` is unchanged.
+- [x] AC7 With reranking on, the rerank step takes the fused pool and scores it against the original question only.
+- [x] AC8 `RunSettings` records `hyde`; a run with it off renders `scores.json` and `baseline.json` byte for byte as committed.
+- [x] AC9 `ruff`, `format`, `mypy`, the unit suite and `pytest` pass; `api/openapi.json` is unchanged.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

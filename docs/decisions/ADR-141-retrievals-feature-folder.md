@@ -34,6 +34,7 @@ ADR-119 put retrieval inside `chat/`; ADR-138 gave it a folder, `chat/retrieval/
 - Accepted cost: 43 files changed their imports; older ADRs, plans and verification files keep the old paths and names as they were written.
 - Logger names follow the new module paths (`app.services.retrievals...`); no test names one.
 - Two empty packages (`models/retrievals/`, `schemas/retrievals/`) exist only for the layout test.
+- `hyde/` and the two shared modules `planning.py` and `fused_planning.py` were added by ADR-142.
 
 ## Revisit when
 A second technique of the same stage is built (a second first-stage search, a second reranker), or `StoredTurn` moves and the two-way dependency can become one-way.
