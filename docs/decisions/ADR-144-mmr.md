@@ -40,3 +40,6 @@ Maximal marginal relevance picks chunks one at a time, weighing relevance agains
 
 ## Revisit when
 RAG-6.7.a has its numbers, or chunking changes (6.8, 6.9), which changes how alike neighbouring chunks are.
+
+Measured (RAG-6.7.a, 2026-12-19): dropped. Against hybrid, 3 runs each, recall@5 0.8417 vs 0.8667 and MRR@5 0.6454 vs 0.6492. It stays off
+(`docs/features/RAG-6.7.a/verification.md`).
