@@ -927,6 +927,31 @@ def test_the_multi_query_variant_count_outside_one_to_five_is_rejected(
         Settings()
 
 
+def test_hyde_is_off_by_default_so_the_baseline_search_is_unchanged() -> None:
+    assert Settings().retrieval_hyde is False
+
+
+def test_hyde_is_switched_on_by_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RETRIEVAL_HYDE", "true")
+
+    assert Settings().retrieval_hyde is True
+
+
+def test_hyde_with_multi_query_is_refused_and_both_settings_are_named(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RETRIEVAL_HYDE", "true")
+    monkeypatch.setenv("RETRIEVAL_MULTI_QUERY", "true")
+
+    with pytest.raises(ValidationError) as error:
+        Settings()
+
+    assert "retrieval_hyde" in str(error.value)
+    assert "retrieval_multi_query" in str(error.value)
+
+
 def test_query_rewriting_is_off_by_default_so_the_baseline_chat_is_unchanged() -> None:
     settings = Settings()
 
