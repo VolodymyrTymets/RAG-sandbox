@@ -983,3 +983,21 @@ def test_the_rewrite_history_length_outside_one_to_five_is_rejected(
 
     with pytest.raises(ValidationError, match="chat_rewrite_history_turns"):
         Settings()
+
+
+def test_self_query_is_off_by_default_so_the_baseline_search_is_unchanged() -> None:
+    assert Settings().retrieval_self_query is False
+
+
+@pytest.mark.parametrize("other", ["retrieval_hyde", "retrieval_multi_query"])
+def test_self_query_with_another_planning_is_refused_and_both_are_named(
+    monkeypatch: pytest.MonkeyPatch, other: str
+) -> None:
+    monkeypatch.setenv("RETRIEVAL_SELF_QUERY", "true")
+    monkeypatch.setenv(other.upper(), "true")
+
+    with pytest.raises(ValidationError) as error:
+        Settings()
+
+    assert "retrieval_self_query" in str(error.value)
+    assert other in str(error.value)

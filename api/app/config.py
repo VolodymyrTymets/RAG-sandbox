@@ -198,6 +198,10 @@ class Settings(BaseSettings):
     # searched like the question (with the mode above) and the two rankings are fused. Not together with `retrieval_multi_query`: both plan extra
     # queries, and a run measures one change (P2). Not in run 0's frozen list; stays off until measured.
     retrieval_hyde: bool = False
+    # RAG-6.6 (ADR-143). Off is the baseline. On, the local chat model picks at most one docs section (a top folder of the corpus) for the
+    # question, the question is searched in that section too and the two rankings are fused. Not together with the two planning settings
+    # above (one change per run, P2). Not in run 0's frozen list; stays off until measured.
+    retrieval_self_query: bool = False
     # RAG-6.4 (ADR-139). Off is the baseline: the chat searches the question as asked. On, a follow-up in a chat with earlier turns is first
     # rewritten by the local chat model into a standalone question from the last `chat_rewrite_history_turns` turns; the rewrite is only searched,
     # never stored or put in the prompt. A chat setting, not a search one: `/search` has no history. Not in run 0's frozen list; stays off until measured (P2).
@@ -321,9 +325,15 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _require_one_query_planning(self) -> Self:
-        if self.retrieval_hyde and self.retrieval_multi_query:
+        planning = {
+            "retrieval_hyde": self.retrieval_hyde,
+            "retrieval_multi_query": self.retrieval_multi_query,
+            "retrieval_self_query": self.retrieval_self_query,
+        }
+        on = [name for name, value in planning.items() if value]
+        if len(on) > 1:
             raise ValueError(
-                "retrieval_hyde and retrieval_multi_query cannot both be on: switch one off"
+                f"{' and '.join(on)} cannot be on together: switch all but one off"
             )
         return self
 
