@@ -27,11 +27,11 @@ three hybrid runs.
 - precision@5 is reported; with one source per case it follows recall@5 (ADR-128).
 
 ## Acceptance criteria
-- [ ] Three hybrid runs and three hybrid + HyDE runs on the same code, each scoring 40 answerable cases, each header naming its technique.
-- [ ] `verification.md` holds the commands, headers, all scores, means, spread, miss lists, the cases that changed, durations and what was
+- [x] Three hybrid runs and three hybrid + HyDE runs on the same code, each scoring 40 answerable cases, each header naming its technique.
+- [x] `verification.md` holds the commands, headers, all scores, means, spread, miss lists, the cases that changed, durations and what was
   not verified.
-- [ ] `EVALUATION.md` has the HyDE row in "What really works", its "not measured" line replaced, and the note on hybrid's run-to-run movement.
-- [ ] `api/eval/` is unchanged.
+- [x] `EVALUATION.md` has the HyDE row in "What really works", its "not measured" line replaced, and the note on hybrid's run-to-run movement.
+- [x] `api/eval/` is unchanged.
 
 ## Edge cases
 - The chat model fails to write a passage: the search raises (no fallback), the run fails and is reported; it is not retried case by case.
