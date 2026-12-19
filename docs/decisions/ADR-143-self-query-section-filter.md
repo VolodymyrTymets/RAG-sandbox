@@ -36,4 +36,4 @@ filter out of the question. The chunks' only metadata is their heading path.
 - Measured in RAG-6.6.a (2026-12-19, search only, 3 runs a side): kept, off by default. MRR@5 +0.0300 over hybrid, recall@5 -0.0083; a narrow result (`docs/features/RAG-6.6.a/verification.md`).
 
 ## Revisit when
-6.6.a has its numbers, or the corpus gets metadata of its own (admin uploads, 7.1).
+The corpus gets metadata of its own (admin uploads, 7.1).
