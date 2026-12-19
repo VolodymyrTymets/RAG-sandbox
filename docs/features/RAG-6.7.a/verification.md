@@ -17,7 +17,7 @@ Header of every run: `k=5`, `chunk_size=1000 chunk_overlap=200`, `bge-m3 at loca
 `· MMR lambda=0.5 with 20 candidates` on the technique runs only. 40 cases scored, 6 left out; each run `1 passed`.
 
 ## Runs
-Time is the wall clock of the whole command. Search is the time the 40 searches took, from the progress lines.
+Time is the wall clock of the whole command, as the script that ran the six commands printed it. Search is the time the 40 searches took, from the progress lines.
 
 | Order | Run | recall@5 | MRR@5 | precision@5 | Not found in the top 5 | Time | Search |
 |-------|-----|----------|-------|-------------|------------------------|------|--------|
@@ -43,6 +43,10 @@ Moves in or out of the miss lists between control and MMR runs:
 - q024 is missed by MMR run 1 only, and q006 by MMR run 3 only; no control misses either.
 - q040 is missed by MMR runs 2 and 3 and by control 2: it moves with hybrid alone too.
 - No case that all three controls miss is found by an MMR run.
+
+## Checks
+On this branch, after the runs: `uv --directory api run pytest` 2165 passed (`tests/unit/test_committed_scores.py` among them),
+`ruff check .` `All checks passed!`, `ruff format --check .` 369 files already formatted, `mypy` no issues in 365 source files.
 
 ## Not verified
 - Which cases changed rank within the top 5: the reports list misses only.
