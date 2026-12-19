@@ -1,9 +1,9 @@
 # Plan — RAG-6.5.a, evaluate HyDE
 
-Approved-by:
+Approved-by: Volodymyr · 2026-12-19
 
 Amended 2026-12-19 after R1, on the maintainer's instruction in chat: three runs of each, run later. The one-run version of this plan was
-signed by Volodymyr on 2026-12-19; this version is to be signed before the remaining runs start.
+signed by Volodymyr on 2026-12-19; this version was signed the same day, before the remaining runs.
 
 Spec: `docs/features/RAG-6.5.a/spec.md`. Precedent: `docs/features/RAG-6.3.a/verification.md` (search module only, docs only).
 No code changes. Size: S. Machine time: about 50 minutes for the four runs left, started when the maintainer says.
