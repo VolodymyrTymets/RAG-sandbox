@@ -33,12 +33,12 @@ three control runs.
   second chunk that holds the excerpt.
 
 ## Acceptance criteria
-- [ ] AC1 Three hybrid runs and three hybrid + MMR runs on one commit, each scoring 40 answerable cases; the technique's header names MMR
+- [x] AC1 Three hybrid runs and three hybrid + MMR runs on one commit, each scoring 40 answerable cases; the technique's header names MMR
   with λ 0.5 and 20 candidates, the control's does not.
-- [ ] AC2 `verification.md` holds the commit, commands, headers, all scores, means, spread, miss lists, the cases that changed, durations,
+- [x] AC2 `verification.md` holds the commit, commands, headers, all scores, means, spread, miss lists, the cases that changed, durations,
   the verdict and what was not verified.
-- [ ] AC3 `EVALUATION.md` has the MMR row in "What really works" and its "Built, not measured" line replaced.
-- [ ] AC4 `api/` is unchanged, `api/eval/` included.
+- [x] AC3 `EVALUATION.md` has the MMR row in "What really works" and its "Built, not measured" line replaced.
+- [x] AC4 `api/` is unchanged, `api/eval/` included.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |
