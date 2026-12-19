@@ -6,27 +6,42 @@ are stages that can be off. `RetrievalService.__init__` builds all three; a stag
 """
 
 from collections.abc import Sequence
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 from sqlalchemy import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.retrievals.chunks import ChunkRow, RetrievedChunk
 
-# A query to search and its embedding: the question itself, or a wording of it.
-QueryVector = tuple[str, list[float]]
+
+class QueryVector(NamedTuple):
+    """An extra query to search and its embedding: a wording of the question, a passage, or the question itself within a section."""
+
+    text: str
+    # `None` is the question's own embedding, which the merge already holds: the same text is not embedded twice.
+    vector: list[float] | None
+    # The top folder of the docs this query is searched in (self-query, ADR-143); `None` searches everything. It travels with the query
+    # because a planner is shared between requests and keeps nothing of one.
+    section: str | None = None
 
 
 class FirstStageSearch(Protocol):
     """Ranks the live chunks for one query: `vector` (the baseline of run 0) or `hybrid` (ADR-134)."""
 
     async def rank(
-        self, session: AsyncSession, question: str, vector: list[float], pool: int
-    ) -> list[Row[ChunkRow]]: ...
+        self,
+        session: AsyncSession,
+        question: str,
+        vector: list[float],
+        pool: int,
+        section: str | None = None,
+    ) -> list[Row[ChunkRow]]:
+        """The best `pool` live chunks; with `section`, only those of documents under that top folder of the docs (ADR-143)."""
+        ...
 
 
 class QueryPlanning(Protocol):
-    """Decides which queries besides the question are searched (multi-query, ADR-137; HyDE, ADR-142) and merges their rankings into the question's."""
+    """Decides which queries besides the question are searched (multi-query, ADR-137; HyDE, ADR-142; self-query, ADR-143) and merges their rankings into the question's."""
 
     async def queries(self, question: str) -> list[QueryVector]: ...
 

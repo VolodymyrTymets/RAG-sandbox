@@ -16,13 +16,16 @@ from sqlalchemy.ext.asyncio import (
 from utils.hypothetical_passage import FakePassageGenerator
 from utils.query_expander import FakeQueryExpander
 from utils.rerank import FakeReranker
+from utils.section_extractor import FakeSectionExtractor
 
-from app.config import get_settings
+from app.config import RetrievalMode, get_settings
 from app.core.errors import ServiceUnavailableError
 from app.core.rerank import RerankError, RerankUnavailable
 from app.models import Chunk, Document
+from app.services.retrievals.hybrid_search.factory import SearchFactory
 from app.services.retrievals.hyde.passage import PassageUnavailable
 from app.services.retrievals.multi_query.query_expander import QueryExpansionUnavailable
+from app.services.retrievals.self_query.extractor import SectionExtractionUnavailable
 from app.services.retrievals.service import RetrievalService
 
 Factory = async_sessionmaker[AsyncSession]
@@ -1064,3 +1067,188 @@ async def test_a_passage_that_cannot_be_written_is_a_503_with_no_fallback(
             WordingEmbeddings({}, near(0, second=1)),
             FakePassageGenerator(error=PassageUnavailable()),
         ).search(QUESTION, 2)
+
+
+async def add_one_chunk(factory: Factory, path: str, embedding: list[float]) -> str:
+    document_id = await add_document(factory, path)
+    return await add_chunk(
+        factory, document_id, 0, embedding, content=f"a guard in {path}"
+    )
+
+
+@pytest.mark.parametrize("mode", ["vector", "hybrid"])
+async def test_a_section_keeps_only_its_live_chunks_and_not_a_folder_that_starts_alike(
+    unseeded_session_factory: Factory, mode: RetrievalMode
+) -> None:
+    factory = unseeded_session_factory
+    inside = await add_one_chunk(factory, "cli/a.md", one_hot(1))
+    await add_one_chunk(factory, "client/a.md", one_hot(0))
+    await add_one_chunk(factory, "cli.md", one_hot(0))
+    gone = await add_document(factory, "cli/gone.md", deleted=True)
+    await add_chunk(factory, gone, 0, one_hot(0), content="a guard long gone")
+    search = SearchFactory.create(mode, candidates=20, rrf_k=60)
+
+    async with factory() as session:
+        rows = await search.rank(session, "guard", one_hot(0), 10, "cli")
+
+    assert [row.id for row in rows] == [inside]
+
+
+@pytest.mark.parametrize("mode", ["vector", "hybrid"])
+async def test_a_section_far_from_the_query_still_fills_its_pool(
+    unseeded_session_factory: Factory, mode: RetrievalMode
+) -> None:
+    factory = unseeded_session_factory
+    # More nearer chunks outside than `hnsw.ef_search` (40): an index scan that filtered afterwards would come back empty.
+    outside = await add_document(factory, "other/a.md")
+    for index in range(50):
+        await add_chunk(factory, outside, index, one_hot(0), content="a guard")
+    inside = await add_document(factory, "small/a.md")
+    for index in range(3):
+        await add_chunk(factory, inside, index, one_hot(1), content="a guard")
+    search = SearchFactory.create(mode, candidates=20, rrf_k=60)
+
+    async with factory() as session:
+        rows = await search.rank(session, "guard", one_hot(0), 5, "small")
+
+    assert [row.source_path for row in rows] == ["small/a.md"] * 3
+
+
+# RAG-6.6 (ADR-143): self-query. The question points along the first axis; `inside/` holds chunks farther from it than `outside/`.
+
+
+async def add_two_sections(factory: Factory) -> None:
+    for folder, weight in (("outside", 0.1), ("inside", 0.9)):
+        document_id = await add_document(factory, f"{folder}/a.md")
+        for index in range(3):
+            vector = one_hot(0)
+            vector[1] = weight + index * 0.01
+            await add_chunk(
+                factory,
+                document_id,
+                index,
+                vector,
+                content=f"{folder} {index}",
+            )
+
+
+def self_query_service(
+    factory: Factory,
+    extractor: FakeSectionExtractor,
+    *,
+    mode: RetrievalMode = "vector",
+    reranker: FakeReranker | None = None,
+) -> RetrievalService:
+    return RetrievalService(
+        factory,
+        FakeEmbeddings(one_hot(0)),
+        DIMENSION,
+        mode=mode,
+        reranker=reranker,
+        rerank_candidates=2,
+        self_query=extractor,
+    )
+
+
+@pytest.mark.parametrize("mode", ["vector", "hybrid"])
+async def test_the_picked_section_is_fused_in_and_the_rest_is_not_removed(
+    unseeded_session_factory: Factory, mode: RetrievalMode
+) -> None:
+    """AC2, AC3 and AC5: `inside 0` is outside the unfiltered top 2, and its distance stays the one to the question."""
+    await add_two_sections(unseeded_session_factory)
+    extractor = FakeSectionExtractor("inside")
+
+    plain = await service(unseeded_session_factory, one_hot(0)).search(QUESTION, 2)
+    found = await self_query_service(
+        unseeded_session_factory, extractor, mode=mode
+    ).search(QUESTION, 2)
+
+    assert {chunk.content for chunk in plain} == {"outside 0", "outside 1"}
+    assert sorted(chunk.content for chunk in found) == ["inside 0", "outside 0"]
+    distances = {chunk.content: chunk.distance for chunk in found}
+    assert distances["outside 0"] < distances["inside 0"]
+    assert distances["inside 0"] == pytest.approx(1 - 1 / (1 + 0.9**2) ** 0.5)
+    assert extractor.calls == [(QUESTION, {"inside": ["a"], "outside": ["a"]})]
+
+
+async def test_with_no_section_picked_the_result_is_the_plain_search(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC4."""
+    await add_two_sections(unseeded_session_factory)
+
+    plain = await service(unseeded_session_factory, one_hot(0)).search(QUESTION, 4)
+    found = await self_query_service(
+        unseeded_session_factory, FakeSectionExtractor(None)
+    ).search(QUESTION, 4)
+
+    assert found == plain
+
+
+async def test_a_deleted_document_offers_no_section(
+    unseeded_session_factory: Factory,
+) -> None:
+    await add_document(unseeded_session_factory, "gone/a.md", deleted=True)
+    await add_document(unseeded_session_factory, "guards.md")
+    extractor = FakeSectionExtractor(None)
+
+    await self_query_service(unseeded_session_factory, extractor).search(QUESTION, 2)
+
+    assert extractor.calls == [(QUESTION, {"": ["guards"]})]
+
+
+async def test_with_self_query_the_reranker_gets_the_original_question(
+    unseeded_session_factory: Factory,
+) -> None:
+    await add_two_sections(unseeded_session_factory)
+    reranker = FakeReranker({"inside 0": 9.0})
+
+    found = await self_query_service(
+        unseeded_session_factory,
+        FakeSectionExtractor("inside"),
+        reranker=reranker,
+    ).search(QUESTION, 2)
+
+    (query, texts) = reranker.calls[0]
+    assert query == QUESTION
+    assert set(texts) == {"inside 0", "outside 0"}
+    assert found[0].content == "inside 0"
+
+
+async def test_a_section_that_cannot_be_picked_is_a_503_with_no_fallback(
+    unseeded_session_factory: Factory,
+) -> None:
+    """AC7. What is logged is covered by `test_section_extractor.py`."""
+    await add_two_sections(unseeded_session_factory)
+    extractor = FakeSectionExtractor(error=SectionExtractionUnavailable())
+
+    with pytest.raises(ServiceUnavailableError):
+        await self_query_service(unseeded_session_factory, extractor).search(
+            QUESTION, 2
+        )
+
+
+class CountingEmbeddings(FakeEmbeddings):
+    def __init__(self, vector: list[float]) -> None:
+        super().__init__(vector)
+        self.calls: list[str] = []
+
+    async def aembed_query(self, text: str) -> list[float]:
+        self.calls.append(text)
+        return await super().aembed_query(text)
+
+
+async def test_self_query_embeds_the_question_once(
+    unseeded_session_factory: Factory,
+) -> None:
+    await add_two_sections(unseeded_session_factory)
+    embeddings = CountingEmbeddings(one_hot(0))
+
+    await RetrievalService(
+        unseeded_session_factory,
+        embeddings,
+        DIMENSION,
+        self_query=FakeSectionExtractor("inside"),
+    ).search(QUESTION, 2)
+
+    assert embeddings.calls == [QUESTION]

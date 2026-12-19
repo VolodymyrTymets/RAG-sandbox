@@ -1,7 +1,7 @@
 """Which query planning a service runs. Task: RAG-6.5 (ADR-142).
 
 As `SearchFactory` does for the first stage: the choice between techniques lives here, so `RetrievalService` has no branch per technique
-(ADR-138). HyDE and multi-query both plan extra queries, and only one of them runs.
+(ADR-138). HyDE, self-query and multi-query all plan extra queries, and only one of them runs.
 """
 
 from collections.abc import Awaitable, Callable
@@ -10,6 +10,9 @@ from app.services.retrievals.hyde.passage import PassageGenerating
 from app.services.retrievals.hyde.planning import HydePlanning
 from app.services.retrievals.multi_query.planning import MultiQueryPlanning
 from app.services.retrievals.multi_query.query_expander import QueryExpanding
+from app.services.retrievals.self_query.extractor import SectionExtracting
+from app.services.retrievals.self_query.planning import SelfQueryPlanning
+from app.services.retrievals.self_query.sections_extractor import SectionsReading
 from app.services.retrievals.strategies import FirstStageSearch, QueryPlanning
 
 
@@ -21,11 +24,20 @@ class PlanningFactory:
         embed: Callable[[str], Awaitable[list[float]]],
         ranking: FirstStageSearch,
         rrf_k: int,
+        *,
+        extractor: SectionExtracting | None = None,
+        sections: SectionsReading | None = None,
     ) -> QueryPlanning:
-        """HyDE with a passage generator, else multi-query, which with no expander plans nothing (the baseline)."""
+        """HyDE with a passage generator, self-query with a section extractor, else multi-query, which with no expander plans nothing."""
+        # `Settings` refuses a pair from the environment; a service built by hand must not drop one of them silently.
+        if sum(part is not None for part in (expander, hyde, extractor)) > 1:
+            raise ValueError(
+                "only one of an expander, a passage generator and a section extractor can be given"
+            )
+        if extractor is not None:
+            if sections is None:
+                raise ValueError("a section extractor needs a reader of the sections")
+            return SelfQueryPlanning(extractor, sections, ranking, rrf_k)
         if hyde is None:
             return MultiQueryPlanning(expander, embed, ranking, rrf_k)
-        if expander is not None:
-            # `Settings` refuses the pair from the environment; a service built by hand must not drop one of them silently.
-            raise ValueError("an expander and a passage generator cannot both be given")
         return HydePlanning(hyde, embed, ranking, rrf_k)

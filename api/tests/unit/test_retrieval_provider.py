@@ -9,12 +9,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from utils.documents import FakeEmbeddings
 from utils.hypothetical_passage import FakePassageGenerator
 from utils.query_expander import FakeQueryExpander
+from utils.section_extractor import FakeSectionExtractor
 
 from app.config import Settings
 from app.core.rerank import RerankerClient
 from app.dependencies import get_retrieval_service
 from app.services.retrievals.hyde.passage import PassageGenerating
 from app.services.retrievals.multi_query.query_expander import QueryExpanding
+from app.services.retrievals.self_query.extractor import SectionExtracting
 from app.services.retrievals.service import RetrievalService
 
 
@@ -22,6 +24,7 @@ def request_with_state(
     reranker: RerankerClient | None = None,
     query_expander: QueryExpanding | None = None,
     hypothetical_passage: PassageGenerating | None = None,
+    section_extractor: SectionExtracting | None = None,
 ) -> Request:
     state = SimpleNamespace(
         session_factory=object(),
@@ -29,6 +32,7 @@ def request_with_state(
         reranker=reranker,
         query_expander=query_expander,
         hypothetical_passage=hypothetical_passage,
+        section_extractor=section_extractor,
     )
     return cast(Request, SimpleNamespace(app=SimpleNamespace(state=state)))
 
@@ -195,4 +199,37 @@ def test_hyde_on_with_no_generator_is_refused() -> None:
             async_sessionmaker(),
             FakeEmbeddings([0.0]),
             None,
+        )
+
+
+def test_the_provider_builds_a_service_without_a_section_extractor_by_default() -> None:
+    assert get_retrieval_service(request_with_state(), Settings()).self_query is None
+
+
+def test_the_provider_hands_the_extractor_of_the_app_state_to_the_service() -> None:
+    extractor = FakeSectionExtractor()
+
+    service = get_retrieval_service(
+        request_with_state(section_extractor=extractor),
+        Settings(retrieval_self_query=True),
+    )
+
+    assert service.self_query is extractor
+
+
+@pytest.mark.parametrize(
+    ("enabled", "extractor"),
+    [(False, FakeSectionExtractor()), (True, None)],
+    ids=["extractor-with-setting-off", "setting-on-without-extractor"],
+)
+def test_a_setting_and_an_extractor_that_disagree_are_refused(
+    enabled: bool, extractor: SectionExtracting | None
+) -> None:
+    with pytest.raises(RuntimeError, match="RETRIEVAL_SELF_QUERY"):
+        RetrievalService.from_settings(
+            Settings(retrieval_self_query=enabled),
+            async_sessionmaker(),
+            FakeEmbeddings([0.0]),
+            None,
+            self_query=extractor,
         )
