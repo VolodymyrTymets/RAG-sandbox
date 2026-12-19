@@ -1040,3 +1040,18 @@ def test_mmr_with_reranking_is_refused_and_both_are_named(
 
     assert "retrieval_mmr" in str(error.value)
     assert "retrieval_rerank" in str(error.value)
+
+
+def test_the_child_chunk_settings_default_to_300_with_50_of_overlap() -> None:
+    settings = Settings()
+
+    assert (settings.child_chunk_size, settings.child_chunk_overlap) == (300, 50)
+
+
+def test_a_child_overlap_that_is_not_below_the_size_names_both_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CHILD_CHUNK_SIZE", "50")
+
+    with pytest.raises(ValidationError, match="child_chunk_overlap.*child_chunk_size"):
+        Settings()
