@@ -26,6 +26,7 @@ def request_with_expander(expander: QueryExpanding | None) -> Request:
         embeddings=object(),
         reranker=None,
         query_expander=expander,
+        hypothetical_passage=None,
     )
     return cast(Request, SimpleNamespace(app=SimpleNamespace(state=state)))
 

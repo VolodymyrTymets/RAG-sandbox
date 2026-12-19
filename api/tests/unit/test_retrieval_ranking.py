@@ -17,6 +17,7 @@ def request_with_state() -> Request:
         embeddings=object(),
         reranker=None,
         query_expander=None,
+        hypothetical_passage=None,
     )
     return cast(Request, SimpleNamespace(app=SimpleNamespace(state=state)))
 

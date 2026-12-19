@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from utils.documents import FakeEmbeddings
 from utils.eval.run_settings import RunSettingsBuilder
 from utils.eval.scores import SETTINGS
+from utils.hypothetical_passage import FakePassageGenerator
 from utils.query_expander import FakeQueryExpander
 from utils.rerank import FakeReranker
 
@@ -126,3 +127,16 @@ def test_the_header_line_names_multi_query_only_when_it_is_on() -> None:
     )
 
     assert line == "retrieval vector · no reranker · multi-query of 2 variants"
+
+
+def test_a_hyde_service_is_recorded_as_hyde_and_named_in_the_header() -> None:
+    hyde = service(hyde=FakePassageGenerator("a passage"))
+
+    assert build(hyde).hyde is True
+    assert RunSettingsBuilder.describe(hyde, None) == (
+        "retrieval vector · no reranker · HyDE"
+    )
+
+
+def test_a_service_without_hyde_is_recorded_as_run_0_is() -> None:
+    assert build(service()).hyde is False

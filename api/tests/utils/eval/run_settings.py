@@ -1,4 +1,4 @@
-"""What a run measured with, read from the retrieval service the eval built, and a line to print about it. Tasks: RAG-6.2.a (ADR-136), RAG-6.3 (ADR-137).
+"""What a run measured with, read from the retrieval service the eval built, and a line to print about it. Tasks: RAG-6.2.a (ADR-136), RAG-6.3 (ADR-137), RAG-6.5 (ADR-142).
 
 The values come from the service object and not from `Settings`: a second copy of the settings is how a run could say `vector` and measure
 `hybrid`, which is the bug this class exists to rule out (P2).
@@ -33,6 +33,8 @@ class RunSettingsBuilder:
                 "multi_query": True,
                 "multi_query_variants": service.expander.variants,
             }
+        if service.hyde is not None:
+            values["hyde"] = True
         return values
 
     @staticmethod
@@ -77,4 +79,6 @@ class RunSettingsBuilder:
             )
         if service.expander is not None:
             parts.append(f"multi-query of {service.expander.variants} variants")
+        if service.hyde is not None:
+            parts.append("HyDE")
         return " · ".join(parts)

@@ -25,3 +25,28 @@ The real `HypotheticalPassage` in the `api` container on the 5 sample questions:
 - `api` image rebuilt. The 40 lists with HyDE off: identical to the "before".
 - HyDE on, real `qwen3:8b`, `search(q, 5)` on the 5 sample questions in `vector` and `hybrid`: all return 5 chunks in 5.0 to 6.5 s (0.0 to 0.1 s without). Read, not scored (6.5.a measures): in `hybrid`, `security/rate-limiting.md` enters the top 5 (fifth) for the rate-limiting question and is absent without HyDE.
 - `ruff`, `format`, `mypy` clean; 144 tests (planning, feature layout, DB retrieval) passed.
+
+## R4 — wiring, live on one-off containers (2026-12-19)
+Image rebuilt from the R4 code. All with `RETRIEVAL_RERANK=false` (the stack's env turns it on and no `llama-server` runs: a designed 503) and `RETRIEVAL_MULTI_QUERY=false`.
+
+`POST /api/v1/search`, the 5 sample questions, HTTP 200 each:
+| | HyDE off | HyDE on |
+|---|---|---|
+| time | 0.0 to 0.1 s (1.2 s first call) | 5.1 to 5.8 s (11.6 s first call) |
+| q1 top file, distance | guards.md 0.297 | guards.md 0.297 |
+| q5 top file, distance | security/authentication.md 0.293 | security/authentication.md 0.326 |
+
+AC5, `OLLAMA_LLM` on a dead port, `OLLAMA_EMB` untouched: `POST /api/v1/search` answers 503
+`{"error":{"code":"SERVICE_UNAVAILABLE","message":"Service unavailable","details":[]}}`, and the log says
+`hypothetical passage: the chat model is down: ConnectError`. No question or passage text in the logs of either HyDE container (searched).
+
+Chat, `RETRIEVAL_HYDE=true` and `CHAT_QUERY_REWRITE=true`:
+- "What is the capital city of France?": `not found in the docs`, `sources` empty (AC3).
+- "How do I create a guard in Nest?": answered; sources `recipes/passport.md`, `guards.md`, `security/encryption-hashing.md`.
+- follow-up "How do I apply it to a single controller?": answered with `@UseGuards()`; sources `recipes/passport.md`, `tutorials/multi-tenant-saas.md`, `guards.md`; `done`.
+
+`ollama ps`: one `qwen3:8b` (5.6 GB), one `bge-m3` (P4).
+
+The eval fixtures: `pytest tests/eval --collect-only` with the `eval` group collects 9 tests. The fixture itself is first run by RAG-6.5.a.
+
+Checks: `ruff`, `format`, `mypy` (349 files) clean; `pytest -m "not db and not redis"` 1659 passed; `TEST_REDIS_URL= pytest -m "db or redis"` 412 passed (the test env file points at a Redis on 6379 that is not running here: RUNBOOK).

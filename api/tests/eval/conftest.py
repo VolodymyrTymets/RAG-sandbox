@@ -39,6 +39,7 @@ from app.services.eval.golden_dataset_file import (
 from app.services.eval.multi_turn_dataset_file import MultiTurnDatasetFile
 from app.services.eval.passage_picker import PassagePicker
 from app.services.eval.score_history_file import ScoreHistoryFile
+from app.services.retrievals.hyde.passage import HypotheticalPassage
 from app.services.retrievals.multi_query.query_expander import QueryExpander
 from app.services.retrievals.query_rewriting.query_rewriter import QueryRewriter
 from app.services.retrievals.service import RetrievalService
@@ -230,6 +231,12 @@ def query_expander(ingested_settings: Settings) -> QueryExpander | None:
 
 
 @pytest.fixture
+def hypothetical_passage(ingested_settings: Settings) -> HypotheticalPassage | None:
+    """The passage generator the settings ask for (None while RETRIEVAL_HYDE is off), as the app builds it (ADR-142)."""
+    return HypotheticalPassage.from_settings(ingested_settings)
+
+
+@pytest.fixture
 def query_rewriter(ingested_settings: Settings) -> QueryRewriter:
     """The rewriter of the app with the technique on, whatever `CHAT_QUERY_REWRITE` says: the model, the temperature and the history length are the app's (ADR-139)."""
     return QueryRewriter.from_settings(
@@ -243,6 +250,7 @@ def retrieval_service(
     engine: AsyncEngine,
     reranker: Reranker | None,
     query_expander: QueryExpander | None,
+    hypothetical_passage: HypotheticalPassage | None,
 ) -> RetrievalService:
     """The search of the run: the same `from_settings` the app uses, so what the settings say is what is measured (ADR-136)."""
     return RetrievalService.from_settings(
@@ -251,6 +259,7 @@ def retrieval_service(
         create_embeddings(ingested_settings),
         reranker,
         expander=query_expander,
+        hyde=hypothetical_passage,
     )
 
 

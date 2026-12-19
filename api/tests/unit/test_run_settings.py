@@ -15,6 +15,7 @@ RERANKED = {
     "rerank_model": "bge-reranker-v2-m3-Q8_0.gguf",
 }
 MULTI_QUERY = {"multi_query": True, "multi_query_variants": 3}
+HYDE = {"hyde": True}
 
 
 def with_(**changes: object) -> RunSettings:
@@ -33,6 +34,7 @@ def test_settings_without_a_technique_have_run_0s_values() -> None:
         "rerank_model": None,
         "multi_query": False,
         "multi_query_variants": None,
+        "hyde": False,
     }
 
 
@@ -50,16 +52,24 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
         (HYBRID, {"retrieval_mode", "rrf_k", "candidates"}),
         (RERANKED, {"rerank", "rerank_candidates", "rerank_model"}),
         (MULTI_QUERY, {"multi_query", "multi_query_variants"}),
+        (HYDE, {"hyde"}),
         (
             {**HYBRID, **RERANKED},
-            set(TECHNIQUE_KEYS) - set(MULTI_QUERY),
+            set(TECHNIQUE_KEYS) - set(MULTI_QUERY) - set(HYDE),
         ),
         (
             {**HYBRID, **RERANKED, **MULTI_QUERY},
-            set(TECHNIQUE_KEYS),
+            set(TECHNIQUE_KEYS) - set(HYDE),
         ),
     ],
-    ids=["hybrid", "reranked", "multi-query", "hybrid and reranked", "all three"],
+    ids=[
+        "hybrid",
+        "reranked",
+        "multi-query",
+        "hyde",
+        "hybrid and reranked",
+        "all three",
+    ],
 )
 def test_a_technique_run_writes_its_keys_and_loads_back_equal(
     changes: dict[str, Any], keys: set[str]
