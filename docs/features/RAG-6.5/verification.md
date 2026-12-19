@@ -17,3 +17,11 @@ Gate (more than 2 of 10 blank, a second model copy, or a keyword query that erro
 ## R3a — the shared merge moved, before any HyDE code (own commit)
 `MultiQueryPlanning.merge` moved without logic edits into `FusedPlanning` (`retrievals/fused_planning.py`; not `planning.py` as planned, because the factory there imports `MultiQueryPlanning`, which imports the base: a cycle).
 `api` image rebuilt, both modules imported in the container, the same script: the 40 lists are identical to the "before". `ruff`, `format`, `mypy` clean; 130 tests (planning, feature layout, DB retrieval) passed.
+
+## R2 — the passage generator
+The real `HypotheticalPassage` in the `api` container on the 5 sample questions: 446 to 573 characters, 5.2 to 6.6 s each, the same texts as R0 (temperature 0). Read by hand: four answer their question; the rate-limiting one names a decorator that does not exist.
+
+## R3 — HyDE planning, the factory and the service
+- `api` image rebuilt. The 40 lists with HyDE off: identical to the "before".
+- HyDE on, real `qwen3:8b`, `search(q, 5)` on the 5 sample questions in `vector` and `hybrid`: all return 5 chunks in 5.0 to 6.5 s (0.0 to 0.1 s without). Read, not scored (6.5.a measures): in `hybrid`, `security/rate-limiting.md` enters the top 5 (fifth) for the rate-limiting question and is absent without HyDE.
+- `ruff`, `format`, `mypy` clean; 144 tests (planning, feature layout, DB retrieval) passed.

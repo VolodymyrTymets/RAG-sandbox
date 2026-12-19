@@ -26,7 +26,7 @@ class FirstStageSearch(Protocol):
 
 
 class QueryPlanning(Protocol):
-    """Decides which queries besides the question are searched (multi-query, ADR-137) and merges their rankings into the question's."""
+    """Decides which queries besides the question are searched (multi-query, ADR-137; HyDE, ADR-142) and merges their rankings into the question's."""
 
     async def queries(self, question: str) -> list[QueryVector]: ...
 
