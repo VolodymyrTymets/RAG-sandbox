@@ -24,7 +24,7 @@ class Chunk(IdMixin, SoftDeleteMixin, Base):
     document_id: Mapped[str] = mapped_column(
         Text, ForeignKey("documents.id", ondelete="RESTRICT", onupdate="CASCADE")
     )
-    # The bigger chunk this one was cut from (parent document / small-to-big, 6.8); null until then.
+    # The bigger chunk this one was cut from; always null. Small-to-big (6.8) keeps its pieces in `chunk_children` (ADR-145).
     parent_id: Mapped[str | None] = mapped_column(
         Text, ForeignKey("chunks.id", ondelete="RESTRICT", onupdate="CASCADE")
     )

@@ -10,7 +10,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.models import Chunk, Document
+from app.models import Chunk, ChunkChild, Document
 
 # The length of the column: `VECTOR_DIMENSION`, read when the models were imported.
 DIMENSION = get_settings().vector_dimension
@@ -192,3 +192,29 @@ async def test_postgres_refuses_an_embedding_of_the_wrong_length(
             ),
             {"document_id": document.id, "embedding": as_literal([1.0] * length)},
         )
+
+
+async def test_a_child_of_a_chunk_comes_back_as_stored(
+    db_session: AsyncSession,
+) -> None:
+    document = await add_document(db_session)
+    parent = new_chunk(document, 0, one_hot(0))
+    db_session.add(parent)
+    await db_session.flush()
+    db_session.add(
+        ChunkChild(
+            parent_id=parent.id,
+            chunk_index=0,
+            content="a piece",
+            embedding=one_hot(1),
+        )
+    )
+    await db_session.flush()
+
+    stored = (
+        await db_session.execute(
+            select(ChunkChild.parent_id, ChunkChild.content, ChunkChild.deleted)
+        )
+    ).one()
+
+    assert tuple(stored) == (parent.id, "a piece", False)
