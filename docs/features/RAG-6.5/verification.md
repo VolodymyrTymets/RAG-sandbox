@@ -50,3 +50,7 @@ Chat, `RETRIEVAL_HYDE=true` and `CHAT_QUERY_REWRITE=true`:
 The eval fixtures: `pytest tests/eval --collect-only` with the `eval` group collects 9 tests. The fixture itself is first run by RAG-6.5.a.
 
 Checks: `ruff`, `format`, `mypy` (349 files) clean; `pytest -m "not db and not redis"` 1659 passed; `TEST_REDIS_URL= pytest -m "db or redis"` 412 passed (the test env file points at a Redis on 6379 that is not running here: RUNBOOK).
+
+## Final gate, after the self-review fixes
+`ruff check`, `ruff format --check` (353 files), `mypy` (349 files): clean. `pytest -m "not db and not redis"`: 1660 passed. `TEST_REDIS_URL= pytest -m "db or redis"`: 412 passed.
+Image rebuilt, one-off container with HyDE on: `/search` HTTP 200 for the 5 questions, the same top 5 as in R4; the normal stack's `/health/live` 200. `api/eval`, `openapi.json`, `uv.lock` and `pyproject.toml` are unchanged against `main`.

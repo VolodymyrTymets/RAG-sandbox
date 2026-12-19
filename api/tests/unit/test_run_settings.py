@@ -152,3 +152,8 @@ def test_multi_query_without_a_variant_count_is_refused_not_guessed() -> None:
 def test_a_variant_count_outside_one_to_five_is_refused(count: int) -> None:
     with pytest.raises(ValueError, match="multi_query_variants"):
         with_(multi_query=True, multi_query_variants=count)
+
+
+def test_a_run_with_both_query_planning_techniques_is_refused() -> None:
+    with pytest.raises(ValueError, match="cannot both be on"):
+        with_(**MULTI_QUERY, **HYDE)

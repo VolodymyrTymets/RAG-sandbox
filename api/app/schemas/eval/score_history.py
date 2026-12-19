@@ -105,6 +105,8 @@ class RunSettings(_Strict):
                     raise ValueError(f"{name} is required for this run")
                 if not applies and value is not None:
                     raise ValueError(f"{name} does not apply to this run")
+        if self.multi_query and self.hyde:
+            raise ValueError("multi_query and hyde cannot both be on in one run")
         if self.rerank_model is not None and (
             "/" in self.rerank_model or "\\" in self.rerank_model
         ):

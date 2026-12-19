@@ -1051,18 +1051,16 @@ async def test_with_hyde_the_reranker_gets_the_original_question(
     assert set(texts) == {"chunk 0", "chunk 5"}
 
 
-async def test_a_passage_that_cannot_be_written_is_a_503_with_no_fallback_and_no_question_in_the_log(
-    unseeded_session_factory: Factory, caplog: pytest.LogCaptureFixture
+async def test_a_passage_that_cannot_be_written_is_a_503_with_no_fallback(
+    unseeded_session_factory: Factory,
 ) -> None:
-    """AC5."""
+    """AC5. What is logged is covered by `test_hypothetical_passage.py`: the fake raises before anything logs."""
     document_id = await add_document(unseeded_session_factory, "a.md")
     await add_axis_chunks(unseeded_session_factory, document_id, 3)
 
-    with caplog.at_level(logging.DEBUG), pytest.raises(ServiceUnavailableError):
+    with pytest.raises(ServiceUnavailableError):
         await hyde_service(
             unseeded_session_factory,
             WordingEmbeddings({}, near(0, second=1)),
             FakePassageGenerator(error=PassageUnavailable()),
         ).search(QUESTION, 2)
-
-    assert QUESTION not in caplog.text

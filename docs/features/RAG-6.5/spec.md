@@ -28,7 +28,7 @@ Ollama, so no second model (P4).
       rankings are fused by RRF (`RETRIEVAL_RRF_K`, each counting once); the best `k` come back.
 - [x] AC3 Each returned chunk carries its cosine distance to the **original question**, including a chunk only the passage found, so the chat's
       "not found in the docs" check (P3) reads what it read before. An off-topic question with HyDE on still gets "not found in the docs".
-- [x] AC4 The passage is trimmed and capped at 1000 characters (`CHUNK_SIZE`); a blank passage is an error (AC5).
+- [x] AC4 The passage is trimmed and capped at 1000 characters (the constant `PASSAGE_LIMIT`, not `CHUNK_SIZE`); a blank passage is an error (AC5).
 - [x] AC5 Given it is on and Ollama cannot be reached, or the reply is blank, the search is a 503 `SERVICE_UNAVAILABLE`, with no
       fallback to the plain search (P2, as ADR-135/137). "Blank" means empty after trimming, or content that is not a string. Neither the question nor the passage is logged (D8).
 - [x] AC6 `RETRIEVAL_HYDE` and `RETRIEVAL_MULTI_QUERY` both true fails at startup with a clear message: both are query planning, and one change per
@@ -52,5 +52,5 @@ Ollama, so no second model (P4).
 |---|----------|-------------------|----------------|
 | 1 | Replace the question's search with the passage's (the paper), or fuse both? | fuse both with RRF: reuses the audited merge, keeps the question's own ranking as a guard against a bad passage, keeps the P3 distance rule | decided 2026-12-19: fuse |
 | 2 | How do HyDE and multi-query combine? | they do not: mutually exclusive (AC6); multi-query was dropped in 6.3.a | no |
-| 3 | A setting for the passage length? | no: a constant (1000 = `CHUNK_SIZE`); a knob with nothing measured is noise | no |
+| 3 | A setting for the passage length? | no: a constant (`PASSAGE_LIMIT = 1000`, not tied to `CHUNK_SIZE`); a knob with nothing measured is noise | no |
 | 4 | Is `RunSettings` wiring part of 6.5 or 6.5.a? | 6.5, as in 6.3: the setting must not exist unrecorded | no |
