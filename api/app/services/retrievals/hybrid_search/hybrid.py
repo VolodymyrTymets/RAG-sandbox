@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Chunk, Document
 from app.services.retrievals.chunks import ChunkRow
 from app.services.retrievals.hybrid_search.vector import VectorSearch
+from app.services.retrievals.strategies import FirstStageSearch
 
 # The text-search configuration of `chunks.content_tsv` (revision 0004_chunks_fts). The question must be read with the
 # same one, or its words would not match the stored ones.
@@ -21,7 +22,13 @@ TEXT_SEARCH_CONFIG = "english"
 class HybridSearch:
     """The best chunks by reciprocal rank fusion of the vector ranking and the keyword one (ADR-134)."""
 
-    def __init__(self, candidates: int, rrf_k: int) -> None:
+    def __init__(
+        self, candidates: int, rrf_k: int, nearest: FirstStageSearch | None = None
+    ) -> None:
+        # The vector leg: over the chunks themselves (the default), or over their child chunks (RAG-6.8, ADR-145).
+        self._nearest: FirstStageSearch = (
+            nearest if nearest is not None else VectorSearch()
+        )
         # `RETRIEVAL_CANDIDATES` and `RETRIEVAL_RRF_K`.
         self._candidates = candidates
         self._rrf_k = rrf_k
@@ -94,9 +101,7 @@ class HybridSearch:
     ) -> list[Row[ChunkRow]]:
         # The pool is never smaller than `k`, so a large `k` is not cut short by a small `RETRIEVAL_CANDIDATES`.
         size = max(pool, self._candidates)
-        nearest = list(
-            (await session.execute(VectorSearch.statement(vector, size, section))).all()
-        )
+        nearest = await self._nearest.rank(session, question, vector, size, section)
         keyword_ids = list(
             (await session.execute(self.keyword_statement(question, size, section)))
             .scalars()
