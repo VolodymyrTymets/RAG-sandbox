@@ -17,10 +17,11 @@ from utils.hypothetical_passage import FakePassageGenerator
 from utils.query_expander import FakeQueryExpander
 from utils.rerank import FakeReranker
 
-from app.config import get_settings
+from app.config import RetrievalMode, get_settings
 from app.core.errors import ServiceUnavailableError
 from app.core.rerank import RerankError, RerankUnavailable
 from app.models import Chunk, Document
+from app.services.retrievals.hybrid_search.factory import SearchFactory
 from app.services.retrievals.hyde.passage import PassageUnavailable
 from app.services.retrievals.multi_query.query_expander import QueryExpansionUnavailable
 from app.services.retrievals.service import RetrievalService
@@ -1064,3 +1065,48 @@ async def test_a_passage_that_cannot_be_written_is_a_503_with_no_fallback(
             WordingEmbeddings({}, near(0, second=1)),
             FakePassageGenerator(error=PassageUnavailable()),
         ).search(QUESTION, 2)
+
+
+async def add_one_chunk(factory: Factory, path: str, embedding: list[float]) -> str:
+    document_id = await add_document(factory, path)
+    return await add_chunk(
+        factory, document_id, 0, embedding, content=f"a guard in {path}"
+    )
+
+
+@pytest.mark.parametrize("mode", ["vector", "hybrid"])
+async def test_a_section_keeps_only_its_live_chunks_and_not_a_folder_that_starts_alike(
+    unseeded_session_factory: Factory, mode: RetrievalMode
+) -> None:
+    factory = unseeded_session_factory
+    inside = await add_one_chunk(factory, "cli/a.md", one_hot(1))
+    await add_one_chunk(factory, "client/a.md", one_hot(0))
+    await add_one_chunk(factory, "cli.md", one_hot(0))
+    gone = await add_document(factory, "cli/gone.md", deleted=True)
+    await add_chunk(factory, gone, 0, one_hot(0), content="a guard long gone")
+    search = SearchFactory.create(mode, candidates=20, rrf_k=60)
+
+    async with factory() as session:
+        rows = await search.rank(session, "guard", one_hot(0), 10, "cli")
+
+    assert [row.id for row in rows] == [inside]
+
+
+@pytest.mark.parametrize("mode", ["vector", "hybrid"])
+async def test_a_section_far_from_the_query_still_fills_its_pool(
+    unseeded_session_factory: Factory, mode: RetrievalMode
+) -> None:
+    factory = unseeded_session_factory
+    # More nearer chunks outside than `hnsw.ef_search` (40): an index scan that filtered afterwards would come back empty.
+    outside = await add_document(factory, "other/a.md")
+    for index in range(50):
+        await add_chunk(factory, outside, index, one_hot(0), content="a guard")
+    inside = await add_document(factory, "small/a.md")
+    for index in range(3):
+        await add_chunk(factory, inside, index, one_hot(1), content="a guard")
+    search = SearchFactory.create(mode, candidates=20, rrf_k=60)
+
+    async with factory() as session:
+        rows = await search.rank(session, "guard", one_hot(0), 5, "small")
+
+    assert [row.source_path for row in rows] == ["small/a.md"] * 3

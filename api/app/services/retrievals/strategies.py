@@ -21,8 +21,15 @@ class FirstStageSearch(Protocol):
     """Ranks the live chunks for one query: `vector` (the baseline of run 0) or `hybrid` (ADR-134)."""
 
     async def rank(
-        self, session: AsyncSession, question: str, vector: list[float], pool: int
-    ) -> list[Row[ChunkRow]]: ...
+        self,
+        session: AsyncSession,
+        question: str,
+        vector: list[float],
+        pool: int,
+        section: str | None = None,
+    ) -> list[Row[ChunkRow]]:
+        """The best `pool` live chunks; with `section`, only those of documents under that top folder of the docs (ADR-143)."""
+        ...
 
 
 class QueryPlanning(Protocol):

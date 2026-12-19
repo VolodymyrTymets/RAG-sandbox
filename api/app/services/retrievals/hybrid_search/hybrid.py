@@ -41,7 +41,9 @@ class HybridSearch:
         return ordered[:k]
 
     @staticmethod
-    def keyword_statement(question: str, pool: int) -> Select[str]:
+    def keyword_statement(
+        question: str, pool: int, section: str | None = None
+    ) -> Select[str]:
         # `plainto_tsquery` joins the words with AND, which a whole sentence almost never satisfies (0 chunks for each of
         # the 8 questions run 0 missed, docs/features/RAG-6.1/verification.md). The OR form matches a chunk that holds any
         # word and `ts_rank_cd` puts the chunks with more of them, closer together, first.
@@ -54,6 +56,7 @@ class HybridSearch:
                 Chunk.deleted.is_(False),
                 Document.deleted.is_(False),
                 Chunk.content_tsv.bool_op("@@")(either),
+                *VectorSearch.section_filter(section),
             )
             .order_by(func.ts_rank_cd(Chunk.content_tsv, either).desc(), Chunk.id)
             .limit(pool)
@@ -82,15 +85,20 @@ class HybridSearch:
         )
 
     async def rank(
-        self, session: AsyncSession, question: str, vector: list[float], pool: int
+        self,
+        session: AsyncSession,
+        question: str,
+        vector: list[float],
+        pool: int,
+        section: str | None = None,
     ) -> list[Row[ChunkRow]]:
         # The pool is never smaller than `k`, so a large `k` is not cut short by a small `RETRIEVAL_CANDIDATES`.
         size = max(pool, self._candidates)
         nearest = list(
-            (await session.execute(VectorSearch.statement(vector, size))).all()
+            (await session.execute(VectorSearch.statement(vector, size, section))).all()
         )
         keyword_ids = list(
-            (await session.execute(self.keyword_statement(question, size)))
+            (await session.execute(self.keyword_statement(question, size, section)))
             .scalars()
             .all()
         )
