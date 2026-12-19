@@ -189,6 +189,13 @@ class Settings(BaseSettings):
     rerank_url: str = "http://localhost:8081"
     # Seconds for one rerank call; 20 chunks took under 2 s on the development machine (R0 of RAG-6.2).
     rerank_timeout: float = Field(default=30, gt=0, le=300, allow_inf_nan=False)
+    # RAG-6.7 (ADR-144). Off is the baseline. On, the search takes a pool of `max(k, retrieval_mmr_candidates)` chunks and maximal marginal
+    # relevance picks `k` of them: `retrieval_mmr_lambda` weighs the place in the pool against the likeness to a chunk already picked
+    # (1 is the pool order, 0 is diversity only). Not together with `retrieval_rerank`: both reorder the pool (P2). Not in run 0's frozen
+    # list; stays off until measured.
+    retrieval_mmr: bool = False
+    retrieval_mmr_lambda: float = Field(default=0.5, ge=0, le=1, allow_inf_nan=False)
+    retrieval_mmr_candidates: int = Field(default=20, ge=1, le=100)
     # RAG-6.3 (ADR-137). Off is the baseline: the question is embedded once and no variant is asked of the chat model. On, the local
     # chat model writes `retrieval_multi_query_variants` rewordings, each is searched like the question (with the mode above) and the
     # rankings are fused. Not in the frozen list of run 0, so the default must stay off until a measured run says otherwise (P2).
@@ -321,6 +328,14 @@ class Settings(BaseSettings):
     def _require_overlap_below_size(self) -> Self:
         if self.chunk_overlap >= self.chunk_size:
             raise ValueError("chunk_overlap must be smaller than chunk_size")
+        return self
+
+    @model_validator(mode="after")
+    def _require_one_reordering(self) -> Self:
+        if self.retrieval_mmr and self.retrieval_rerank:
+            raise ValueError(
+                "retrieval_mmr and retrieval_rerank cannot both be on: switch one off"
+            )
         return self
 
     @model_validator(mode="after")

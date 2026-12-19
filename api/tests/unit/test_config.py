@@ -1001,3 +1001,42 @@ def test_self_query_with_another_planning_is_refused_and_both_are_named(
 
     assert "retrieval_self_query" in str(error.value)
     assert other in str(error.value)
+
+
+def test_mmr_is_off_by_default_so_the_baseline_search_is_unchanged() -> None:
+    settings = Settings()
+
+    assert (settings.retrieval_mmr, settings.retrieval_mmr_lambda) == (False, 0.5)
+    assert settings.retrieval_mmr_candidates == 20
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("RETRIEVAL_MMR_LAMBDA", "-0.1"),
+        ("RETRIEVAL_MMR_LAMBDA", "1.1"),
+        ("RETRIEVAL_MMR_LAMBDA", "nan"),
+        ("RETRIEVAL_MMR_CANDIDATES", "0"),
+        ("RETRIEVAL_MMR_CANDIDATES", "101"),
+    ],
+)
+def test_an_mmr_setting_outside_its_range_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError, match=name.lower()):
+        Settings()
+
+
+def test_mmr_with_reranking_is_refused_and_both_are_named(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RETRIEVAL_MMR", "true")
+    monkeypatch.setenv("RETRIEVAL_RERANK", "true")
+
+    with pytest.raises(ValidationError) as error:
+        Settings()
+
+    assert "retrieval_mmr" in str(error.value)
+    assert "retrieval_rerank" in str(error.value)

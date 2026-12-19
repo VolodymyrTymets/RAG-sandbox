@@ -1252,3 +1252,50 @@ async def test_self_query_embeds_the_question_once(
     ).search(QUESTION, 2)
 
     assert embeddings.calls == [QUESTION]
+
+
+async def test_mmr_picks_a_different_chunk_before_a_copy_of_the_first(
+    unseeded_session_factory: Factory,
+) -> None:
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    other = one_hot(1)
+    other[0] = 0.5
+    first = await add_chunk(unseeded_session_factory, document_id, 0, one_hot(0))
+    copy = await add_chunk(unseeded_session_factory, document_id, 1, one_hot(0, 2.0))
+    third = await add_chunk(unseeded_session_factory, document_id, 2, other)
+    plain = service(unseeded_session_factory, one_hot(0))
+    diverse = RetrievalService(
+        unseeded_session_factory,
+        FakeEmbeddings(one_hot(0)),
+        DIMENSION,
+        mmr_lambda=0.5,
+    )
+
+    without = await plain.search(QUESTION, 2)
+    found = await diverse.search(QUESTION, 2)
+
+    assert {chunk.chunk_id for chunk in without} == {first, copy}
+    assert [chunk.chunk_id for chunk in found] == [without[0].chunk_id, third]
+    # The distance is still the one to the question.
+    nearest = {c.chunk_id: c.distance for c in await plain.search(QUESTION, 3)}
+    assert found[1].distance == nearest[third]
+
+
+async def test_mmr_with_lambda_one_returns_what_the_plain_search_returns(
+    unseeded_session_factory: Factory,
+) -> None:
+    document_id = await add_document(unseeded_session_factory, "a.md")
+    for index in range(4):
+        await add_chunk(
+            unseeded_session_factory, document_id, index, one_hot(index % 2)
+        )
+    relevance_only = RetrievalService(
+        unseeded_session_factory,
+        FakeEmbeddings(one_hot(0)),
+        DIMENSION,
+        mmr_lambda=1.0,
+    )
+
+    plain = await service(unseeded_session_factory, one_hot(0)).search(QUESTION, 3)
+
+    assert await relevance_only.search(QUESTION, 3) == plain
