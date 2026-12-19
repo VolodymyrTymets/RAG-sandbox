@@ -36,8 +36,9 @@ class FusedPlanning:
             return rows
         rankings = [[row.id for row in rows]]
         for query in queries:
+            query_vector = vector if query.vector is None else query.vector
             ranked = await self._ranking.rank(
-                session, query.text, query.vector, pool, query.section
+                session, query.text, query_vector, pool, query.section
             )
             rankings.append([row.id for row in ranked])
         chosen = HybridSearch.fuse(rankings, pool, self._rrf_k)

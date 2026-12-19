@@ -36,7 +36,7 @@ class PlanningFactory:
         if extractor is not None:
             if sections is None:
                 raise ValueError("a section extractor needs a reader of the sections")
-            return SelfQueryPlanning(extractor, sections, embed, ranking, rrf_k)
+            return SelfQueryPlanning(extractor, sections, ranking, rrf_k)
         if hyde is None:
             return MultiQueryPlanning(expander, embed, ranking, rrf_k)
         return HydePlanning(hyde, embed, ranking, rrf_k)

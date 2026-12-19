@@ -116,19 +116,17 @@ async def read_sections() -> dict[str, list[str]]:
 
 async def test_self_query_plans_the_question_within_the_picked_section() -> None:
     extractor = FakeSectionExtractor("websockets")
-    planning = SelfQueryPlanning(
-        extractor, read_sections, fixed_embed, VectorSearch(), 60
-    )
+    planning = SelfQueryPlanning(extractor, read_sections, VectorSearch(), 60)
 
     queries = await planning.queries("a question")
 
-    assert queries == [QueryVector("a question", [0.5], "websockets")]
+    assert queries == [QueryVector("a question", None, "websockets")]
     assert extractor.calls == [("a question", await read_sections())]
 
 
 async def test_with_no_section_picked_self_query_plans_nothing() -> None:
     planning = SelfQueryPlanning(
-        FakeSectionExtractor(None), read_sections, fixed_embed, VectorSearch(), 60
+        FakeSectionExtractor(None), read_sections, VectorSearch(), 60
     )
 
     assert await planning.queries("a question") == []
@@ -136,9 +134,7 @@ async def test_with_no_section_picked_self_query_plans_nothing() -> None:
 
 async def test_a_section_that_cannot_be_picked_is_a_503() -> None:
     extractor = FakeSectionExtractor(error=SectionExtractionUnavailable())
-    planning = SelfQueryPlanning(
-        extractor, read_sections, fixed_embed, VectorSearch(), 60
-    )
+    planning = SelfQueryPlanning(extractor, read_sections, VectorSearch(), 60)
 
     with pytest.raises(ServiceUnavailableError):
         await planning.queries("a question")

@@ -18,7 +18,8 @@ class QueryVector(NamedTuple):
     """An extra query to search and its embedding: a wording of the question, a passage, or the question itself within a section."""
 
     text: str
-    vector: list[float]
+    # `None` is the question's own embedding, which the merge already holds: the same text is not embedded twice.
+    vector: list[float] | None
     # The top folder of the docs this query is searched in (self-query, ADR-143); `None` searches everything. It travels with the query
     # because a planner is shared between requests and keeps nothing of one.
     section: str | None = None

@@ -99,7 +99,8 @@ class SectionExtractor:
         self, question: str, sections: Mapping[str, Sequence[str]]
     ) -> str | None:
         """The section of `sections` the question points to, or `None`. With no section to choose from, no model is asked."""
-        names = sorted(name for name in sections if name != ROOT)
+        # A folder that happens to be called `none` could not be told from "no section", so it is not offered.
+        names = sorted(name for name in sections if name not in (ROOT, NO_SECTION))
         if not names:
             return None
         prompt = self.PROMPT.format(sections=self.listing(sections), question=question)

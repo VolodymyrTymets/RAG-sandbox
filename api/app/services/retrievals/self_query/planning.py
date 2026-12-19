@@ -21,7 +21,6 @@ class SelfQueryPlanning(FusedPlanning):
         self,
         extractor: SectionExtracting,
         sections: Callable[[], Awaitable[Mapping[str, Sequence[str]]]],
-        embed: Callable[[str], Awaitable[list[float]]],
         ranking: FirstStageSearch,
         rrf_k: int,
     ) -> None:
@@ -29,7 +28,6 @@ class SelfQueryPlanning(FusedPlanning):
         self._extractor = extractor
         # The service's read of the stored documents, so the sections cannot drift from what is searched.
         self._sections = sections
-        self._embed = embed
 
     @staticmethod
     def group_pages(paths: Sequence[str]) -> dict[str, list[str]]:
@@ -50,4 +48,4 @@ class SelfQueryPlanning(FusedPlanning):
             raise ServiceUnavailableError from error
         if section is None:
             return []
-        return [QueryVector(question, await self._embed(question), section)]
+        return [QueryVector(question, None, section)]

@@ -116,3 +116,13 @@ def test_the_setting_builds_an_extractor(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setenv("RETRIEVAL_SELF_QUERY", "true")
 
     assert SectionExtractor.from_settings(Settings()) is not None
+
+
+async def test_a_folder_called_none_is_not_offered_as_a_section() -> None:
+    model = FakeModel({"section": "none"})
+
+    await SectionExtractor(model.structured).extract(
+        QUESTION, {"none": ["a"], "cli": ["b"]}
+    )
+
+    assert model.schemas == [SectionExtractor.schema(["cli"])]

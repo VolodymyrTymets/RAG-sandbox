@@ -1226,3 +1226,29 @@ async def test_a_section_that_cannot_be_picked_is_a_503_with_no_fallback(
         await self_query_service(unseeded_session_factory, extractor).search(
             QUESTION, 2
         )
+
+
+class CountingEmbeddings(FakeEmbeddings):
+    def __init__(self, vector: list[float]) -> None:
+        super().__init__(vector)
+        self.calls: list[str] = []
+
+    async def aembed_query(self, text: str) -> list[float]:
+        self.calls.append(text)
+        return await super().aembed_query(text)
+
+
+async def test_self_query_embeds_the_question_once(
+    unseeded_session_factory: Factory,
+) -> None:
+    await add_two_sections(unseeded_session_factory)
+    embeddings = CountingEmbeddings(one_hot(0))
+
+    await RetrievalService(
+        unseeded_session_factory,
+        embeddings,
+        DIMENSION,
+        self_query=FakeSectionExtractor("inside"),
+    ).search(QUESTION, 2)
+
+    assert embeddings.calls == [QUESTION]

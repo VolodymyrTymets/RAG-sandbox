@@ -63,9 +63,13 @@ the log says `self-query: the chat model is down: ConnectError`. No sample quest
 AC8, `RETRIEVAL_HYDE` and `RETRIEVAL_SELF_QUERY` both true: boot fails, `retrieval_hyde and retrieval_self_query cannot both be on: switch one off`.
 `ollama ps`: one `qwen3:8b` (5.6 GB), one `bge-m3` (P4).
 
-## Checks
-`ruff check`, `ruff format --check` (359 files), `mypy` (355 files): clean. `pytest -m "not db and not redis"`: 1698 passed.
-`TEST_REDIS_URL= pytest -m "db or redis"`: 422 passed. `api/eval`, `openapi.json`, `uv.lock` and `pyproject.toml` are unchanged.
+## Self-review and final checks
+`code-reviewer`: 0 blocking. Fixed: self-query embedded the question a second time (a `QueryVector` with no vector now reuses the question's, so
+`SelfQueryPlanning` takes no `embed`, unlike the plan's signature); a folder named `none` is no longer offered as a section.
+After the fix: `ruff check`, `ruff format --check` (359 files), `mypy` (355 files) clean; `TEST_REDIS_URL= uv --directory api run pytest`: 2122 passed.
+A plain `pytest` fails here on the Redis tests only as far as seen: the test env points at Redis on localhost:6379, which is not running (RUNBOOK).
+Image rebuilt: the R0 lists are identical, and the live `/search` with self-query on gives the same top 5 for the WebSocket question as in R4.
+`api/eval`, `openapi.json`, `uv.lock` and `pyproject.toml` are unchanged.
 
 ## Not verified
 - No eval run: whether self-query helps is 6.6.a's measurement. The eval fixtures were not run.
