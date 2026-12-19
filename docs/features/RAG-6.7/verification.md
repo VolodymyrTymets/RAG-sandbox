@@ -58,3 +58,8 @@ No sample question text in the MMR container's logs (searched).
 - No eval run: whether MMR helps is RAG-6.7.a's measurement. The eval fixtures were not run.
 - AC7 (database down at the embedding read) is shown by the db test of the reader, not on the live stack.
 - MMR with multi-query, HyDE, self-query or `hybrid` was not run live with MMR on.
+
+## Self-review fixes
+`code-reviewer`: 0 blocking. Added the missing test of the `RETRIEVAL_MMR` to service mapping, reworded the eval header line ("candidates", not
+"pool") and added the glossary entry for the MMR candidate pool. After that: `mypy`, `ruff check`, `ruff format --check` (369 files) clean;
+`uv --directory api run pytest`: 2165 passed. The live `/search` and `/chat/stream` calls with MMR on were repeated, same results.

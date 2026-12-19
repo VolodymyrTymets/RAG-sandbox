@@ -15,7 +15,9 @@ from app.config import Settings
 from app.core.rerank import RerankerClient
 from app.dependencies import get_retrieval_service
 from app.services.retrievals.hyde.passage import PassageGenerating
+from app.services.retrievals.mmr.reranking import MmrReranking
 from app.services.retrievals.multi_query.query_expander import QueryExpanding
+from app.services.retrievals.reranking.cross_encoder import CrossEncoderReranking
 from app.services.retrievals.self_query.extractor import SectionExtracting
 from app.services.retrievals.service import RetrievalService
 
@@ -233,3 +235,23 @@ def test_a_setting_and_an_extractor_that_disagree_are_refused(
             None,
             self_query=extractor,
         )
+
+
+def test_with_mmr_off_the_default_lambda_does_not_switch_it_on() -> None:
+    service = get_retrieval_service(request_with_state(), Settings())
+
+    assert service.mmr_lambda is None
+    assert isinstance(service.reranking, CrossEncoderReranking)
+    assert service.reranking.pool(5) == 5
+
+
+def test_the_provider_passes_the_mmr_settings_on() -> None:
+    settings = Settings(
+        retrieval_mmr=True, retrieval_mmr_lambda=0.3, retrieval_mmr_candidates=30
+    )
+
+    service = get_retrieval_service(request_with_state(), settings)
+
+    assert service.mmr_lambda == 0.3
+    assert isinstance(service.reranking, MmrReranking)
+    assert service.reranking.pool(5) == 30

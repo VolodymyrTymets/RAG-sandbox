@@ -93,6 +93,6 @@ class RunSettingsBuilder:
             parts.append("self-query")
         if service.mmr_lambda is not None:
             parts.append(
-                f"MMR lambda={service.mmr_lambda} over a pool of {service.mmr_candidates}"
+                f"MMR lambda={service.mmr_lambda} with {service.mmr_candidates} candidates"
             )
         return " · ".join(parts)

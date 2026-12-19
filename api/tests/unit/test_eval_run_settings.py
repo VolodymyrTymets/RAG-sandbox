@@ -166,7 +166,7 @@ def test_an_mmr_service_is_recorded_with_its_lambda_and_pool() -> None:
         30,
     )
     assert RunSettingsBuilder.describe(mmr, None) == (
-        "retrieval vector · no reranker · MMR lambda=0.5 over a pool of 30"
+        "retrieval vector · no reranker · MMR lambda=0.5 with 30 candidates"
     )
 
 
