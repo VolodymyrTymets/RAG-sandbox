@@ -8,6 +8,7 @@ from app.config import Settings
 from app.schemas.eval.score_history import RunSettings
 from app.services.embedding.context_writer import (
     NUM_CTX,
+    NUM_PREDICT,
     PROMPT_VERSION,
     WINDOW_SIZE,
 )
@@ -41,6 +42,7 @@ class RunSettingsBuilder:
                 "context_prompt": PROMPT_VERSION,
                 "context_window": WINDOW_SIZE,
                 "context_num_ctx": NUM_CTX,
+                "context_num_predict": NUM_PREDICT,
             }
         if service.expander is not None:
             values |= {

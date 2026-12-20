@@ -205,7 +205,8 @@ def test_a_contextual_service_is_recorded_with_how_the_contexts_were_written() -
         settings.context_prompt,
         settings.context_window,
         settings.context_num_ctx,
-    ) == (True, 1, 40_000, 16_384)
+        settings.context_num_predict,
+    ) == (True, 1, 40_000, 16_384, 150)
     assert RunSettingsBuilder.describe(contextual, None) == (
         "retrieval vector · no reranker · contextual (prompt 1)"
     )

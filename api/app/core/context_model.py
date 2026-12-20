@@ -108,7 +108,8 @@ class ContextModel:
         except httpx.HTTPStatusError as error:
             # The status only: the body and the request can hold text of the docs (rule D8).
             status = error.response.status_code
-            if status == httpx.codes.BAD_REQUEST:
+            # Only a chat call carries a prompt: a 400 of the unload call is not about its length.
+            if status == httpx.codes.BAD_REQUEST and path == "/api/chat":
                 raise ContextPromptTooLong(
                     f"Ollama refused the prompt (HTTP 400): it does not fit num_ctx={self._num_ctx}"
                 ) from error

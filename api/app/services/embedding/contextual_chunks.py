@@ -22,6 +22,8 @@ from app.core.health import DEPENDENCY_ERRORS
 from app.models import Chunk, ChunkContext, Document
 from app.services.embedding.context_cache import ContextCache
 from app.services.embedding.context_writer import (
+    NUM_CTX,
+    NUM_PREDICT,
     PROMPT_VERSION,
     WINDOW_SIZE,
     BlankContextError,
@@ -160,6 +162,8 @@ class ContextualChunkBuilder:
                 prompt_version=PROMPT_VERSION,
                 window_size=WINDOW_SIZE,
                 window_start=window.start,
+                num_ctx=NUM_CTX,
+                num_predict=NUM_PREDICT,
                 content_hash=content_hash,
                 chunk=row.content,
             )
@@ -187,9 +191,14 @@ class ContextualChunkBuilder:
         return stored, written, places.missed
 
     def _read(self, source_path: str, content_hash: str) -> str:
+        # The same check as the consumer's (`DocumentConsumerService._load`): a path that leads out of the folder is not read.
+        root = self._corpus_dir.resolve()
         try:
-            data = (self._corpus_dir / source_path).read_bytes()
-        except OSError as error:
+            path = (root / source_path).resolve()
+            if not path.is_relative_to(root):
+                raise ContextBuildError(f"{source_path} is outside the corpus folder")
+            data = path.read_bytes()
+        except (OSError, ValueError) as error:
             raise ContextBuildError(
                 f"{source_path} cannot be read ({type(error).__name__})"
             ) from error

@@ -64,6 +64,7 @@ TECHNIQUE_KEYS = (
     "context_prompt",
     "context_window",
     "context_num_ctx",
+    "context_num_predict",
 )
 
 
@@ -105,11 +106,12 @@ class RunSettings(_Strict):
     small_to_big: bool = False
     child_chunk_size: Annotated[int, Field(ge=1)] | None = None
     child_chunk_overlap: Annotated[int, Field(ge=0)] | None = None
-    # RAG-6.9 (ADR-146): the prompt version, the window and the model context the contexts of the run were written with.
+    # RAG-6.9 (ADR-146): the prompt version, the window and the model limits the contexts of the run were written with.
     contextual: bool = False
     context_prompt: Annotated[int, Field(ge=1)] | None = None
     context_window: Annotated[int, Field(ge=1)] | None = None
     context_num_ctx: Annotated[int, Field(ge=1)] | None = None
+    context_num_predict: Annotated[int, Field(ge=1)] | None = None
 
     @model_validator(mode="after")
     def _only_what_applies_is_set(self) -> Self:
@@ -133,6 +135,7 @@ class RunSettings(_Strict):
             "context_prompt": self.context_prompt,
             "context_window": self.context_window,
             "context_num_ctx": self.context_num_ctx,
+            "context_num_predict": self.context_num_predict,
         }
         for applies, group in (
             (self.retrieval_mode == "hybrid", hybrid),

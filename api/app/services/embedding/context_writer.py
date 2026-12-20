@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from app.core.context_model import ContextCompleting
 
-# Raise it whenever the prompt or the request body (`core/context_model.py`: temperature, thinking) changes.
+# Raise it whenever the prompt or the fixed part of the request body (`core/context_model.py`: temperature, thinking) changes.
 PROMPT_VERSION = 1
 # Characters of a file the model sees; a shorter file is shown whole.
 WINDOW_SIZE = 40_000

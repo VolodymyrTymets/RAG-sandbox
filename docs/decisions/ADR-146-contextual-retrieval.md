@@ -23,10 +23,10 @@ Contextual retrieval puts a short context, written from the whole file, in front
   without an error, and only the request field `truncate: false` turns that into a 400 (seen on Ollama 0.40.24). `ChatOllama` has no such field.
 - **The model is unloaded when the build moves to another window** (`keep_alive: 0`). The model server keeps earlier prompt states in RAM, up to
   8 GB beside the 7 GB model, and the build swapped (R0: 15.1 GB footprint). The request API has no option to limit that cache.
-- **Contexts are cached** in `api/assets/contexts/contexts.jsonl` (git-ignored), keyed by model, prompt version, window size and start, file hash
-  and chunk text. The eval builds its own database from the cache only and fails on a miss: it never writes contexts itself.
+- **Contexts are cached** in `api/assets/contexts/contexts.jsonl` (git-ignored), keyed by model, prompt version, window size and start, `num_ctx`,
+  `num_predict`, file hash and chunk text. The eval builds its own database from the cache only and fails on a miss: it never writes contexts itself.
 - **The window, `num_ctx` and the prompt are constants**, not settings, unlike `CHILD_CHUNK_SIZE`: a cached context is only valid for the values it
-  was written with. A run records them (`context_prompt`, `context_window`, `context_num_ctx`).
+  was written with. A run records them (`context_prompt`, `context_window`, `context_num_ctx`, `context_num_predict`).
 - **A live chunk without a row is a 503** that names the command. **Off by default** (`RETRIEVAL_CONTEXTUAL`), refused with small-to-big.
 
 ## Rejected alternatives

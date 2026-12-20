@@ -28,6 +28,7 @@ CONTEXTUAL = {
     "context_prompt": 1,
     "context_window": 40_000,
     "context_num_ctx": 16_384,
+    "context_num_predict": 150,
 }
 
 
@@ -59,6 +60,7 @@ def test_settings_without_a_technique_have_run_0s_values() -> None:
         "context_prompt": None,
         "context_window": None,
         "context_num_ctx": None,
+        "context_num_predict": None,
     }
 
 
@@ -228,7 +230,8 @@ def test_a_run_with_mmr_and_reranking_is_refused() -> None:
 
 
 @pytest.mark.parametrize(
-    "missing", ["context_prompt", "context_window", "context_num_ctx"]
+    "missing",
+    ["context_prompt", "context_window", "context_num_ctx", "context_num_predict"],
 )
 def test_a_contextual_run_without_one_of_its_settings_is_refused(missing: str) -> None:
     with pytest.raises(ValueError, match=f"{missing} is required"):

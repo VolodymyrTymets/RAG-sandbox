@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from utils.documents import FakeEmbeddings
 
@@ -253,3 +253,16 @@ async def test_the_model_is_unloaded_only_when_the_window_changes(
     await builder(factory, tmp_path, model).build()
 
     assert model.unloads == [2, 3]
+
+
+async def test_a_stored_path_that_leads_out_of_the_corpus_is_not_read(
+    factory: Factory, tmp_path: Path
+) -> None:
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    await add_file(factory, tmp_path, "secret", path="outside.md")
+    async with factory() as session, session.begin():
+        await session.execute(update(Document).values(source_path="../outside.md"))
+
+    with pytest.raises(ContextBuildError, match="outside the corpus"):
+        await builder(factory, corpus, Model()).build()

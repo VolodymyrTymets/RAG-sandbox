@@ -28,14 +28,17 @@ Run on 2026-12-20 on the development machine (16 GB), host Ollama 0.40.24, dev s
 | `uv --directory api run mypy` | `Success: no issues found in 392 source files` |
 | `uv --directory api run ruff check .` | `All checks passed!` |
 | `uv --directory api run ruff format --check .` | `396 files already formatted` |
-| `TEST_REDIS_URL= uv --directory api run pytest tests/unit` | `1572 passed` |
-| `TEST_REDIS_URL= uv --directory api run pytest tests/integration` | `628 passed` |
-| `TEST_REDIS_URL= uv --directory api run pytest tests/e2e` | `63 passed` |
+| `TEST_REDIS_URL= uv --directory api run pytest` | `2267 passed` |
 
 `TEST_REDIS_URL=` because the local test env file points at `localhost:6379`, where nothing runs (RUNBOOK).
 
+## Review
+`code-reviewer` on the diff: 0 blocking, 1 should-fix, 3 nits, all four fixed (`num_ctx` and `num_predict` in the cache key and the run settings; a
+400 of the unload call is no longer read as a long prompt; the corpus path check of the consumer; a test of the default keyword statement). The key
+changed, so the rows of the earlier live runs were soft-deleted; after it the AC5 check gave the same result and a short build wrote 11 contexts.
+
 ## Not verified
-- **The full build.** 73 of 6489 chunks are built. Its real duration, and memory over many windows, are not measured.
+- **The full build.** No live row is in the dev database after the key change (84 contexts are cached, 11 of them under the current key). Its real duration, and memory over many windows, are not measured.
 - **Search and chat with the setting on over a fully built corpus** (R3): needs the full build. Covered by the integration tests only.
 - **The eval wiring run** (R4, `test_eval_search.py` with the setting on): needs the full cache.
 - Retrieval quality: RAG-6.9.a.

@@ -73,6 +73,11 @@ async def test_a_refused_prompt_is_its_own_error_and_keeps_the_text_out() -> Non
     assert "secret" not in str(raised.value)
 
 
+async def test_a_refused_unload_is_not_read_as_a_long_prompt() -> None:
+    with pytest.raises(ContextModelUnavailable, match="HTTP 400"):
+        await model(replying(400, {})).unload()
+
+
 async def test_a_server_error_or_no_connection_is_unavailable() -> None:
     def refused(_request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("no")

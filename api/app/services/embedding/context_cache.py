@@ -33,10 +33,21 @@ class ContextCache:
         prompt_version: int,
         window_size: int,
         window_start: int,
+        num_ctx: int,
+        num_predict: int,
         content_hash: str,
         chunk: str,
     ) -> str:
-        parts = [model, prompt_version, window_size, window_start, content_hash, chunk]
+        parts = [
+            model,
+            prompt_version,
+            window_size,
+            window_start,
+            num_ctx,
+            num_predict,
+            content_hash,
+            chunk,
+        ]
         return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
     def get(self, key: str) -> str | None:

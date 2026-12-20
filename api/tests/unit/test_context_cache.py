@@ -11,6 +11,8 @@ def key(
     prompt_version: int = 1,
     window_size: int = 10,
     window_start: int = 0,
+    num_ctx: int = 100,
+    num_predict: int = 10,
     content_hash: str = "h",
     chunk: str = "c",
 ) -> str:
@@ -19,6 +21,8 @@ def key(
         prompt_version=prompt_version,
         window_size=window_size,
         window_start=window_start,
+        num_ctx=num_ctx,
+        num_predict=num_predict,
         content_hash=content_hash,
         chunk=chunk,
     )
@@ -30,11 +34,13 @@ def test_every_part_of_the_key_changes_it() -> None:
         key(prompt_version=2),
         key(window_size=11),
         key(window_start=10),
+        key(num_ctx=101),
+        key(num_predict=11),
         key(content_hash="i"),
         key(chunk="d"),
     ]
 
-    assert len({key(), *changed}) == 7
+    assert len({key(), *changed}) == 9
 
 
 def test_what_was_put_is_read_by_a_new_cache(tmp_path: Path) -> None:
