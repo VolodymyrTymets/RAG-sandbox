@@ -25,6 +25,7 @@ from utils.eval.preflight import RerankPreflight
 from utils.eval.progress import Progress
 from utils.eval.score_sheet import ScoreSheet, current_commit
 
+from app.cli.build_child_chunks import run_build
 from app.config import Settings
 from app.core.db import create_engine, create_session_factory
 from app.core.llm import create_embeddings, forbid_cloud_tracing
@@ -197,6 +198,11 @@ def ingested_settings(
 
     summary = asyncio.run(ingest_corpus(settings, create_embeddings(settings), on_file))
     progress.phase(f"ingestion: done, {summary.chunks} chunks stored")
+    if settings.retrieval_small_to_big:
+        progress.phase("child chunks: building")
+        status = asyncio.run(run_build(settings, create_embeddings(settings)))
+        assert status == 0, "the child chunks could not be built"
+        progress.phase("child chunks: built")
     return settings
 
 

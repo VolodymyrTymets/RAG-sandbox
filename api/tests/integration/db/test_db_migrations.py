@@ -30,6 +30,9 @@ DATABASE_PREFIX = "rag_migrations_"
 FOREIGN_TABLES = {"alembic_version"}
 CHAT_TABLES = {"chat_sessions", "chat_messages", "chat_message_sources"}
 FTS_INDEX = "chunks_content_tsv_idx"
+# What revision 0005 adds (RAG-6.8): every name of its table starts with the table's.
+CHILD_TABLE = "chunk_children"
+CHILD_PREFIX = f"{CHILD_TABLE}_"
 
 
 @dataclass
@@ -144,7 +147,7 @@ async def test_upgrade_records_the_revision_and_installs_vector_only(
     extensions = await column(migrated.engine, "select extname from pg_extension")
 
     assert "vector" in extensions
-    assert versions == ["0004_chunks_fts"]  # WHY: RAG-6.1 fourth revision
+    assert versions == ["0005_chunk_children"]  # WHY: RAG-6.8 fifth revision
     assert "postgis" not in extensions
 
 
@@ -226,12 +229,13 @@ async def test_stepping_down_to_the_first_revision_keeps_its_tables_and_rows(
         "chat_sessions",
         "chat_messages",
         "chat_message_sources",
+        CHILD_TABLE,  # WHY: RAG-6.8 fifth revision
     }
     assert after["enums"] == with_new["enums"]
     assert after["indexes"] == {
         name
         for name in with_new["indexes"]
-        if not name.startswith(("documents_", "chunks_", "chat_"))
+        if not name.startswith(("documents_", "chunks_", "chat_", CHILD_PREFIX))
     }
     assert accounts == ["kept"]
     assert versions == ["0001_init"]
@@ -270,16 +274,19 @@ async def test_stepping_down_to_0002_drops_only_the_chat_tables_and_keeps_rows(
 
     after = await schema_objects(migrated.engine)
     versions = await column(migrated.engine, "select version_num from alembic_version")
-    assert after["tables"] == with_chat["tables"] - CHAT_TABLES
+    # WHY: RAG-6.8 fifth revision. `chunk_children`, its indexes and its foreign key go with the step down too.
+    assert after["tables"] == with_chat["tables"] - CHAT_TABLES - {CHILD_TABLE}
     assert after["enums"] == with_chat["enums"]
     # WHY: RAG-6.1 fourth revision. Head also holds `chunks_content_tsv_idx`, which goes with the step down past 0004.
     assert after["indexes"] == {
         name
         for name in with_chat["indexes"]
-        if not name.startswith("chat_") and name != FTS_INDEX
+        if not name.startswith(("chat_", CHILD_PREFIX)) and name != FTS_INDEX
     }
     assert after["foreign_keys"] == {
-        name for name in with_chat["foreign_keys"] if not name.startswith("chat_")
+        name
+        for name in with_chat["foreign_keys"]
+        if not name.startswith(("chat_", CHILD_PREFIX))
     }
     assert await column(migrated.engine, 'select id from "Account"') == ["kept"]
     assert await column(migrated.engine, "select id from documents") == ["doc"]
@@ -370,8 +377,13 @@ async def test_stepping_down_to_0003_drops_the_column_and_the_index_and_keeps_ro
         migrated.engine,
         "select column_name from information_schema.columns where table_name = 'chunks'",
     )
-    assert after["indexes"] == with_fts["indexes"] - {FTS_INDEX}
-    assert after["tables"] == with_fts["tables"]
+    # WHY: RAG-6.8 fifth revision. `chunk_children` is above 0003 too.
+    assert after["indexes"] == {
+        name
+        for name in with_fts["indexes"]
+        if name != FTS_INDEX and not name.startswith(CHILD_PREFIX)
+    }
+    assert after["tables"] == with_fts["tables"] - {CHILD_TABLE}
     assert "content_tsv" not in columns
     assert await column(migrated.engine, "select id from chunks") == ["chunk"]
 

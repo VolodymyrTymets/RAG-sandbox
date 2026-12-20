@@ -5,7 +5,7 @@ model generates, and a request session stays open until the stream ends, so it w
 This departs from "a service is a class over an `AsyncSession`", as `HealthService` does (ADR-110).
 
 It embeds the question and runs the stages that are enabled: the first-stage search (`hybrid_search/`: `vector`, the baseline of run 0, or
-`hybrid`, ADR-134), query planning (`multi_query/`: ADR-137, `hyde/`: ADR-142, or `self_query/`: ADR-143) and reranking (`reranking/`:
+`hybrid`, ADR-134; `small_to_big/`, ADR-145, changes what its vector ranking reads), query planning (`multi_query/`: ADR-137, `hyde/`: ADR-142, or `self_query/`: ADR-143) and reranking (`reranking/`:
 ADR-135, or `mmr/`: ADR-144).
 """
 
@@ -64,6 +64,7 @@ class RetrievalService:
         self_query: SectionExtracting | None = None,
         mmr_lambda: float | None = None,
         mmr_candidates: int = 20,
+        small_to_big: bool = False,
     ) -> None:
         self._session_factory = session_factory
         self._embeddings = embeddings
@@ -71,7 +72,11 @@ class RetrievalService:
         self._dimension = dimension
         # `RETRIEVAL_MODE`, `RETRIEVAL_RRF_K` and `RETRIEVAL_CANDIDATES` (ADR-134). The defaults are the baseline.
         self._mode = mode
-        self._first_stage = SearchFactory.create(mode, candidates, rrf_k)
+        # `RETRIEVAL_SMALL_TO_BIG` (ADR-145). Off is the baseline: the chunks' own embeddings are ranked.
+        self._small_to_big = small_to_big
+        self._first_stage = SearchFactory.create(
+            mode, candidates, rrf_k, small_to_big=small_to_big
+        )
         self._rrf_k = rrf_k
         self._candidates = candidates
         # `RETRIEVAL_RERANK` and `RETRIEVAL_RERANK_CANDIDATES` (ADR-135). No reranker is the baseline: nothing below changes.
@@ -153,6 +158,7 @@ class RetrievalService:
             if settings.retrieval_mmr
             else None,
             mmr_candidates=settings.retrieval_mmr_candidates,
+            small_to_big=settings.retrieval_small_to_big,
         )
 
     @property
@@ -190,6 +196,10 @@ class RetrievalService:
     @property
     def mmr_candidates(self) -> int:
         return self._mmr_candidates
+
+    @property
+    def small_to_big(self) -> bool:
+        return self._small_to_big
 
     @property
     def expander(self) -> QueryExpanding | None:

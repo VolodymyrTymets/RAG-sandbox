@@ -189,6 +189,9 @@ class Settings(BaseSettings):
     rerank_url: str = "http://localhost:8081"
     # Seconds for one rerank call; 20 chunks took under 2 s on the development machine (R0 of RAG-6.2).
     rerank_timeout: float = Field(default=30, gt=0, le=300, allow_inf_nan=False)
+    # RAG-6.8 (ADR-145). Off is the baseline. On, the vector ranking matches the child chunks and returns the chunks they were cut from; needs
+    # `--build-child-chunks` first, else every search is a 503. Not in run 0's frozen list; stays off until measured.
+    retrieval_small_to_big: bool = False
     # RAG-6.7 (ADR-144). Off is the baseline. On, the search takes a pool of `max(k, retrieval_mmr_candidates)` chunks and maximal marginal
     # relevance picks `k` of them: `retrieval_mmr_lambda` weighs the place in the pool against the likeness to a chunk already picked
     # (1 is the pool order, 0 is diversity only). Not together with `retrieval_rerank`: both reorder the pool (P2). Not in run 0's frozen
@@ -279,6 +282,10 @@ class Settings(BaseSettings):
     # these values (P2), so they are settings and not a library default. Overlap 0 is allowed: "no overlap" is a run too.
     chunk_size: int = Field(default=1000, gt=0)
     chunk_overlap: int = Field(default=200, ge=0)
+    # RAG-6.8 (ADR-145). The length and overlap in characters of the child chunks `--build-child-chunks` cuts from each chunk. Read when they
+    # are built: another value needs `chunk_children` emptied by hand. Not in run 0's frozen list.
+    child_chunk_size: int = Field(default=300, gt=0)
+    child_chunk_overlap: int = Field(default=50, ge=0)
     # RAG-3.4. How many chunks go to Ollama in one embedding call. It changes speed and memory, not the vectors.
     embedding_batch_size: int = Field(default=32, ge=1)
 
@@ -328,6 +335,10 @@ class Settings(BaseSettings):
     def _require_overlap_below_size(self) -> Self:
         if self.chunk_overlap >= self.chunk_size:
             raise ValueError("chunk_overlap must be smaller than chunk_size")
+        if self.child_chunk_overlap >= self.child_chunk_size:
+            raise ValueError(
+                "child_chunk_overlap must be smaller than child_chunk_size"
+            )
         return self
 
     @model_validator(mode="after")

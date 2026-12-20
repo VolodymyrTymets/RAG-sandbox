@@ -18,6 +18,11 @@ MULTI_QUERY = {"multi_query": True, "multi_query_variants": 3}
 HYDE = {"hyde": True}
 SELF_QUERY = {"self_query": True}
 MMR = {"mmr": True, "mmr_lambda": 0.5, "mmr_candidates": 20}
+SMALL_TO_BIG = {
+    "small_to_big": True,
+    "child_chunk_size": 300,
+    "child_chunk_overlap": 50,
+}
 
 
 def with_(**changes: object) -> RunSettings:
@@ -41,6 +46,9 @@ def test_settings_without_a_technique_have_run_0s_values() -> None:
         "mmr": False,
         "mmr_lambda": None,
         "mmr_candidates": None,
+        "small_to_big": False,
+        "child_chunk_size": None,
+        "child_chunk_overlap": None,
     }
 
 
@@ -61,17 +69,23 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
         (HYDE, {"hyde"}),
         (SELF_QUERY, {"self_query"}),
         (MMR, {"mmr", "mmr_lambda", "mmr_candidates"}),
+        (SMALL_TO_BIG, set(SMALL_TO_BIG)),
         (
             {**HYBRID, **RERANKED},
             set(TECHNIQUE_KEYS)
             - set(MULTI_QUERY)
             - set(HYDE)
             - set(SELF_QUERY)
-            - set(MMR),
+            - set(MMR)
+            - set(SMALL_TO_BIG),
         ),
         (
             {**HYBRID, **RERANKED, **MULTI_QUERY},
-            set(TECHNIQUE_KEYS) - set(HYDE) - set(SELF_QUERY) - set(MMR),
+            set(TECHNIQUE_KEYS)
+            - set(HYDE)
+            - set(SELF_QUERY)
+            - set(MMR)
+            - set(SMALL_TO_BIG),
         ),
     ],
     ids=[
@@ -81,6 +95,7 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
         "hyde",
         "self-query",
         "mmr",
+        "small-to-big",
         "hybrid and reranked",
         "all three",
     ],

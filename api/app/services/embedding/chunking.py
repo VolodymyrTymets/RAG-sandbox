@@ -38,7 +38,7 @@ class ChunkDraft:
     content: str
 
 
-def _only_headings(content: str) -> bool:
+def only_headings(content: str) -> bool:
     # With the heading kept in the text, a section that has no text of its own comes out as heading lines alone. Such a
     # piece says nothing its path does not, and an embedding of it would match any question about the topic.
     return all(
@@ -69,7 +69,7 @@ class MarkdownChunker:
         drafts: list[ChunkDraft] = []
         for piece in pieces:
             content = piece.page_content.strip()
-            if not content or _only_headings(content):
+            if not content or only_headings(content):
                 continue
             headings = tuple(
                 piece.metadata[key] for key in _HEADER_KEYS if key in piece.metadata

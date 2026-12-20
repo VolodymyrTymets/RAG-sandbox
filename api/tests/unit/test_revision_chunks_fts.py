@@ -48,14 +48,14 @@ def chunks_table() -> Table:
     return Base.metadata.tables["chunks"]
 
 
-def test_the_revision_follows_the_chat_one_and_is_the_head() -> None:
+def test_the_revision_follows_the_chat_one() -> None:
     script = ScriptDirectory.from_config(Config(str(ALEMBIC_INI)))
 
     revision = script.get_revision("0004_chunks_fts")
 
     assert revision is not None
     assert revision.down_revision == "0003_chat"
-    assert script.get_heads() == ["0004_chunks_fts"]
+    # WHY: RAG-6.8 adds revision 0005; the head is asserted in test_revision_chunk_children.py.
 
 
 def test_the_docstring_carries_the_rollback_note() -> None:

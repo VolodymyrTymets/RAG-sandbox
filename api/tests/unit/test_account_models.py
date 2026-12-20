@@ -187,6 +187,14 @@ FOREIGN_KEYS = {
         "RESTRICT",
         "CASCADE",
     ),
+    # WHY: RAG-6.8 extends the closed set with the child chunks' foreign key.
+    "chunk_children_parent_id_fkey": (
+        "chunk_children",
+        "parent_id",
+        "chunks",
+        "RESTRICT",
+        "CASCADE",
+    ),
 }
 
 

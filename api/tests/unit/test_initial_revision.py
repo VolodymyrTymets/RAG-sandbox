@@ -33,6 +33,7 @@ LATER_TABLES = {
     "chat_sessions",
     "chat_messages",
     "chat_message_sources",
+    "chunk_children",  # WHY: RAG-6.8 fifth revision
 }
 
 
@@ -72,7 +73,7 @@ def test_the_initial_revision_is_the_root_of_the_history() -> None:
     script = ScriptDirectory.from_config(Config(str(ALEMBIC_INI)))
 
     assert script.get_bases() == ["0001_init"]
-    assert script.get_heads() == ["0004_chunks_fts"]  # WHY: RAG-6.1 fourth revision
+    assert script.get_heads() == ["0005_chunk_children"]  # WHY: RAG-6.8 fifth revision
     revision = script.get_revision("0001_init")
     assert revision is not None
     assert revision.down_revision is None
