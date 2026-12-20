@@ -44,3 +44,6 @@ until the command is run again.
 
 ## Revisit when
 RAG-6.8.a has its numbers, or chunking changes (6.9), which makes the children stale.
+
+Measured (RAG-6.8.a, 2026-12-20): dropped. Against hybrid, 3 runs each, recall@5 0.7833 vs 0.8583 and MRR@5 0.6379 vs 0.6332. It stays off
+(`docs/features/RAG-6.8.a/verification.md`).
