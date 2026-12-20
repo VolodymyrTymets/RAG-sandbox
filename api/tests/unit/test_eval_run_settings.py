@@ -194,3 +194,24 @@ def test_a_service_without_small_to_big_leaves_its_keys_out_of_the_file() -> Non
     assert not {"small_to_big", "child_chunk_size", "child_chunk_overlap"} & set(
         written
     )
+
+
+def test_a_contextual_service_is_recorded_with_how_the_contexts_were_written() -> None:
+    contextual = service(contextual=True)
+    settings = build(contextual)
+
+    assert (
+        settings.contextual,
+        settings.context_prompt,
+        settings.context_window,
+        settings.context_num_ctx,
+    ) == (True, 1, 40_000, 16_384)
+    assert RunSettingsBuilder.describe(contextual, None) == (
+        "retrieval vector · no reranker · contextual (prompt 1)"
+    )
+
+
+def test_a_service_without_contextual_leaves_its_keys_out_of_the_file() -> None:
+    written = build(service()).model_dump(mode="json")
+
+    assert not [name for name in written if name.startswith("context")]

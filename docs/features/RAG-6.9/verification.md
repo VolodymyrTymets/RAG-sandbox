@@ -1,0 +1,41 @@
+# RAG-6.9 — verification
+
+Run on 2026-12-20 on the development machine (16 GB), host Ollama 0.40.24, dev stack (193 live documents, 6489 live chunks).
+
+## R0: experiment before code
+- **Locating chunks:** an exact substring search missed 2270 of 6489 chunks (35%), because the chunker strips line indentation. Ignoring
+  whitespace on both sides: **0 not located**, 31 files over 40,000 characters included. The gate was 2%.
+- **Loop of 100 chunks** (context call, then embedding, same request body as `core/context_model.py`, stack up): 100 × HTTP 200, `done_reason`
+  `stop`. Warm call median 4.0 s, mean 4.12 s, max 6.6 s; embedding 0.12 s, so the prompt prefix survives the interleaving. First call of a
+  window 14 to 75 s (2,000 to 11,200 prompt tokens). 40,000 characters was at most 11,251 tokens in the sample, under `num_ctx` 16384.
+- **Estimate for one build:** 9.6 hours (238 windows). The gate was 14 hours.
+- **Contexts read (20):** specific to their chunk and right about the file. One held a stray non-English word.
+- **Memory, the one surprise:** swap grew from 3.5 GB to 14.0 GB. The model server's prompt cache reached 8086 MiB beside the model (footprint
+  15.1 GB). Fixed by unloading the model when the window changes (ADR-146); after it the server logs `cache state: 0 prompts, 0.000 MiB`.
+
+## Live checks
+| Check | Result |
+|-------|--------|
+| migration on the dev database | `alembic_version` = `0006_chunk_contexts`; `\d chunk_contexts` shows the columns, both indexes and the FK |
+| AC1: chunk ids of the 5 RAG-3.6 questions in `vector`, `hybrid`, `hybrid` + self-query, before and after, setting off | identical |
+| AC5: `--build-contextual-chunks` with `num_ctx` patched to 512 | exit 1, `ai/agents.md: Ollama refused the prompt (HTTP 400): it does not fit num_ctx=512`; no cache file written |
+| AC8: search with `RETRIEVAL_CONTEXTUAL=true` and no rows | 503 `ServiceUnavailableError`; log `chunks without a context: run ...--build-contextual-chunks` |
+| AC3: the build killed after 200 s, started again, killed after 150 s | first: 29 rows, 40 cached; second: 73 rows, 73 cache lines, all distinct (the 11 cached ones were not written again) |
+
+## Tests and static checks
+| Command | Output |
+|---------|--------|
+| `uv --directory api run mypy` | `Success: no issues found in 392 source files` |
+| `uv --directory api run ruff check .` | `All checks passed!` |
+| `uv --directory api run ruff format --check .` | `396 files already formatted` |
+| `TEST_REDIS_URL= uv --directory api run pytest tests/unit` | `1572 passed` |
+| `TEST_REDIS_URL= uv --directory api run pytest tests/integration` | `628 passed` |
+| `TEST_REDIS_URL= uv --directory api run pytest tests/e2e` | `63 passed` |
+
+`TEST_REDIS_URL=` because the local test env file points at `localhost:6379`, where nothing runs (RUNBOOK).
+
+## Not verified
+- **The full build.** 73 of 6489 chunks are built. Its real duration, and memory over many windows, are not measured.
+- **Search and chat with the setting on over a fully built corpus** (R3): needs the full build. Covered by the integration tests only.
+- **The eval wiring run** (R4, `test_eval_search.py` with the setting on): needs the full cache.
+- Retrieval quality: RAG-6.9.a.

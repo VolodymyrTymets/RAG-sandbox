@@ -26,6 +26,7 @@ from utils.eval.progress import Progress
 from utils.eval.score_sheet import ScoreSheet, current_commit
 
 from app.cli.build_child_chunks import run_build
+from app.cli.build_contextual_chunks import run_build as run_context_build
 from app.config import Settings
 from app.core.db import create_engine, create_session_factory
 from app.core.llm import create_embeddings, forbid_cloud_tracing
@@ -203,6 +204,14 @@ def ingested_settings(
         status = asyncio.run(run_build(settings, create_embeddings(settings)))
         assert status == 0, "the child chunks could not be built"
         progress.phase("child chunks: built")
+    if settings.retrieval_contextual:
+        # From the cache only (ADR-146): an eval run never writes contexts itself, which would take hours and word them anew.
+        progress.phase("contextual chunks: building from the context cache")
+        status = asyncio.run(
+            run_context_build(settings, create_embeddings(settings), cache_only=True)
+        )
+        assert status == 0, "the contextual chunks could not be built from the cache"
+        progress.phase("contextual chunks: built")
     return settings
 
 
