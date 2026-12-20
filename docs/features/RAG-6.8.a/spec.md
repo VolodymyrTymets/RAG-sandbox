@@ -32,12 +32,12 @@ the three control runs.
 - precision@5 is reported and does not decide (ADR-128). Children return each parent once, so it cannot rise by repeating a source.
 
 ## Acceptance criteria
-- [ ] AC1 Three hybrid runs and three hybrid + small-to-big runs on one commit, each scoring 40 answerable cases; the technique's header names
+- [x] AC1 Three hybrid runs and three hybrid + small-to-big runs on one commit, each scoring 40 answerable cases; the technique's header names
   `small-to-big` and its log says the children were built, the control's do neither.
-- [ ] AC2 `verification.md` holds the commit, commands, headers, all scores, means, spread, miss lists, the cases that changed, durations,
+- [x] AC2 `verification.md` holds the commit, commands, headers, all scores, means, spread, miss lists, the cases that changed, durations,
   the verdict and what was not verified.
-- [ ] AC3 `EVALUATION.md` has the small-to-big row in "What really works" and its "Built, not measured" line replaced.
-- [ ] AC4 `api/` is unchanged against the 6.8 branch, `api/eval/` included.
+- [x] AC3 `EVALUATION.md` has the small-to-big row in "What really works" and its "Built, not measured" line replaced.
+- [x] AC4 `api/` is unchanged against the 6.8 branch, `api/eval/` included.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |
