@@ -135,6 +135,10 @@ INDEX_DEFINITIONS = {
     # WHY: RAG-6.8 fifth revision.
     "chunk_children_pkey": "CREATE UNIQUE INDEX chunk_children_pkey ON chunk_children USING btree (id)",
     "chunk_children_parent_id_idx": "CREATE INDEX chunk_children_parent_id_idx ON chunk_children USING btree (parent_id)",
+    # WHY: RAG-6.9 sixth revision.
+    "chunk_contexts_pkey": "CREATE UNIQUE INDEX chunk_contexts_pkey ON chunk_contexts USING btree (id)",
+    "chunk_contexts_chunk_id_key": "CREATE UNIQUE INDEX chunk_contexts_chunk_id_key ON chunk_contexts USING btree (chunk_id) WHERE (NOT deleted)",
+    "chunk_contexts_content_tsv_idx": "CREATE INDEX chunk_contexts_content_tsv_idx ON chunk_contexts USING gin (content_tsv)",
 }
 
 # pg_constraint codes: r = RESTRICT, c = CASCADE, n = SET NULL.
@@ -156,6 +160,7 @@ FOREIGN_KEY_ACTIONS = {
     "chat_message_sources_message_id_fkey": ("r", "c"),
     "chat_message_sources_chunk_id_fkey": ("r", "c"),
     "chunk_children_parent_id_fkey": ("r", "c"),
+    "chunk_contexts_chunk_id_fkey": ("r", "c"),
 }
 
 

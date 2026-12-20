@@ -195,6 +195,14 @@ FOREIGN_KEYS = {
         "RESTRICT",
         "CASCADE",
     ),
+    # WHY: RAG-6.9 extends the closed set with the chunk contexts' foreign key.
+    "chunk_contexts_chunk_id_fkey": (
+        "chunk_contexts",
+        "chunk_id",
+        "chunks",
+        "RESTRICT",
+        "CASCADE",
+    ),
 }
 
 
