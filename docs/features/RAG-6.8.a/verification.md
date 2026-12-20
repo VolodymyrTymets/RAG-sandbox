@@ -45,7 +45,8 @@ Moves in or out of the miss lists between control and small-to-big runs:
 - **Gained:** q030 and q040 are missed by all three controls and found by all three small-to-big runs.
 - q003 moves on both sides (missed by controls 1 and 2 and small-to-big runs 1 and 3).
 
-A net loss of three cases, with the mean MRR@5 unchanged: the hits that remain or were gained made up, in rank, for the ones lost.
+A net loss of three cases with the mean MRR@5 about unchanged, so the cases still found must rank higher on average. Which ones moved was not
+looked at.
 
 ## Checks
 On this branch, after the runs: `ruff check .` `All checks passed!`, `ruff format --check .` 380 files already formatted, `mypy` no issues in 376
