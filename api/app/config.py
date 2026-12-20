@@ -192,6 +192,10 @@ class Settings(BaseSettings):
     # RAG-6.8 (ADR-145). Off is the baseline. On, the vector ranking matches the child chunks and returns the chunks they were cut from; needs
     # `--build-child-chunks` first, else every search is a 503. Not in run 0's frozen list; stays off until measured.
     retrieval_small_to_big: bool = False
+    # RAG-6.9 (ADR-146). Off is the baseline. On, both rankings read each chunk's text with its written context in front; needs
+    # `--build-contextual-chunks` first, else every search is a 503. Not together with `retrieval_small_to_big`: both replace the vector
+    # ranking (P2). Not in run 0's frozen list; stays off until measured.
+    retrieval_contextual: bool = False
     # RAG-6.7 (ADR-144). Off is the baseline. On, the search takes a pool of `max(k, retrieval_mmr_candidates)` chunks and maximal marginal
     # relevance picks `k` of them: `retrieval_mmr_lambda` weighs the place in the pool against the likeness to a chunk already picked
     # (1 is the pool order, 0 is diversity only). Not together with `retrieval_rerank`: both reorder the pool (P2). Not in run 0's frozen
@@ -346,6 +350,14 @@ class Settings(BaseSettings):
         if self.retrieval_mmr and self.retrieval_rerank:
             raise ValueError(
                 "retrieval_mmr and retrieval_rerank cannot both be on: switch one off"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _require_one_vector_ranking(self) -> Self:
+        if self.retrieval_contextual and self.retrieval_small_to_big:
+            raise ValueError(
+                "retrieval_contextual and retrieval_small_to_big cannot both be on: switch one off"
             )
         return self
 

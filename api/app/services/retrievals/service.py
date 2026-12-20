@@ -5,7 +5,7 @@ model generates, and a request session stays open until the stream ends, so it w
 This departs from "a service is a class over an `AsyncSession`", as `HealthService` does (ADR-110).
 
 It embeds the question and runs the stages that are enabled: the first-stage search (`hybrid_search/`: `vector`, the baseline of run 0, or
-`hybrid`, ADR-134; `small_to_big/`, ADR-145, changes what its vector ranking reads), query planning (`multi_query/`: ADR-137, `hyde/`: ADR-142, or `self_query/`: ADR-143) and reranking (`reranking/`:
+`hybrid`, ADR-134; `small_to_big/`, ADR-145, changes what its vector ranking reads, and `contextual_retrieval/`, ADR-146, what both rankings read), query planning (`multi_query/`: ADR-137, `hyde/`: ADR-142, or `self_query/`: ADR-143) and reranking (`reranking/`:
 ADR-135, or `mmr/`: ADR-144).
 """
 
@@ -65,6 +65,7 @@ class RetrievalService:
         mmr_lambda: float | None = None,
         mmr_candidates: int = 20,
         small_to_big: bool = False,
+        contextual: bool = False,
     ) -> None:
         self._session_factory = session_factory
         self._embeddings = embeddings
@@ -74,8 +75,10 @@ class RetrievalService:
         self._mode = mode
         # `RETRIEVAL_SMALL_TO_BIG` (ADR-145). Off is the baseline: the chunks' own embeddings are ranked.
         self._small_to_big = small_to_big
+        # `RETRIEVAL_CONTEXTUAL` (ADR-146). Off is the baseline too: `chunk_contexts` is not read.
+        self._contextual = contextual
         self._first_stage = SearchFactory.create(
-            mode, candidates, rrf_k, small_to_big=small_to_big
+            mode, candidates, rrf_k, small_to_big=small_to_big, contextual=contextual
         )
         self._rrf_k = rrf_k
         self._candidates = candidates
@@ -159,6 +162,7 @@ class RetrievalService:
             else None,
             mmr_candidates=settings.retrieval_mmr_candidates,
             small_to_big=settings.retrieval_small_to_big,
+            contextual=settings.retrieval_contextual,
         )
 
     @property
@@ -200,6 +204,10 @@ class RetrievalService:
     @property
     def small_to_big(self) -> bool:
         return self._small_to_big
+
+    @property
+    def contextual(self) -> bool:
+        return self._contextual
 
     @property
     def expander(self) -> QueryExpanding | None:

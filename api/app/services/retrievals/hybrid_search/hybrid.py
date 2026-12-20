@@ -3,9 +3,9 @@
 The keyword leg is `ts_rank_cd` over a stored `tsvector`, which is not BM25 (no inverse document frequency, no length normalisation); ADR-134 says what that costs.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
-from sqlalchemy import Row, Select, Text, cast, func, select
+from sqlalchemy import ColumnElement, Row, Select, Text, cast, func, select
 from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,12 +23,18 @@ class HybridSearch:
     """The best chunks by reciprocal rank fusion of the vector ranking and the keyword one (ADR-134)."""
 
     def __init__(
-        self, candidates: int, rrf_k: int, nearest: FirstStageSearch | None = None
+        self,
+        candidates: int,
+        rrf_k: int,
+        nearest: FirstStageSearch | None = None,
+        keywords: Callable[[str, int, str | None], Select[str]] | None = None,
     ) -> None:
         # The vector leg: over the chunks themselves (the default), or over their child chunks (RAG-6.8, ADR-145).
         self._nearest: FirstStageSearch = (
             nearest if nearest is not None else VectorSearch()
         )
+        # The keyword leg: over `chunks.content_tsv` (the default), or over the contextual text (RAG-6.9, ADR-146).
+        self._keywords = keywords if keywords is not None else self.keyword_statement
         # `RETRIEVAL_CANDIDATES` and `RETRIEVAL_RRF_K`.
         self._candidates = candidates
         self._rrf_k = rrf_k
@@ -48,14 +54,18 @@ class HybridSearch:
         return ordered[:k]
 
     @staticmethod
-    def keyword_statement(
-        question: str, pool: int, section: str | None = None
-    ) -> Select[str]:
+    def any_word_query(question: str) -> ColumnElement[str]:
         # `plainto_tsquery` joins the words with AND, which a whole sentence almost never satisfies (0 chunks for each of
         # the 8 questions run 0 missed, docs/features/RAG-6.1/verification.md). The OR form matches a chunk that holds any
         # word and `ts_rank_cd` puts the chunks with more of them, closer together, first.
         both = func.plainto_tsquery(TEXT_SEARCH_CONFIG, question)
-        either = cast(func.replace(cast(both, Text), "&", "|"), TSQUERY)
+        return cast(func.replace(cast(both, Text), "&", "|"), TSQUERY)
+
+    @staticmethod
+    def keyword_statement(
+        question: str, pool: int, section: str | None = None
+    ) -> Select[str]:
+        either = HybridSearch.any_word_query(question)
         return (
             select(Chunk.id)
             .join(Document, Chunk.document_id == Document.id)
@@ -103,7 +113,7 @@ class HybridSearch:
         size = max(pool, self._candidates)
         nearest = await self._nearest.rank(session, question, vector, size, section)
         keyword_ids = list(
-            (await session.execute(self.keyword_statement(question, size, section)))
+            (await session.execute(self._keywords(question, size, section)))
             .scalars()
             .all()
         )

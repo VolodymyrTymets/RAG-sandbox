@@ -1055,3 +1055,12 @@ def test_a_child_overlap_that_is_not_below_the_size_names_both_settings(
 
     with pytest.raises(ValidationError, match="child_chunk_overlap.*child_chunk_size"):
         Settings()
+
+
+def test_contextual_retrieval_is_off_by_default() -> None:
+    assert Settings().retrieval_contextual is False
+
+
+def test_contextual_retrieval_and_small_to_big_cannot_both_be_on() -> None:
+    with pytest.raises(ValidationError, match="retrieval_small_to_big"):
+        Settings(retrieval_contextual=True, retrieval_small_to_big=True)
