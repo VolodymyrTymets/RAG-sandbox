@@ -23,6 +23,13 @@ SMALL_TO_BIG = {
     "child_chunk_size": 300,
     "child_chunk_overlap": 50,
 }
+CONTEXTUAL = {
+    "contextual": True,
+    "context_prompt": 1,
+    "context_window": 40_000,
+    "context_num_ctx": 16_384,
+    "context_num_predict": 150,
+}
 
 
 def with_(**changes: object) -> RunSettings:
@@ -49,6 +56,11 @@ def test_settings_without_a_technique_have_run_0s_values() -> None:
         "small_to_big": False,
         "child_chunk_size": None,
         "child_chunk_overlap": None,
+        "contextual": False,
+        "context_prompt": None,
+        "context_window": None,
+        "context_num_ctx": None,
+        "context_num_predict": None,
     }
 
 
@@ -70,6 +82,7 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
         (SELF_QUERY, {"self_query"}),
         (MMR, {"mmr", "mmr_lambda", "mmr_candidates"}),
         (SMALL_TO_BIG, set(SMALL_TO_BIG)),
+        (CONTEXTUAL, set(CONTEXTUAL)),
         (
             {**HYBRID, **RERANKED},
             set(TECHNIQUE_KEYS)
@@ -77,7 +90,8 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
             - set(HYDE)
             - set(SELF_QUERY)
             - set(MMR)
-            - set(SMALL_TO_BIG),
+            - set(SMALL_TO_BIG)
+            - set(CONTEXTUAL),
         ),
         (
             {**HYBRID, **RERANKED, **MULTI_QUERY},
@@ -85,7 +99,8 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
             - set(HYDE)
             - set(SELF_QUERY)
             - set(MMR)
-            - set(SMALL_TO_BIG),
+            - set(SMALL_TO_BIG)
+            - set(CONTEXTUAL),
         ),
     ],
     ids=[
@@ -96,6 +111,7 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
         "self-query",
         "mmr",
         "small-to-big",
+        "contextual",
         "hybrid and reranked",
         "all three",
     ],
@@ -211,3 +227,17 @@ def test_an_mmr_setting_on_a_run_without_mmr_is_refused(name: str) -> None:
 def test_a_run_with_mmr_and_reranking_is_refused() -> None:
     with pytest.raises(ValueError, match="cannot both be on"):
         with_(**MMR, **RERANKED)
+
+
+@pytest.mark.parametrize(
+    "missing",
+    ["context_prompt", "context_window", "context_num_ctx", "context_num_predict"],
+)
+def test_a_contextual_run_without_one_of_its_settings_is_refused(missing: str) -> None:
+    with pytest.raises(ValueError, match=f"{missing} is required"):
+        with_(**{**CONTEXTUAL, missing: None})
+
+
+def test_a_run_with_contextual_and_small_to_big_is_refused() -> None:
+    with pytest.raises(ValueError, match="cannot both be on"):
+        with_(**CONTEXTUAL, **SMALL_TO_BIG)

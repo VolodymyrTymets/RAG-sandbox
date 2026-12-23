@@ -1,10 +1,14 @@
 """Reciprocal rank fusion of `RetrievalService.fuse` on made-up rankings. Task: RAG-6.1 (ADR-134)."""
 
 import pytest
+from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.services.retrievals.hybrid_search.hybrid import HybridSearch
 from app.services.retrievals.service import RetrievalService
 
 RRF_K = 60
+# No connection is made: only the dialect is used, to render SQL.
+POSTGRES = create_async_engine("postgresql+asyncpg://").dialect
 
 
 def test_a_chunk_both_lists_rank_high_beats_one_that_a_single_list_ranks_first() -> (
@@ -70,3 +74,18 @@ def test_the_constant_does_not_change_which_list_leader_wins_a_double_listing(
     assert (
         RetrievalService.fuse([["a", "b"], ["a", "c"]], 5, rrf_k)[0] == expected_first
     )
+
+
+def test_the_default_keyword_ranking_reads_the_chunks_and_no_contexts() -> None:
+    """AC1 of RAG-6.9: with contextual retrieval off, the keyword leg of the hybrid search is the one of RAG-6.1."""
+    sql = " ".join(
+        str(
+            HybridSearch.keyword_statement("guards", 20).compile(dialect=POSTGRES)
+        ).split()
+    )
+
+    assert "chunk_contexts" not in sql
+    assert "CAST(replace(CAST(plainto_tsquery(" in sql
+    assert "chunks.content_tsv @@ CAST(" in sql
+    assert "ORDER BY ts_rank_cd(chunks.content_tsv, CAST(" in sql
+    assert sql.split("ORDER BY")[1].rstrip().split(" LIMIT")[0].endswith("chunks.id")

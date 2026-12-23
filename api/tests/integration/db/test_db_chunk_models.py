@@ -5,12 +5,12 @@ Everything a test writes is undone when it ends (`db_session`).
 """
 
 import pytest
-from sqlalchemy import Select, select, text
+from sqlalchemy import Select, func, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.models import Chunk, ChunkChild, Document
+from app.models import Chunk, ChunkChild, ChunkContext, Document
 
 # The length of the column: `VECTOR_DIMENSION`, read when the models were imported.
 DIMENSION = get_settings().vector_dimension
@@ -218,3 +218,59 @@ async def test_a_child_of_a_chunk_comes_back_as_stored(
     ).one()
 
     assert tuple(stored) == (parent.id, "a piece", False)
+
+
+async def test_a_chunk_context_is_stored_and_its_words_are_indexed(
+    db_session: AsyncSession,
+) -> None:
+    # Arrange
+    document = await add_document(db_session)
+    chunk = new_chunk(document, 0, one_hot(0))
+    db_session.add(chunk)
+    await db_session.flush()
+
+    # Act
+    db_session.add(
+        ChunkContext(
+            chunk_id=chunk.id,
+            context="About interceptors.",
+            content="About interceptors.\n\nchunk 0",
+            embedding=one_hot(1),
+        )
+    )
+    await db_session.flush()
+
+    # Assert
+    found = await db_session.scalar(
+        select(ChunkContext.chunk_id).where(
+            ChunkContext.content_tsv.bool_op("@@")(
+                func.plainto_tsquery("english", "interceptor")
+            )
+        )
+    )
+    assert found == chunk.id
+
+
+async def test_a_chunk_has_one_live_context(db_session: AsyncSession) -> None:
+    # Arrange
+    document = await add_document(db_session)
+    chunk = new_chunk(document, 0, one_hot(0))
+    db_session.add(chunk)
+    await db_session.flush()
+
+    def row(*, deleted: bool) -> ChunkContext:
+        return ChunkContext(
+            chunk_id=chunk.id,
+            context="c",
+            content="c",
+            embedding=one_hot(1),
+            deleted=deleted,
+        )
+
+    db_session.add_all([row(deleted=True), row(deleted=False)])
+    await db_session.flush()
+
+    # Act / Assert
+    db_session.add(row(deleted=False))
+    with pytest.raises(IntegrityError):
+        await db_session.flush()

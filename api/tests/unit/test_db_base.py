@@ -76,6 +76,7 @@ def test_only_the_app_models_are_on_the_real_base() -> None:
         "chat_messages",
         "chat_message_sources",
         "chunk_children",  # WHY: RAG-6.8 extends the set
+        "chunk_contexts",  # WHY: RAG-6.9 extends the set
     }
 
 

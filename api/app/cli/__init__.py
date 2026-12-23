@@ -1,5 +1,5 @@
 """Command-line entry points that need the whole app, run as `python -m app.cli`. One module per command:
-`build_child_chunks`, `export_openapi`, `publish_corpus`, `consume_documents`, `draft_golden_dataset`, `review_golden_dataset`, `review_multi_turn_dataset` and `freeze_baseline`."""
+`build_child_chunks`, `build_contextual_chunks`, `export_openapi`, `publish_corpus`, `consume_documents`, `draft_golden_dataset`, `review_golden_dataset`, `review_multi_turn_dataset` and `freeze_baseline`."""
 
 import argparse
 from collections.abc import Callable
@@ -10,6 +10,7 @@ from langchain_core.embeddings import Embeddings
 # The modules, not their functions: each function is named like its module and would replace it as an attribute here.
 from app.cli import (
     build_child_chunks,
+    build_contextual_chunks,
     consume_documents,
     draft_golden_dataset,
     export_openapi,
@@ -79,6 +80,11 @@ def main(
         action="store_true",
         help="cut every stored chunk that has no child chunks, embed the pieces and store them (needs Ollama and the database)",
     )
+    command.add_argument(
+        "--build-contextual-chunks",
+        action="store_true",
+        help="write a context for every stored chunk that has none, embed both and store them (needs Ollama, the database and the corpus folder; hours)",
+    )
     parser.add_argument("--check", action="store_true", help="compare, do not write")
     parser.add_argument(
         "--out",
@@ -137,6 +143,12 @@ def main(
         if options.check:
             parser.error("--check only goes with --export-openapi")
         return build_child_chunks.build_child_chunks(Settings(), embeddings_factory)
+    if options.build_contextual_chunks:
+        if options.check:
+            parser.error("--check only goes with --export-openapi")
+        return build_contextual_chunks.build_contextual_chunks(
+            Settings(), embeddings_factory
+        )
     if options.publish_corpus or options.consume_documents:
         if options.check:
             parser.error("--check only goes with --export-openapi")

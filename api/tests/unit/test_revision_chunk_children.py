@@ -39,14 +39,14 @@ def render(*, upgrade: bool) -> str:
     return output.getvalue()
 
 
-def test_the_revision_follows_the_full_text_one_and_is_the_head() -> None:
+def test_the_revision_follows_the_full_text_one() -> None:
     script = ScriptDirectory.from_config(Config(str(ALEMBIC_INI)))
 
     revision = script.get_revision("0005_chunk_children")
 
     assert revision is not None
     assert revision.down_revision == "0004_chunks_fts"
-    assert script.get_heads() == ["0005_chunk_children"]
+    assert script.get_heads() == ["0006_chunk_contexts"]  # WHY: RAG-6.9 sixth revision
 
 
 def test_the_revision_is_frozen_and_imports_nothing_from_the_app() -> None:

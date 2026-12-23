@@ -1,4 +1,4 @@
-"""What a run measured with, read from the retrieval service the eval built, and a line to print about it. Tasks: RAG-6.2.a (ADR-136), RAG-6.3 (ADR-137), RAG-6.5 (ADR-142), RAG-6.7 (ADR-144), RAG-6.8 (ADR-145).
+"""What a run measured with, read from the retrieval service the eval built, and a line to print about it. Tasks: RAG-6.2.a (ADR-136), RAG-6.3 (ADR-137), RAG-6.5 (ADR-142), RAG-6.7 (ADR-144), RAG-6.8 (ADR-145), RAG-6.9 (ADR-146).
 
 The values come from the service object and not from `Settings`: a second copy of the settings is how a run could say `vector` and measure
 `hybrid`, which is the bug this class exists to rule out (P2).
@@ -6,6 +6,12 @@ The values come from the service object and not from `Settings`: a second copy o
 
 from app.config import Settings
 from app.schemas.eval.score_history import RunSettings
+from app.services.embedding.context_writer import (
+    NUM_CTX,
+    NUM_PREDICT,
+    PROMPT_VERSION,
+    WINDOW_SIZE,
+)
 from app.services.retrievals.service import RetrievalService
 from utils.eval.preflight import RerankPreflight
 
@@ -30,6 +36,14 @@ class RunSettingsBuilder:
             }
         if service.small_to_big:
             values["small_to_big"] = True
+        if service.contextual:
+            values |= {
+                "contextual": True,
+                "context_prompt": PROMPT_VERSION,
+                "context_window": WINDOW_SIZE,
+                "context_num_ctx": NUM_CTX,
+                "context_num_predict": NUM_PREDICT,
+            }
         if service.expander is not None:
             values |= {
                 "multi_query": True,
@@ -98,6 +112,8 @@ class RunSettingsBuilder:
             )
         if service.small_to_big:
             parts.append("small-to-big")
+        if service.contextual:
+            parts.append(f"contextual (prompt {PROMPT_VERSION})")
         if service.expander is not None:
             parts.append(f"multi-query of {service.expander.variants} variants")
         if service.hyde is not None:

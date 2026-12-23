@@ -8,6 +8,7 @@ from app.models.chat.chat_message import ChatMessage, ChatMessageRole, ChatMessa
 from app.models.chat.chat_session import ChatSession
 from app.models.embedding.chunk import Chunk
 from app.models.embedding.chunk_child import ChunkChild
+from app.models.embedding.chunk_context import ChunkContext
 from app.models.embedding.document import Document
 from app.models.files.file import File, FileType
 from app.models.system import SeedHistory
@@ -25,6 +26,7 @@ __all__ = [
     "ChatSession",
     "Chunk",
     "ChunkChild",
+    "ChunkContext",
     "Document",
     "File",
     "FileType",
