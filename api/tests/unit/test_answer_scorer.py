@@ -4,8 +4,10 @@ from pathlib import Path
 
 import pytest
 from utils.chat import CHUNK, FakeModel, FakeRetriever
+from utils.corrective import FakeGrader, FakeReformulator
 from utils.eval.reviewing import answerable, dataset_of, off_topic
 
+from app.graph.graph import GraphBuilder
 from app.schemas.eval.golden_dataset import GoldenCase, GoldenDataset
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
@@ -195,7 +197,12 @@ async def test_cases_are_asked_one_after_the_other_in_dataset_order(
 
 
 def chat_answerer(model: FakeModel, retriever: FakeRetriever) -> ChatAnswerer:
-    return ChatAnswerer(ChatService(retriever, model, top_k=3, max_distance=0.5))
+    return ChatAnswerer(
+        ChatService(retriever, model, top_k=3, max_distance=0.5),
+        GraphBuilder.build(),
+        FakeGrader([True], max_retries=0),
+        FakeReformulator(["unused"]),
+    )
 
 
 async def test_the_chat_answerer_joins_the_pieces_and_hands_over_the_chunk_texts() -> (

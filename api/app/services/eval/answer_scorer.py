@@ -10,9 +10,16 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
+from langgraph.graph.state import CompiledStateGraph
+
+from app.graph.graph import GraphBuilder
+from app.graph.state import ChunksEvent, RAGState, TurnContext
 from app.schemas.eval.golden_dataset import GoldenCase, GoldenDataset
 from app.services.chat.chat import ChatService
 from app.services.eval.retrieval_scorer import NothingToScoreError
+from app.services.retrievals.chunks import RetrievedChunk
+from app.services.retrievals.corrective.chunk_grader import ChunkGrading
+from app.services.retrievals.corrective.query_reformulator import QueryReformulating
 
 # The three metrics, as the names of the fields of `AnswerMarks`; the order of the report.
 METRICS = ("faithfulness", "answer_relevancy", "context_precision")
@@ -96,15 +103,30 @@ class AnswerReport:
 class ChatAnswerer:
     """The answers of the app: the chat service as `POST /chat/stream` uses it, without the HTTP and without storing the turn."""
 
-    def __init__(self, chat: ChatService) -> None:
+    def __init__(
+        self,
+        chat: ChatService,
+        graph: CompiledStateGraph[RAGState, TurnContext, RAGState, RAGState],
+        grader: ChunkGrading,
+        reformulator: QueryReformulating,
+    ) -> None:
         self._chat = chat
+        self._graph = graph
+        self._grader = grader
+        self._reformulator = reformulator
 
     async def answer(self, question: str) -> Answer:
         """A down model or database raises `ServiceUnavailableError`, as in the chat; nothing here catches it."""
-        chunks = await self._chat.retrieve(question)
-        text = "".join(
-            [piece async for piece in self._chat.stream_answer(question, chunks)]
-        )
+        # The turn graph, as the route runs it (ADR-148): with `CHAT_CORRECTIVE` off the grader accepts every search, so run 0's path is unchanged.
+        context = TurnContext(self._chat, self._grader, self._reformulator)
+        chunks: list[RetrievedChunk] = []
+        pieces: list[str] = []
+        async for event in GraphBuilder.run(self._graph, question, [], context):
+            if isinstance(event, ChunksEvent):
+                chunks = event.chunks
+            else:
+                pieces.append(event.text)
+        text = "".join(pieces)
         # The chat's own rule (ADR-122): with chunks given, an answer that lists no source is a "not found" answer.
         refused = not chunks or not self._chat.sources(text, chunks)
         return Answer(text, tuple(chunk.content for chunk in chunks), refused)
