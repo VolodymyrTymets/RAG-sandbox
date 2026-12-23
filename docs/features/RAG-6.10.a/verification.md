@@ -5,12 +5,13 @@ Corrective RAG, measured. Code under test: commit `b47bdbb` (the full runs recor
 **Verdict by the rule fixed in `spec.md`: dropped.** The setting stays, off.
 
 ## Commands
-Both sides use hybrid search and no other technique (`RETRIEVAL_RERANK`, `RETRIEVAL_MULTI_QUERY`, `RETRIEVAL_HYDE`, `RETRIEVAL_SELF_QUERY`, `RETRIEVAL_MMR`, `RETRIEVAL_SMALL_TO_BIG`, `RETRIEVAL_CONTEXTUAL` and `CHAT_QUERY_REWRITE` all false). The only difference is `CHAT_CORRECTIVE`.
+Both sides use hybrid search and no other technique: the overrides below set every other technique false whatever `api/.env` says. The only difference is `CHAT_CORRECTIVE`. `OV` stands for:
+`RETRIEVAL_MODE=hybrid RETRIEVAL_RERANK=false RETRIEVAL_MULTI_QUERY=false RETRIEVAL_HYDE=false RETRIEVAL_SELF_QUERY=false RETRIEVAL_MMR=false RETRIEVAL_SMALL_TO_BIG=false RETRIEVAL_CONTEXTUAL=false CHAT_QUERY_REWRITE=false`
 
 ```
-RETRIEVAL_MODE=hybrid CHAT_CORRECTIVE=<false|true> uv --directory api run --group eval pytest tests/eval/test_eval_graph_search.py -p no:cacheprovider -s     # 3 runs a side
-RETRIEVAL_MODE=hybrid CHAT_CORRECTIVE=false EVAL_NEW_BASELINE=hybrid-graph-path uv --directory api run --group eval pytest tests/eval -p no:cacheprovider -s
-RETRIEVAL_MODE=hybrid CHAT_CORRECTIVE=true  EVAL_NEW_BASELINE=corrective-RAG    uv --directory api run --group eval pytest tests/eval -p no:cacheprovider -s
+OV CHAT_CORRECTIVE=<false|true> uv --directory api run --group eval pytest tests/eval/test_eval_graph_search.py -p no:cacheprovider -s     # 3 runs a side
+OV CHAT_CORRECTIVE=false EVAL_NEW_BASELINE=hybrid-graph-path uv --directory api run --group eval pytest tests/eval -p no:cacheprovider -s
+OV CHAT_CORRECTIVE=true  EVAL_NEW_BASELINE=corrective-RAG    uv --directory api run --group eval pytest tests/eval -p no:cacheprovider -s
 ```
 All 8 runs ended `passed` (the search-only ones `1 passed`, the full ones `9 passed`). Headers: `retrieval hybrid · rrf_k=60 candidates=20 · no reranker` on the control runs and the same line plus `corrective (max 2 retries)` on the technique runs. The search is `GraphSearcher`: the first chunks event of the turn graph, so the chunks the loop ends with, with the chat's `RETRIEVAL_MAX_DISTANCE` (0.55) applied. These scores are comparable with each other, not with the earlier hybrid rows of `EVALUATION.md`, which are raw retrieval.
 
@@ -36,7 +37,7 @@ Control spread (high minus low): recall@5 0.0250, MRR@5 0.0250.
 
 Neither score fell by more than its spread, but neither rose by more than it either. **"Kept" needs at least one gain larger than its spread, so the rule gives dropped** (the "mixed" case needs a gain or a loss beyond a spread, and there is none).
 
-**Misses**, by run (the control three: q003 q005 q017 q020 q030, plus q040 in run 2; the technique three: q005 q017 q020 q030 q040 in run 1, q003 q005 q017 q020 q030 q040 in run 2, q003 q005 q017 q020 q030 in run 3). q005, q017, q020 and q030 were missed in all six runs. q003 and q040 each moved in and out on both sides; the one case that looked like a change, q003 found by corrective run 1, was missed by corrective runs 2 and 3 and found by none of the controls. Nothing here is a change beyond the run-to-run movement.
+**Misses**, by run (the control three: q003 q005 q017 q020 q030, plus q040 in run 2; the technique three: q005 q017 q020 q030 q040 in run 1, q003 q005 q017 q020 q030 q040 in run 2, q003 q005 q017 q020 q030 in run 3). q005, q017, q020 and q030 were missed in all six runs. q040 moved in and out on both sides; q003 was missed by every control and by corrective runs 2 and 3, and found by corrective run 1 only (one run of three). Nothing here is a change beyond the run-to-run movement.
 
 **Not-answerable questions (P3).** With the loop off 1 of 6 ended with no chunk, which would have been a "not found" answer; with it on 3 of 6, in all three runs of each side. That is the technique doing its job (two more unanswerable questions end in "not found"), but it is a count of six cases, not part of the verdict rule, and it says nothing about what the chat then answers.
 

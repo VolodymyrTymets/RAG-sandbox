@@ -41,7 +41,7 @@ Search (3 runs a side, through `GraphSearcher`): for recall@5 and MRR@5, **gain*
 
 ## Acceptance criteria
 - [x] AC1 `GraphSearcher` returns the chunks of the accepted search, `[]` for a "not found" turn, does not wait for the answer (it sets
-  `context.stop` and closes the stream at the first `ChunksEvent`, and a model held before its first piece is closed), counts the
+  `context.stop` and closes the stream at the first `ChunksEvent`, and a model whose stream is held is closed), counts the
   questions that end with no chunk (`unanswered`), and refuses a `k` other than the chat's `RETRIEVAL_TOP_K`; unit tests with the real compiled
   graph and fakes. That the answering model may still start for a moment is a cost, not a defect: R1 times it (graph changes are out of scope).
 - [x] AC2 Six graph-search runs on one commit, 40 cases each; the header names `corrective (max 2 retries)` on the technique runs only.
