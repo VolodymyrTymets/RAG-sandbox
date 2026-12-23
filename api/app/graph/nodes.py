@@ -7,6 +7,7 @@ With `CHAT_CORRECTIVE` off the grader accepts every search and allows no retry, 
 A step that cannot reach a model raises `ServiceUnavailableError`, with no fallback to an ungraded answer or to the old query (P2).
 """
 
+import asyncio
 import logging
 from contextlib import aclosing
 from typing import Literal
@@ -95,12 +96,31 @@ class RagNodes:
         async with aclosing(
             context.chat.stream_answer(state["question"], chunks)
         ) as pieces:
-            async for text in pieces:
-                # A client that left: closing the graph stream does not stop this step (R0), so the route sets `stop` and it ends here.
-                if context.stop.is_set():
-                    logger.info("the turn was abandoned: the answer is not finished")
-                    break
-                write(TokenEvent(text))
+            # A client that left: closing the graph stream does not stop this step (R0), so the route sets `stop`. Each piece is raced
+            # against it, because a model that is slow between two pieces would otherwise keep Ollama generating until the next one.
+            stopped = asyncio.ensure_future(context.stop.wait())
+            try:
+                while True:
+                    upcoming = asyncio.ensure_future(anext(pieces, None))
+                    try:
+                        await asyncio.wait(
+                            {upcoming, stopped}, return_when=asyncio.FIRST_COMPLETED
+                        )
+                        # Stop wins a tie: a piece that arrived with it is for a client that is gone.
+                        if stopped.done() or not upcoming.done():
+                            logger.info(
+                                "the turn was abandoned: the answer is not finished"
+                            )
+                            break
+                    finally:
+                        if not upcoming.done():
+                            upcoming.cancel()
+                    text = upcoming.result()
+                    if text is None:
+                        break
+                    write(TokenEvent(text))
+            finally:
+                stopped.cancel()
         return {}
 
     @staticmethod

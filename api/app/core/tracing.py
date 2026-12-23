@@ -42,7 +42,9 @@ class TracedChunk:
 class ChatTrace(Protocol):
     """The trace of one chat request. It starts with its retrieval step open."""
 
-    def retrieved(self, chunks: Sequence[TracedChunk]) -> None: ...
+    def retrieved(self, chunks: Sequence[TracedChunk], attempts: int) -> None:
+        """The searches are over (`attempts` of them, 1 unless the corrective loop retried) and these chunks go to the answer."""
+        ...
 
     def generation_started(
         self, model: str, prompt: Sequence[Mapping[str, str]]
@@ -72,7 +74,7 @@ class ChatTracer(Protocol):
 
 
 class _NoopTrace:
-    def retrieved(self, chunks: Sequence[TracedChunk]) -> None:
+    def retrieved(self, chunks: Sequence[TracedChunk], attempts: int) -> None:
         pass
 
     def generation_started(
@@ -115,10 +117,12 @@ class _LangfuseTrace:
         self._got_token = False
         self._ended = False
 
-    def retrieved(self, chunks: Sequence[TracedChunk]) -> None:
+    def retrieved(self, chunks: Sequence[TracedChunk], attempts: int) -> None:
         if self._retrieval is None:
             return
-        self._retrieval.update(output=[asdict(chunk) for chunk in chunks])
+        self._retrieval.update(
+            output=[asdict(chunk) for chunk in chunks], metadata={"attempts": attempts}
+        )
         self._retrieval.end()
         self._retrieval = None
 

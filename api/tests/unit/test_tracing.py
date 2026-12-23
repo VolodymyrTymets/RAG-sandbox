@@ -60,7 +60,7 @@ async def test_an_answered_chat_is_one_trace_with_its_two_steps(
     tracer = create_tracer(traced_settings(), span_exporter=exporter)
 
     trace = tracer.start_chat("What is a guard?", account_id="a1", session_id=None)
-    trace.retrieved([CHUNK])
+    trace.retrieved([CHUNK], 1)
     trace.generation_started("qwen3:8b", PROMPT)
     trace.first_token()
     trace.generation_ended("A class.")

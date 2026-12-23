@@ -12,14 +12,21 @@ Each turn is traced (RAG-5.5). The trace starts with retrieval, so a request ref
 none, and `turn_trace` ends it on every path: it is a dependency, whose exit runs after the last byte of the stream.
 """
 
+import asyncio
 import logging
-from collections.abc import AsyncIterable, AsyncIterator
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterable,
+    AsyncIterator,
+    Sequence,
+)
 from contextlib import aclosing
 from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path
 from fastapi.sse import EventSourceResponse, ServerSentEvent
+from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import Settings
@@ -36,9 +43,15 @@ from app.dependencies import (
     app_settings,
     get_chat_history_service,
     get_chat_service,
+    get_chunk_grader,
+    get_query_reformulator,
     get_tracer,
+    get_turn_graph,
     live_account,
 )
+from app.graph.graph import GraphBuilder, TurnEvent
+from app.graph.state import ChunksEvent, RAGState, TurnContext
+from app.graph.state import TokenEvent as GraphTokenEvent
 from app.schemas.chat.chat import (
     ChatStreamRequest,
     DoneEvent,
@@ -52,6 +65,8 @@ from app.schemas.chat.history import ChatMessageItem, ChatSessionItem
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history import ChatHistoryService, StoredTurn
 from app.services.retrievals.chunks import RetrievedChunk
+from app.services.retrievals.corrective.chunk_grader import ChunkGrading
+from app.services.retrievals.corrective.query_reformulator import QueryReformulating
 
 logger = logging.getLogger(__name__)
 
@@ -94,28 +109,103 @@ async def turn_trace(
         turn.end()
 
 
-@dataclass(frozen=True)
+class TraceObserver:
+    """Reports the steps of the turn graph to the trace of RAG-5.5, in the order the old route did: the trace starts with the search."""
+
+    def __init__(
+        self,
+        traced: TurnTrace,
+        service: ChatService,
+        model: str,
+        question: str,
+        account_id: str,
+        session_id: str | None,
+    ) -> None:
+        self._traced = traced
+        self._service = service
+        self._model = model
+        self._question = question
+        self._account_id = account_id
+        self._session_id = session_id
+        self._trace: ChatTrace | None = None
+
+    @property
+    def trace(self) -> ChatTrace:
+        # A turn abandoned before its first search never reported one; the trace is then started late, and ended with it.
+        if self._trace is None:
+            self._trace = self._traced.start(
+                self._question, self._account_id, self._session_id
+            )
+        return self._trace
+
+    def searching(self) -> None:
+        _ = self.trace
+
+    def retrieved(self, chunks: Sequence[RetrievedChunk], attempts: int) -> None:
+        self.trace.retrieved(
+            [
+                TracedChunk(
+                    chunk.chunk_id,
+                    chunk.source_path,
+                    chunk.headings,
+                    chunk.distance,
+                    chunk.content,
+                )
+                for chunk in chunks
+            ],
+            attempts,
+        )
+
+    def generating(self, question: str, chunks: Sequence[RetrievedChunk]) -> None:
+        self.trace.generation_started(
+            self._model,
+            [
+                {"role": message.type, "content": message.text}
+                for message in self._service.prompt(question, chunks)
+            ],
+        )
+
+
+@dataclass
 class ChatTurn:
-    """The validated question and the chunks retrieved for it: what the stream needs, and nothing it must fetch."""
+    """A turn whose graph has started: the chunks, and the answer's first piece, which the dependency waited for."""
 
     account_id: str
     session_id: str | None
     question: str
     chunks: list[RetrievedChunk]
+    first_text: str
+    events: AsyncGenerator[TurnEvent]
+    stop: asyncio.Event
     traced: TurnTrace
     trace: ChatTrace
 
+    async def pieces(self) -> AsyncGenerator[str]:
+        """The answer's pieces in order: the first one, then what the graph still sends."""
+        yield self.first_text
+        async for event in self.events:
+            if isinstance(event, GraphTokenEvent):
+                yield event.text
 
-async def retrieved_turn(
+
+async def chat_turn(
     # The body is declared here only: declared on the route as well, FastAPI validates it twice and lists each error twice.
     body: ChatStreamRequest,
     # Listed before the service so that a bad token is a 401 before the question is embedded.
     claims: Annotated[TokenClaims, Depends(live_account)],
     service: Annotated[ChatService, Depends(get_chat_service)],
+    grader: Annotated[ChunkGrading, Depends(get_chunk_grader)],
+    reformulator: Annotated[QueryReformulating, Depends(get_query_reformulator)],
+    graph: Annotated[
+        CompiledStateGraph[RAGState, TurnContext, RAGState, RAGState],
+        Depends(get_turn_graph),
+    ],
     history: Annotated[ChatHistoryService, Depends(get_chat_history_service)],
+    settings: Annotated[Settings, Depends(app_settings)],
     # "request", not "function": the trace must stay open while the answer streams.
     traced: Annotated[TurnTrace, Depends(turn_trace, scope="request")],
-) -> ChatTurn:
+) -> AsyncIterator[ChatTurn]:
+    """Start the turn graph and wait for its first token, so a failure before it is a 503 and no byte of the stream is sent (ADR-117, ADR-148)."""
     # Before the question is embedded: a chat that is not the caller's is a 404 and no work is done.
     turns: list[StoredTurn] = []
     if body.session_id is not None:
@@ -124,25 +214,40 @@ async def retrieved_turn(
         turns = await history.recent_turns(
             claims.account_id, body.session_id, service.history_turns
         )
-    # Before the trace starts, so the `retrieval` step does not include the model call; only the search reads the standalone form.
-    searched = await service.standalone_question(body.question, turns)
-    trace = traced.start(body.question, claims.account_id, body.session_id)
-    chunks = await service.retrieve(searched)
-    trace.retrieved(
-        [
-            TracedChunk(
-                chunk.chunk_id,
-                chunk.source_path,
-                chunk.headings,
-                chunk.distance,
-                chunk.content,
-            )
-            for chunk in chunks
-        ]
+    observer = TraceObserver(
+        traced,
+        service,
+        settings.ollama_llm_model,
+        body.question,
+        claims.account_id,
+        body.session_id,
     )
-    return ChatTurn(
-        claims.account_id, body.session_id, body.question, chunks, traced, trace
-    )
+    context = TurnContext(service, grader, reformulator, observer)
+    run = GraphBuilder.run(graph, body.question, turns, context)
+    try:
+        chunks_event = await anext(run, None)
+        first = await anext(run, None)
+        if not isinstance(chunks_event, ChunksEvent) or not isinstance(
+            first, GraphTokenEvent
+        ):
+            # The graph always sends the chunks and then at least one piece; anything else is a bug, not a refusal.
+            logger.error("the chat turn graph sent no answer to start the stream")
+            raise ServiceUnavailableError
+        yield ChatTurn(
+            claims.account_id,
+            body.session_id,
+            body.question,
+            chunks_event.chunks,
+            first.text,
+            run,
+            context.stop,
+            traced,
+            observer.trace,
+        )
+    finally:
+        # Without an await first: Starlette cancels the response with a scope that interrupts every await after it (R0 of RAG-6.10).
+        context.stop.set()
+        await run.aclose()
 
 
 @router.post(
@@ -158,28 +263,15 @@ async def retrieved_turn(
     },
 )
 async def stream_chat(
-    turn: Annotated[ChatTurn, Depends(retrieved_turn)],
+    turn: Annotated[ChatTurn, Depends(chat_turn)],
     service: Annotated[ChatService, Depends(get_chat_service)],
     history: Annotated[ChatHistoryService, Depends(get_chat_history_service)],
-    settings: Annotated[Settings, Depends(app_settings)],
 ) -> AsyncIterable[ServerSentEvent]:
     """Answer a question from the docs. Events: `token` (many), `sources`, `done`; or `token`s and one `error`."""
     pieces = turn.traced.answer
-    # With no chunk the model is not asked, so there is no generation to show.
-    if turn.chunks:
-        turn.trace.generation_started(
-            settings.ollama_llm_model,
-            [
-                {"role": message.type, "content": message.text}
-                for message in service.prompt(turn.question, turn.chunks)
-            ],
-        )
     try:
-        # aclosing: when the client leaves, this generator is cancelled and the answer (and with it the model's own
-        # stream) must be closed now, so Ollama stops generating.
-        async with aclosing(
-            service.stream_answer(turn.question, turn.chunks)
-        ) as answer:
+        # aclosing: when the client leaves, this generator is cancelled and the graph's stream closed now; `stop` ends the model's.
+        async with aclosing(turn.pieces()) as answer:
             async for text in answer:
                 turn.trace.first_token()
                 pieces.append(text)
@@ -190,6 +282,8 @@ async def stream_chat(
             event="error", data=ErrorEvent(code=ErrorCode.SERVICE_UNAVAILABLE)
         )
         return
+    finally:
+        turn.stop.set()
     answer_text = "".join(pieces)
     # Before the turn is stored: the generation step is the model's time only.
     turn.trace.generation_ended(answer_text)
