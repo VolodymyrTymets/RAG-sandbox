@@ -1,8 +1,23 @@
 """Fakes for the corrective loop: a retriever that answers by query, a grader and a reformulator with chosen replies. Task: RAG-6.10."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from app.services.retrievals.chunks import RetrievedChunk
+
+
+class FakeStructuredModel:
+    """A stand-in for `ChatOllama.with_structured_output(...)`: it records the prompt and gives a fixed reply or raises."""
+
+    def __init__(self, reply: object = None, error: Exception | None = None) -> None:
+        self._reply = reply
+        self._error = error
+        self.prompts: list[str] = []
+
+    async def ainvoke(self, prompt: str, /) -> object:
+        self.prompts.append(prompt)
+        if self._error is not None:
+            raise self._error
+        return self._reply
 
 
 class ScriptedRetriever:
@@ -26,10 +41,13 @@ class FakeGrader:
         *,
         max_retries: int = 2,
         error: Exception | None = None,
+        on_call: Callable[[], None] | None = None,
     ) -> None:
         self._verdicts = verdicts
         self._max_retries = max_retries
         self._error = error
+        # Runs at the start of each grading, for a test that acts while the grader works (a client that leaves).
+        self.on_call = on_call
         self.calls: list[tuple[str, list[str]]] = []
 
     @property
@@ -38,6 +56,8 @@ class FakeGrader:
 
     async def grade(self, question: str, chunks: Sequence[RetrievedChunk]) -> bool:
         self.calls.append((question, [chunk.chunk_id for chunk in chunks]))
+        if self.on_call is not None:
+            self.on_call()
         if self._error is not None:
             raise self._error
         index = min(len(self.calls), len(self._verdicts)) - 1

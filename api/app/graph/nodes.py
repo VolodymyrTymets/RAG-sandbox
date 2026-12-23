@@ -45,6 +45,8 @@ class RagNodes:
     @staticmethod
     async def retrieve(state: RAGState, runtime: Runtime[TurnContext]) -> RAGState:
         context = runtime.context
+        if context.stop.is_set():
+            return {"chunks": [], "abandoned": True}
         if state["attempts"] == 0:
             context.observer.searching()
         chunks = await context.chat.retrieve(state["search_query"])
@@ -52,6 +54,8 @@ class RagNodes:
 
     @staticmethod
     async def grade(state: RAGState, runtime: Runtime[TurnContext]) -> RAGState:
+        if runtime.context.stop.is_set():
+            return {"accepted": False, "abandoned": True}
         try:
             accepted = await runtime.context.grader.grade(
                 state["standalone"], state["chunks"]
@@ -62,6 +66,8 @@ class RagNodes:
 
     @staticmethod
     async def reformulate(state: RAGState, runtime: Runtime[TurnContext]) -> RAGState:
+        if runtime.context.stop.is_set():
+            return {"abandoned": True, "repeat": True}
         try:
             query = await runtime.context.reformulator.reformulate(
                 state["standalone"], state["tried"]
@@ -110,6 +116,8 @@ class RagNodes:
     @staticmethod
     def after_grade(state: RAGState) -> Literal["generate", "reformulate", "not_found"]:
         """A search the grader accepts is answered from. A rejected one is redone while retries are left, else the answer is "not found"."""
+        if state.get("abandoned"):
+            return "not_found"
         if state["accepted"]:
             return "generate"
         if state["attempts"] <= state["max_retries"]:

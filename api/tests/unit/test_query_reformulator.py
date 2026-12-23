@@ -6,6 +6,7 @@ import httpx
 import pytest
 from langchain_core.exceptions import OutputParserException
 from ollama import ResponseError
+from utils.corrective import FakeStructuredModel
 
 from app.config import Settings
 from app.schemas.chat.chat import MAX_QUESTION_LENGTH
@@ -16,21 +17,6 @@ from app.services.retrievals.corrective.query_reformulator import (
 )
 
 QUESTION = "How do I apply a guard to a single controller?"
-
-
-class FakeStructuredModel:
-    """A hand-written stand-in for `ChatOllama.with_structured_output(...)`: it records the prompt and gives a fixed reply or raises."""
-
-    def __init__(self, reply: object = None, error: Exception | None = None) -> None:
-        self._reply = reply
-        self._error = error
-        self.prompts: list[str] = []
-
-    async def ainvoke(self, prompt: str, /) -> object:
-        self.prompts.append(prompt)
-        if self._error is not None:
-            raise self._error
-        return self._reply
 
 
 async def test_a_valid_reply_comes_back_as_one_cleaned_line() -> None:
@@ -81,14 +67,12 @@ async def test_with_no_model_the_question_comes_back_and_nothing_is_called() -> 
     assert await QueryReformulator(None).reformulate(QUESTION, [QUESTION]) == QUESTION
 
 
-def test_the_reformulator_of_the_settings_has_no_model_while_the_setting_is_off() -> (
+async def test_the_reformulator_of_the_settings_does_nothing_while_the_setting_is_off() -> (
     None
 ):
-    assert QueryReformulator.from_settings(Settings(chat_corrective=False)).idle
+    reformulator = QueryReformulator.from_settings(Settings(chat_corrective=False))
 
-
-def test_the_reformulator_of_the_settings_has_a_model_when_on() -> None:
-    assert not QueryReformulator.from_settings(Settings(chat_corrective=True)).idle
+    assert await reformulator.reformulate(QUESTION, [QUESTION]) == QUESTION
 
 
 @pytest.mark.parametrize(

@@ -3,7 +3,7 @@
 `qwen3:8b` at temperature 0 with a structured reply, as the query rewriter of RAG-6.4, is told which queries were already tried and writes one other
 line to search with. Only the search reads it: the prompt, the stored turn and the trace keep the user's question.
 
-Built always and, with `CHAT_CORRECTIVE` off (no model), `idle`: it hands the question back and calls nothing (and the graph never asks it, because the
+Built always and, with `CHAT_CORRECTIVE` off (no model), idle: it hands the question back and calls nothing (and the graph never asks it, because the
 grader has no retry). A repeat of a query already tried is **not** an error here: it is returned, and the graph ends the loop as exhausted. An
 unusable reply is `QueryReformulationUnavailable` at once, with no retry and no fallback to the old query (P2).
 """
@@ -66,11 +66,6 @@ class QueryReformulator:
                 ReformulationReply
             )
         )
-
-    @property
-    def idle(self) -> bool:
-        """True while the technique is off: it has no model and gives the question back."""
-        return self._model is None
 
     async def reformulate(self, question: str, tried: Sequence[str]) -> str:
         """One search query other than (it should be) the `tried` ones; `question` itself while the technique is off.

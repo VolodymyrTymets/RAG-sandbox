@@ -68,3 +68,12 @@ Q: What is the best pizza topping?
   A: 'not found in the docs'
 ```
 Note for the later PR: the maintainer's host `DATABASE_URL` points at `localhost:5432/poc`, another Postgres than the compose one (`127.0.0.1:3002/rag`); this check overrode it for the one run.
+
+## Self-review of PR 1 (code-reviewer, 0 blocking, 5 should-fix, 4 nits), all addressed
+- A turn abandoned before `generate` is now cut short: `retrieve`, `grade` and `reformulate` check `context.stop` and the turn ends as "not found", unread (test: the grader sets `stop` while it works, one search, no reformulation).
+- The `finally` of `GraphBuilder.run` is tested directly: `aclose()` after the first token sets `stop` and closes the model's stream; a cancelled consumer still sets `stop`.
+- The custom stream is narrowed to `ChunksEvent | TokenEvent` (anything else is logged by class and a 503); the stream is closed through `isinstance(events, AsyncGenerator)`, as `stream_answer` does, with no `getattr`.
+- Tests: loops and ifs removed from test bodies, `is True` / `is False` for booleans, one `FakeStructuredModel` in `tests/utils/corrective.py`, the test-only `idle` property removed.
+- The env examples name `CHAT_CORRECTIVE_MAX_RETRIES` and say the setting takes effect with PR 2 (edited in the working tree; staging them is refused by the A6 hook, so the maintainer commits them).
+- Gate after the fixes: ruff check, ruff format --check, mypy clean; `uv --directory api run pytest -m "not db and not redis"`: 1869 passed. The real-model run was repeated (same result: 1 search and an answer from `websockets/guards.md`; 3 searches and "not found in the docs" for the pizza question, 4.2 s).
+- Not fixed, for the maintainer: commit `453e437` ("add new env variables") has no Conventional Commits type or ticket ID (A5); it is the maintainer's commit and the history is not pushed, so rewording it is theirs to decide (A3).

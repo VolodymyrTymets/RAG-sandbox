@@ -8,7 +8,12 @@ from dataclasses import replace
 import httpx
 import pytest
 from utils.chat import CHUNK, FakeModel
-from utils.corrective import FakeGrader, FakeReformulator, ScriptedRetriever
+from utils.corrective import (
+    FakeGrader,
+    FakeReformulator,
+    FakeStructuredModel,
+    ScriptedRetriever,
+)
 from utils.query_rewriter import FakeQueryRewriter
 
 from app.core.errors import ServiceUnavailableError
@@ -33,16 +38,20 @@ SECOND = replace(CHUNK, chunk_id="second", content="Use @UseGuards() on the clas
 GRAPH = GraphBuilder.build()
 
 
-class StructuredFake:
-    """A stand-in for `ChatOllama.with_structured_output(...)` that always answers `reply` and keeps the prompts."""
+class SignalObserver:
+    """An observer that sets `started` when the model is about to be asked."""
 
-    def __init__(self, reply: object) -> None:
-        self._reply = reply
-        self.prompts: list[str] = []
+    def __init__(self, started: asyncio.Event) -> None:
+        self._started = started
 
-    async def ainvoke(self, prompt: str, /) -> object:
-        self.prompts.append(prompt)
-        return self._reply
+    def searching(self) -> None:
+        return None
+
+    def retrieved(self, chunks: Sequence[RetrievedChunk], attempts: int) -> None:
+        return None
+
+    def generating(self, question: str, chunks: Sequence[RetrievedChunk]) -> None:
+        self._started.set()
 
 
 class RecordingObserver:
@@ -157,7 +166,7 @@ async def test_a_reformulation_that_repeats_a_query_ends_the_loop_as_not_found()
 async def test_an_empty_search_is_a_rejected_attempt_and_the_model_is_not_asked_to_grade() -> (
     None
 ):
-    judge = StructuredFake({"relevant": True})
+    judge = FakeStructuredModel({"relevant": True})
     ctx = context(
         ScriptedRetriever({}),
         FakeModel(["x"]),
@@ -174,7 +183,7 @@ async def test_an_empty_search_is_a_rejected_attempt_and_the_model_is_not_asked_
 async def test_with_the_technique_off_a_search_is_answered_and_nothing_is_graded_or_reformulated() -> (
     None
 ):
-    judge = StructuredFake({"relevant": False})
+    judge = FakeStructuredModel({"relevant": False})
     reformulator = FakeReformulator([OTHER])
     ctx = context(
         ScriptedRetriever({QUESTION: [FIRST]}),
@@ -293,13 +302,12 @@ async def test_a_model_that_fails_midway_ends_in_unavailable_after_the_pieces_it
         FakeModel(["Use "], error=httpx.ConnectError("down")),
         FakeGrader([True]),
     )
-    seen: list[TurnEvent] = []
+    run = GraphBuilder.run(GRAPH, QUESTION, [], ctx)
 
+    assert await anext(run) == ChunksEvent([SECOND], 1)
+    assert await anext(run) == TokenEvent("Use ")
     with pytest.raises(ServiceUnavailableError):
-        async for event in GraphBuilder.run(GRAPH, QUESTION, [], ctx):
-            seen.append(event)
-
-    assert seen == [ChunksEvent([SECOND], 1), TokenEvent("Use ")]
+        await anext(run)
 
 
 async def test_reaching_the_recursion_limit_is_an_error_and_never_the_refusal_of_a_healthy_turn(
@@ -320,22 +328,74 @@ async def test_reaching_the_recursion_limit_is_an_error_and_never_the_refusal_of
     assert QUESTION not in caplog.text
 
 
-async def test_an_abandoned_turn_stops_the_model_instead_of_letting_it_finish() -> None:
+async def test_a_turn_abandoned_while_the_model_answers_stops_the_model() -> None:
     gate = asyncio.Event()
     model = FakeModel(["a", "b", "c"], gate=gate)
     ctx = context(ScriptedRetriever({QUESTION: [SECOND]}), model, FakeGrader([True]))
-    seen: list[TurnEvent] = []
+    run = GraphBuilder.run(GRAPH, QUESTION, [], ctx)
 
-    async for event in GraphBuilder.run(GRAPH, QUESTION, [], ctx):
-        seen.append(event)
-        if event == TokenEvent("a"):
-            # What the route's cleanup does when the client leaves: set the event, with no await.
-            ctx.stop.set()
-            gate.set()
+    assert await anext(run) == ChunksEvent([SECOND], 1)
+    assert await anext(run) == TokenEvent("a")
+    # What the route's cleanup does when the client leaves: set the event, with no await.
+    ctx.stop.set()
+    gate.set()
+    with pytest.raises(StopAsyncIteration):
+        await anext(run)
 
     async with asyncio.timeout(2):
         await model.closed_event.wait()
-    assert seen == [ChunksEvent([SECOND], 1), TokenEvent("a")]
+
+
+async def test_leaving_the_stream_early_sets_stop_before_anything_is_awaited() -> None:
+    gate = asyncio.Event()
+    model = FakeModel(["a", "b"], gate=gate)
+    ctx = context(ScriptedRetriever({QUESTION: [SECOND]}), model, FakeGrader([True]))
+    run = GraphBuilder.run(GRAPH, QUESTION, [], ctx)
+    await anext(run)
+    await anext(run)
+
+    await run.aclose()
+
+    assert ctx.stop.is_set() is True
+    async with asyncio.timeout(2):
+        await model.closed_event.wait()
+
+
+async def test_a_consumer_that_is_cancelled_still_sets_stop() -> None:
+    started = asyncio.Event()
+    ctx = context(
+        ScriptedRetriever({QUESTION: [SECOND]}),
+        FakeModel(["a", "b"], gate=asyncio.Event()),
+        FakeGrader([True]),
+    )
+    ctx.observer = SignalObserver(started)
+
+    async def consume() -> None:
+        async for _ in GraphBuilder.run(GRAPH, QUESTION, [], ctx):
+            pass
+
+    task = asyncio.create_task(consume())
+    async with asyncio.timeout(2):
+        await started.wait()
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+    assert ctx.stop.is_set() is True
+
+
+async def test_a_turn_abandoned_while_the_grader_works_searches_and_reformulates_no_more() -> (
+    None
+):
+    retriever = ScriptedRetriever({QUESTION: [FIRST], OTHER: [SECOND]})
+    grader = FakeGrader([False])
+    reformulator = FakeReformulator([OTHER])
+    ctx = context(retriever, FakeModel(["x"]), grader, reformulator)
+    grader.on_call = ctx.stop.set
+
+    events = await collect(ctx)
+
+    assert events == [ChunksEvent([], 1), TokenEvent(NOT_FOUND_TEXT)]
+    assert (retriever.queries, reformulator.calls) == ([QUESTION], [])
 
 
 def test_the_recursion_limit_grows_with_the_retries_allowed() -> None:

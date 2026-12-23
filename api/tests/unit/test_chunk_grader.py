@@ -6,6 +6,7 @@ import httpx
 import pytest
 from langchain_core.exceptions import OutputParserException
 from ollama import ResponseError
+from utils.corrective import FakeStructuredModel
 
 from app.config import Settings
 from app.services.retrievals.chunks import RetrievedChunk
@@ -22,37 +23,27 @@ def chunk(content: str, headings: tuple[str, ...] = ("Guards",)) -> RetrievedChu
     return RetrievedChunk("c1", "guards.md", headings, content, 0.2)
 
 
-class FakeStructuredModel:
-    """A hand-written stand-in for `ChatOllama.with_structured_output(...)`: it records the prompt and gives a fixed reply or raises."""
-
-    def __init__(self, reply: object = None, error: Exception | None = None) -> None:
-        self._reply = reply
-        self._error = error
-        self.prompts: list[str] = []
-
-    async def ainvoke(self, prompt: str, /) -> object:
-        self.prompts.append(prompt)
-        if self._error is not None:
-            raise self._error
-        return self._reply
-
-
 async def test_a_set_the_model_calls_relevant_is_accepted() -> None:
     model = FakeStructuredModel(GradeReply(relevant=True))
 
-    assert await ChunkGrader(model, 2).grade(QUESTION, [chunk("Use @UseGuards().")])
+    assert (
+        await ChunkGrader(model, 2).grade(QUESTION, [chunk("Use @UseGuards().")])
+        is True
+    )
 
 
 async def test_a_set_the_model_calls_not_relevant_is_rejected() -> None:
     model = FakeStructuredModel(GradeReply(relevant=False))
 
-    assert not await ChunkGrader(model, 2).grade(QUESTION, [chunk("Pipes validate.")])
+    assert (
+        await ChunkGrader(model, 2).grade(QUESTION, [chunk("Pipes validate.")]) is False
+    )
 
 
 async def test_a_reply_as_a_dict_is_read_too() -> None:
     model = FakeStructuredModel({"relevant": True})
 
-    assert await ChunkGrader(model, 2).grade(QUESTION, [chunk("x")])
+    assert await ChunkGrader(model, 2).grade(QUESTION, [chunk("x")]) is True
 
 
 async def test_the_prompt_holds_the_question_the_file_the_headings_and_the_text() -> (
@@ -84,15 +75,15 @@ async def test_a_chunk_over_the_limit_is_cut_in_the_prompt() -> None:
 async def test_an_empty_search_is_rejected_and_the_model_is_not_called() -> None:
     model = FakeStructuredModel(GradeReply(relevant=True))
 
-    assert not await ChunkGrader(model, 2).grade(QUESTION, [])
+    assert await ChunkGrader(model, 2).grade(QUESTION, []) is False
     assert model.prompts == []
 
 
 async def test_with_no_model_every_search_is_accepted_and_nothing_is_called() -> None:
     grader = ChunkGrader(None, 0)
 
-    assert await grader.grade(QUESTION, [chunk("x")])
-    assert await grader.grade(QUESTION, [])
+    assert await grader.grade(QUESTION, [chunk("x")]) is True
+    assert await grader.grade(QUESTION, []) is True
 
 
 def test_the_grader_of_the_settings_does_nothing_while_the_setting_is_off() -> None:

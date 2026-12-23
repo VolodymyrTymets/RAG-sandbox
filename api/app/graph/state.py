@@ -34,6 +34,8 @@ class RAGState(TypedDict, total=False):
     max_retries: int
     accepted: bool
     repeat: bool
+    # The client left (`TurnContext.stop`): the steps that would call a model or the database skip it and the turn ends as "not found", unread.
+    abandoned: bool
 
 
 @dataclass(frozen=True)

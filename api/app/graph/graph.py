@@ -1,8 +1,7 @@
 """The chat turn graph: assembly and run. Task: RAG-6.10 (ADR-148, chapter 3 of the maintainer's LangGraph guide)."""
 
 import logging
-from collections.abc import AsyncIterator, Sequence
-from typing import Any
+from collections.abc import AsyncGenerator, Sequence
 
 from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
@@ -52,14 +51,14 @@ class GraphBuilder:
         question: str,
         history: Sequence[StoredTurn],
         context: TurnContext,
-    ) -> AsyncIterator[TurnEvent]:
+    ) -> AsyncGenerator[TurnEvent]:
         """The events of one turn: one `ChunksEvent`, then the answer's `TokenEvent`s.
 
         Leaving the iterator early sets `context.stop` first, with no `await`: Starlette cancels a response with a scope that cancels every `await`
         inside it, which interrupts the graph's own cleanup and leaves a running step running (R0 of RAG-6.10).
         """
         limit = GraphBuilder.recursion_limit(context.grader.max_retries)
-        events: AsyncIterator[Any] = graph.astream(
+        events = graph.astream(
             {"question": question, "history": list(history)},
             config={"recursion_limit": limit},
             context=context,
@@ -67,6 +66,13 @@ class GraphBuilder:
         )
         try:
             async for event in events:
+                # Only `ChunksEvent` and `TokenEvent` are written to the custom stream; anything else is a bug, caught here and not in the route.
+                if not isinstance(event, ChunksEvent | TokenEvent):
+                    logger.error(
+                        "the chat turn graph wrote an unknown event: %s",
+                        type(event).__name__,
+                    )
+                    raise ServiceUnavailableError
                 yield event
         except GraphRecursionError as error:
             # The attempt counter should have ended the loop long before: a bug, so an error and never the refusal of a healthy turn.
@@ -76,6 +82,6 @@ class GraphBuilder:
             raise ServiceUnavailableError from error
         finally:
             context.stop.set()
-            aclose = getattr(events, "aclose", None)
-            if aclose is not None:
-                await aclose()
+            # `astream` is an async generator; its own cleanup runs on `aclose`, as the model's stream is closed in `ChatService.stream_answer`.
+            if isinstance(events, AsyncGenerator):
+                await events.aclose()
