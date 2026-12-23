@@ -1,8 +1,9 @@
-"""The two ways the seeds start: the app's lifespan and `python -m app.seeds`. Task: 5.1.
+"""`python -m app.seeds` is the one way the seeds start; the app does not seed (ADR-147). Task: 5.1.
 
 Both run on a real, migrated and unseeded database (`unseeded_database_url`).
 """
 
+import asyncio
 import subprocess
 import sys
 
@@ -13,7 +14,8 @@ from utils.client import client_for
 
 from app.config import Settings
 from app.main import create_app
-from app.seeds.base import SeedError, SeedItem
+from app.seeds.__main__ import main
+from app.seeds.base import SeedItem
 
 
 class BrokenItem:
@@ -52,44 +54,37 @@ ROLES_SQL = 'SELECT type::text FROM "AccountRole"'
 HISTORY_SQL = "SELECT name || ':' || successful::text FROM \"SeedHistory\""
 
 
-async def test_starting_the_app_seeds_the_roles_and_a_second_start_adds_nothing(
-    unseeded_database_url: str,
-) -> None:
-    for _ in range(2):
-        app = create_app(Settings(database_url=unseeded_database_url))
-        async with app.router.lifespan_context(app), client_for(app) as client:
-            # WHY: /health is about the dependencies from RAG-1.5 on; this asks only whether the process is up (RAG-1.5).
-            response = await client.get("/api/v1/health/live")
-        assert response.status_code == 200
+async def test_starting_the_app_does_not_seed(unseeded_database_url: str) -> None:
+    app = create_app(Settings(database_url=unseeded_database_url))
 
-    assert await values(unseeded_database_url, ROLES_SQL) == ["ADMIN", "CLIENT"]
-    assert await values(unseeded_database_url, HISTORY_SQL) == [
-        "init.admin:true",
-        "init.client:true",
-        "init.roles:true",
-    ]
-    assert await values(unseeded_database_url, ACCOUNT_COUNT_SQL) == ["4"]
+    async with app.router.lifespan_context(app), client_for(app) as client:
+        # WHY: /health is about the dependencies from RAG-1.5 on; this asks only whether the process is up (RAG-1.5).
+        response = await client.get("/api/v1/health/live")
+
+    assert response.status_code == 200
+    assert await values(unseeded_database_url, ROLES_SQL) == []
+    assert await values(unseeded_database_url, HISTORY_SQL) == []
 
 
-async def test_a_failing_seed_stops_the_boot_and_is_recorded(
+def test_a_failing_seed_makes_the_command_exit_1_and_is_recorded(
     unseeded_database_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def broken(_settings: Settings) -> list[SeedItem]:
         return [BrokenItem()]
 
-    monkeypatch.setattr("app.main.seed_items", broken)
-    app = create_app(Settings(database_url=unseeded_database_url))
+    monkeypatch.setattr("app.seeds.__main__.seed_items", broken)
+    monkeypatch.setattr(
+        "app.seeds.__main__.get_settings",
+        lambda: Settings(database_url=unseeded_database_url),
+    )
 
-    with pytest.raises(
-        SeedError, match="seed broken failed: RuntimeError: seed exploded"
-    ):
-        async with app.router.lifespan_context(app):
-            pytest.fail("the app must not start serving")
+    status = main()
 
-    assert await values(unseeded_database_url, HISTORY_SQL) == ["broken:false"]
+    assert status == 1
+    assert asyncio.run(values(unseeded_database_url, HISTORY_SQL)) == ["broken:false"]
 
 
-async def test_the_app_without_a_database_url_boots_and_seeds_nothing() -> None:
+async def test_the_app_without_a_database_url_boots() -> None:
     app = create_app(Settings())
 
     async with app.router.lifespan_context(app), client_for(app) as client:

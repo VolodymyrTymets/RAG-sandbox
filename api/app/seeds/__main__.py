@@ -1,6 +1,7 @@
 """`python -m app.seeds`: run the seed items once and exit. Task: 5.1.
 
-The same runner the app calls at startup, for a deploy step or a developer who wants the data without starting the server.
+The only way the seeds start (ADR-147): the app does not seed. Run it after `alembic upgrade head`, as the `migrate` service
+of docker-compose.yml does.
 Exit status: 0 when every item ran or had nothing to do, 1 when there is no database or an item failed.
 """
 

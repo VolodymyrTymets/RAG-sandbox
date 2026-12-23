@@ -1,7 +1,9 @@
 # Container image for the API and the worker (task 11.1, ADR-0030). Build a target:
 #   docker build --target development -t poc-api .
 #   docker build --target worker -t poc-worker .
-# `development` migrates and seeds, then serves; `worker` waits for Postgres and runs the arq worker.
+# Both wait for Postgres, then run their command: `development` serves, `worker` runs the arq worker. Neither migrates;
+# that is a one-off run of the same image (ADR-147):
+#   docker run ... poc-api sh -c "alembic upgrade head && python -m app.seeds"
 
 FROM python:3.14-slim AS base
 
@@ -42,10 +44,8 @@ FROM base AS development
 RUN uv sync --locked
 COPY --chown=app:app tests ./tests
 COPY --chown=app:app openapi.json ./
-CMD ["poc-base-fast-api"]
+CMD ["api"]
 
 
 FROM base AS worker
-# The API container owns the schema and the seeds; a worker never migrates, so two containers never race.
-ENV RUN_MIGRATIONS=0
 CMD ["arq", "app.worker.WorkerSettings"]

@@ -28,7 +28,7 @@ dependencies = [
 ]
 
 [project.scripts]
-poc-base-fast-api = "app.main:run"
+api = "app.main:run"
 
 [build-system]
 requires = ["uv_build>=0.12.22,<0.13.0"]

@@ -36,6 +36,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 IMAGE_REPOSITORY = "rag-base-image-test"
 HOST_ALIAS = "host.docker.internal"
 CONTAINER_PORT = "3001/tcp"
+# The command of the `migrate` service in docker-compose.yml (ADR-147).
+MIGRATE_COMMAND = ["sh", "-c", "alembic upgrade head && python -m app.seeds"]
 WAIT_SECONDS = 90.0
 # The first line arq logs when it starts; the tests wait for it, not for a fixed time.
 WORKER_STARTED = "Starting worker for"
@@ -168,6 +170,13 @@ def running_api(
     api_database: str,
     docker_client: DockerClient,
 ) -> Iterator[Container]:
+    docker_client.containers.run(
+        images["development"],
+        command=MIGRATE_COMMAND,
+        extra_hosts={HOST_ALIAS: "host-gateway"},
+        environment={"DATABASE_URL": for_container(api_database)},
+        remove=True,
+    )
     container = docker_client.containers.run(
         images["development"],
         detach=True,
@@ -187,7 +196,7 @@ def running_api(
         container.remove(force=True)
 
 
-def test_the_development_image_serves_health_after_it_migrated(
+def test_the_development_image_serves_health_on_a_migrated_database(
     running_api: Container,
 ) -> None:
     # Arrange
@@ -201,7 +210,7 @@ def test_the_development_image_serves_health_after_it_migrated(
     assert (response.status_code, response.json()) == (200, {"status": "ok"})
 
 
-async def test_the_development_image_seeded_the_two_roles(
+async def test_the_migrate_command_seeded_the_two_roles(
     running_api: Container, api_database: str
 ) -> None:
     # Arrange
@@ -268,7 +277,7 @@ def test_a_stopped_api_container_exits_cleanly_without_being_killed(
     assert container.attrs["State"]["ExitCode"] in (0, 143)
 
 
-def test_a_failing_migration_stops_the_container_before_the_server_starts(
+def test_a_failing_migration_ends_the_migrate_command_with_an_error(
     images: dict[str, str],
     database_url: str,
     run_container: Callable[..., Container],
@@ -279,7 +288,9 @@ def test_a_failing_migration_stops_the_container_before_the_server_starts(
 
         # Act
         container = run_container(
-            images["development"], environment={"DATABASE_URL": url}
+            images["development"],
+            command=MIGRATE_COMMAND,
+            environment={"DATABASE_URL": url},
         )
         outcome = container.wait(timeout=int(WAIT_SECONDS))
         logs = container.logs().decode()
@@ -287,7 +298,6 @@ def test_a_failing_migration_stops_the_container_before_the_server_starts(
     # Assert
     assert outcome["StatusCode"] != 0
     assert 'extension "vector" is not available' in logs
-    assert "Uvicorn running" not in logs
 
 
 def test_the_image_holds_no_env_file_at_any_depth_and_no_secret_setting(
@@ -356,6 +366,33 @@ def test_the_worker_image_starts_the_arq_worker(running_worker: Container) -> No
 
     # Assert
     assert f"{WORKER_STARTED} 1 functions" in logs
+
+
+async def test_the_development_image_does_not_migrate_or_seed(
+    images: dict[str, str],
+    empty_database: str,
+    run_container: Callable[..., Container],
+) -> None:
+    # Arrange
+    container = run_container(
+        images["development"],
+        environment={"DATABASE_URL": for_container(empty_database)},
+        ports={CONTAINER_PORT: None},
+    )
+    wait_for_health(health_port(container), container)
+    engine = create_async_engine(empty_database)
+
+    # Act
+    try:
+        async with engine.connect() as connection:
+            table = (
+                await connection.execute(text("SELECT to_regclass('\"Account\"')"))
+            ).scalar_one()
+    finally:
+        await engine.dispose()
+
+    # Assert
+    assert table is None
 
 
 async def test_the_worker_image_does_not_migrate_or_seed(

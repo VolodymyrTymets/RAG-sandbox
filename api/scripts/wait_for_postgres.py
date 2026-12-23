@@ -1,4 +1,4 @@
-"""Waits until Postgres accepts a connection; the container entrypoint runs it before it migrates. Task: POC-11.1.
+"""Waits until Postgres accepts a connection; the container entrypoint runs it before the command. Task: POC-11.1.
 
 Reads `DATABASE_URL` (the same `postgresql+asyncpg://` value the app uses), then makes exactly `DB_WAIT_ATTEMPTS` connection
 attempts (default 30), `DB_WAIT_INTERVAL_SECONDS` apart (default 1). The Node entrypoint announced 30 attempts and made 5
