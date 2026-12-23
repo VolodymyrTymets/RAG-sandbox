@@ -62,7 +62,11 @@ async def test_the_search_finds_the_source_of_each_answerable_case(
         f"k={report.k} · chunk_size={ingested_settings.chunk_size} chunk_overlap={ingested_settings.chunk_overlap}",
         f"embedding model {ingested_settings.ollama_emb_model} at {urlparse(ingested_settings.ollama_emb).netloc}",
         f"stored {documents} documents, {chunks} chunks · corpus digest {golden_dataset.meta.corpus_digest[:12]}",
-        RunSettingsBuilder.describe(searcher, rerank_model),
+        RunSettingsBuilder.describe(
+            searcher,
+            rerank_model,
+            RunSettingsBuilder.corrective_retries(ingested_settings),
+        ),
     ]
     with capsys.disabled():
         sys.stdout.write("\n" + RetrievalReporter.render(report, header))

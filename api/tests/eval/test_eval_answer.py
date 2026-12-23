@@ -100,7 +100,11 @@ async def test_the_chat_answers_are_scored_by_the_local_judge(
     header = [
         f"chat model {settings.ollama_llm_model} at {urlparse(settings.ollama_llm).netloc}, default temperature · top_k={settings.retrieval_top_k} max_distance={settings.retrieval_max_distance}",
         f"judge {settings.ollama_llm_model} at temperature 0 · answer relevancy embeddings {settings.ollama_emb_model} · ragas {version('ragas')}",
-        RunSettingsBuilder.describe(retrieval_service, rerank_model),
+        RunSettingsBuilder.describe(
+            retrieval_service,
+            rerank_model,
+            RunSettingsBuilder.corrective_retries(settings),
+        ),
     ]
     with capsys.disabled():
         sys.stdout.write("\n" + AnswerReporter.render(report, header))

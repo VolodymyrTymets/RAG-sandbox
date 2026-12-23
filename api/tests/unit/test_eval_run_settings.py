@@ -92,6 +92,28 @@ def test_a_reranker_without_a_model_name_is_refused_not_guessed() -> None:
         build(service(reranker=FakeReranker()), None)
 
 
+def test_the_header_line_names_the_corrective_loop_only_while_it_is_on() -> None:
+    assert (
+        RunSettingsBuilder.describe(service(), None, 2)
+        == "retrieval vector · no reranker · corrective (max 2 retries)"
+    )
+    assert RunSettingsBuilder.describe(
+        service(), None, None
+    ) == RunSettingsBuilder.describe(service(), None)
+
+
+def test_the_retry_limit_is_given_to_the_header_only_while_the_loop_is_on() -> None:
+    assert (
+        RunSettingsBuilder.corrective_retries(
+            Settings(chat_corrective=True, chat_corrective_max_retries=3)
+        )
+        == 3
+    )
+    assert (
+        RunSettingsBuilder.corrective_retries(Settings(chat_corrective=False)) is None
+    )
+
+
 def test_the_header_line_of_the_baseline_says_no_reranker() -> None:
     assert (
         RunSettingsBuilder.describe(service(), None) == "retrieval vector · no reranker"
