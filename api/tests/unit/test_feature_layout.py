@@ -38,3 +38,18 @@ def test_a_package_holds_the_feature_folders_and_its_cross_cutting_modules(
 )
 def test_every_module_in_these_packages_imports(module: str) -> None:
     assert importlib.import_module(module).__name__ == module
+
+
+def test_the_graph_package_holds_exactly_its_three_modules_and_each_imports() -> None:
+    """`app.graph` is not split by feature, so `TOP_LEVEL_MODULES` does not describe it (ADR-148)."""
+    graph = importlib.import_module("app.graph")
+    names = {entry.name for entry in pkgutil.iter_modules(graph.__path__)}
+
+    assert names == {"state", "nodes", "graph"}
+    assert [
+        importlib.import_module(f"app.graph.{name}").__name__ for name in sorted(names)
+    ] == [
+        "app.graph.graph",
+        "app.graph.nodes",
+        "app.graph.state",
+    ]

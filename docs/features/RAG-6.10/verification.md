@@ -36,3 +36,35 @@ the same 4 with 3 unrelated chunks (expect false), 4 not-answerable questions wi
 
 ### R0 gate
 Not triggered: LangGraph imports on 3.14 with the locked versions, 0 unusable replies in 24, one model copy. The hand-over works with the stop event (above).
+
+## R1 — dependency and settings
+- `uv --directory api add langgraph`: `pyproject.toml` gained `langgraph>=1.3.3`; `git diff api/uv.lock` shows two added lines, both the project's own entry; no locked package changed version.
+- `Settings()` printed: defaults `False 2`; with `CHAT_CORRECTIVE=true CHAT_CORRECTIVE_MAX_RETRIES=3` `True 3`; with `CHAT_CORRECTIVE_MAX_RETRIES=4` a validation error naming `chat_corrective_max_retries`.
+- `uv --directory api run pytest -m "not db and not redis"`: 1802 passed. ruff check, ruff format --check, mypy clean.
+- The two env example files carry the new commented defaults; the A6 hook refused to stage them, so they are left for the maintainer to commit.
+
+## R2 — `ChunkGrader` and `QueryReformulator`
+Unit tests (36): verdicts, dict replies, the prompt, the chunk limit, an empty search rejected with no model call, no model accepts everything, unusable reply raises at once with no retry, a repeated reformulation is returned and not raised, failures logged by class and never with the text.
+Executed against the real `qwen3:8b` (`Settings(chat_corrective=True)`), question q021 of the golden dataset:
+```
+max_retries 2 | off-grader accepts: True
+good set  -> True        (the source chunk and one other)
+bad set   -> False       (an unrelated chunk)
+empty set -> False       (no model call)
+reformulated: breaking changes in mcp typescript sdk version 2 migration to nestjs
+```
+
+## R3 — the `graph/` package
+Unit tests (`test_graph.py`, `test_graph_nodes.py`, layout test): AC2 (one search, one grade), AC3 (the second search uses the reformulation, the prompt holds only the second chunks), AC4 (exactly `max_retries + 1` searches, model not called, `ChunksEvent([], 3)` then `NOT_FOUND_TEXT`), AC5 (an empty search is rejected and the judge model is not called), AC7 (grader, reformulator, search and a model failing midway each end in `ServiceUnavailableError`), AC9 (the attempt counter ends the loop with no `GraphRecursionError`; a forced breach is an error with only the class name logged), AC11 (the rewriter runs once; the reformulator starts from the standalone form), a repeated query ends the loop, off-state equals today's chat, a silent model gives `NOT_FOUND_TEXT`, an abandoned turn stops the model and closes its stream. `uv --directory api run pytest -m "not db and not redis"`: 1867 passed; ruff, format, mypy clean.
+Executed against the real `qwen3:8b`, the real `RetrievalService` and the compose stack's database (`rag`, 6489 chunks), `RETRIEVAL_MODE=vector`, corrective on, 2 retries:
+```
+Q: How can a guard be applied to a WebSocket gateway in NestJS?     (q039, a miss of run 0)
+  searches: 1 | chunks: recipes/passport.md, security/rate-limiting.md, websockets/guards.md, security/authorization.md, websockets/gateways.md
+  first token 11.0 s (cold start), total 16.9 s
+  A: "In NestJS, a guard can be applied to a WebSocket gateway by using the `@UseGuards()` decorator on the gateway class or individual methods. However, ..."
+Q: What is the best pizza topping?
+  searches: 3 | chunks: []      (every search empty, so the grader was not asked; two reformulations)
+  first token 2.7 s, total 2.7 s
+  A: 'not found in the docs'
+```
+Note for the later PR: the maintainer's host `DATABASE_URL` points at `localhost:5432/poc`, another Postgres than the compose one (`127.0.0.1:3002/rag`); this check overrode it for the one run.
