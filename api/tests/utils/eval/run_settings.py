@@ -108,8 +108,19 @@ class RunSettingsBuilder:
         )
 
     @staticmethod
-    def describe(service: RetrievalService, rerank_model: str | None) -> str:
-        """The line of the report header: what the search was, in words."""
+    def corrective_retries(settings: Settings) -> int | None:
+        """The retry limit of the corrective loop while it is on, else `None`: what `describe` is told, so a run with the loop off prints as before."""
+        return (
+            settings.chat_corrective_max_retries if settings.chat_corrective else None
+        )
+
+    @staticmethod
+    def describe(
+        service: RetrievalService,
+        rerank_model: str | None,
+        corrective_max_retries: int | None = None,
+    ) -> str:
+        """The line of the report header: what the search was, in words (RAG-6.10.a: and the loop, when it is on)."""
         parts = [f"retrieval {service.mode}"]
         if service.mode == "hybrid":
             parts.append(f"rrf_k={service.rrf_k} candidates={service.candidates}")
@@ -133,4 +144,6 @@ class RunSettingsBuilder:
             parts.append(
                 f"MMR lambda={service.mmr_lambda} with {service.mmr_candidates} candidates"
             )
+        if corrective_max_retries is not None:
+            parts.append(f"corrective (max {corrective_max_retries} retries)")
         return " · ".join(parts)

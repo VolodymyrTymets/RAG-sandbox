@@ -321,6 +321,74 @@
       "answers_judged": 40,
       "answers_refused": 0,
       "new_baseline_reason": null
+    },
+    {
+      "recorded_at": "2026-12-23T17:43:10Z",
+      "commit": "b47bdbb",
+      "dataset_sha256": "9ca3ff4a79cbbf59ad8434cb8bc04f240d214e8d4e4d1283ff604fad7ea5a747",
+      "settings": {
+        "chunk_size": 1000,
+        "chunk_overlap": 200,
+        "stored_chunks": 6489,
+        "corpus_digest": "74f4474ddc44a986eb6a221d0c299da50589647e2ff9b21c534ad874133e99fd",
+        "embedding_model": "bge-m3",
+        "chat_model": "qwen3:8b",
+        "judge_model": "qwen3:8b",
+        "top_k": 5,
+        "max_distance": 0.55,
+        "k": 5,
+        "ragas_version": "0.4.4",
+        "retrieval_mode": "hybrid",
+        "rrf_k": 60,
+        "candidates": 20
+      },
+      "scores": {
+        "recall_at_5": 0.85,
+        "mrr_at_5": 0.6292,
+        "precision_at_5": 0.17,
+        "faithfulness": 0.9541,
+        "answer_relevancy": 0.9719,
+        "context_precision": 0.8858
+      },
+      "mean_score": 0.7435,
+      "answers_judged": 36,
+      "answers_refused": 4,
+      "new_baseline_reason": "hybrid-graph-path"
+    },
+    {
+      "recorded_at": "2026-12-23T18:43:23Z",
+      "commit": "b47bdbb",
+      "dataset_sha256": "9ca3ff4a79cbbf59ad8434cb8bc04f240d214e8d4e4d1283ff604fad7ea5a747",
+      "settings": {
+        "chunk_size": 1000,
+        "chunk_overlap": 200,
+        "stored_chunks": 6489,
+        "corpus_digest": "74f4474ddc44a986eb6a221d0c299da50589647e2ff9b21c534ad874133e99fd",
+        "embedding_model": "bge-m3",
+        "chat_model": "qwen3:8b",
+        "judge_model": "qwen3:8b",
+        "top_k": 5,
+        "max_distance": 0.55,
+        "k": 5,
+        "ragas_version": "0.4.4",
+        "retrieval_mode": "hybrid",
+        "rrf_k": 60,
+        "candidates": 20,
+        "corrective": true,
+        "corrective_max_retries": 2
+      },
+      "scores": {
+        "recall_at_5": 0.85,
+        "mrr_at_5": 0.6729,
+        "precision_at_5": 0.17,
+        "faithfulness": 0.9377,
+        "answer_relevancy": 0.9663,
+        "context_precision": 0.8935
+      },
+      "mean_score": 0.7484,
+      "answers_judged": 36,
+      "answers_refused": 4,
+      "new_baseline_reason": "corrective-RAG"
     }
   ]
 }

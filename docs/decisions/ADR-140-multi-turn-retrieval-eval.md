@@ -30,3 +30,5 @@ Query rewriting (ADR-139) only has an effect on a follow-up that depends on earl
 - Each later technique that needs history (none planned) can reuse the scorer and the set.
 - The first result (RAG-6.4.a): recall@5 0.4167 to 0.6667, MRR@5 0.2319 to 0.5417, precision@5 0.0833 to 0.1333, 7 cases better, 2 worse, 3 the same: kept, off by default (`docs/features/RAG-6.4.a/verification.md`).
 - The set was written by the agent and read by the maintainer; a real chat mixes follow-ups with questions that stand alone, which this set does not.
+
+**Later:** RAG-6.10.a added a second module collected only when its own file is named, `test_eval_graph_search.py`, through the same `BY_FILE_ONLY` list.

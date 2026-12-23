@@ -44,7 +44,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 TESTS_ROOT = REPO_ROOT / "tests"
 EVAL_ROOT = TESTS_ROOT / "eval"
 # Collected only when its own file is named, never by the folder (RAG-6.4.a, ADR-140): a full run is the two modules of ADR-131.
-BY_FILE_ONLY = (EVAL_ROOT / "test_eval_multi_turn.py",)
+BY_FILE_ONLY = (
+    EVAL_ROOT / "test_eval_multi_turn.py",
+    EVAL_ROOT / "test_eval_graph_search.py",
+)
 
 
 def pytest_configure() -> None:
