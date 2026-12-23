@@ -107,14 +107,19 @@ class RagNodes:
                             {upcoming, stopped}, return_when=asyncio.FIRST_COMPLETED
                         )
                         # Stop wins a tie: a piece that arrived with it is for a client that is gone.
-                        if stopped.done() or not upcoming.done():
+                        if stopped.done():
                             logger.info(
                                 "the turn was abandoned: the answer is not finished"
                             )
                             break
                     finally:
                         if not upcoming.done():
+                            # Waited for, not only asked: `aclosing` closes `pieces` next, and a generator that a task is still running cannot be closed.
                             upcoming.cancel()
+                            await asyncio.wait({upcoming})
+                        elif not upcoming.cancelled():
+                            # A piece that failed as the client left: read, so asyncio does not report it as never retrieved.
+                            upcoming.exception()
                     text = upcoming.result()
                     if text is None:
                         break

@@ -5,13 +5,19 @@ the graph, the auth and the error handlers are the real ones.
 """
 
 import json
+import logging
 
 import httpx
 import pytest
 from fastapi import FastAPI
 from utils.chat import CHUNK, NEW_SESSION_ID, FakeHistory, FakeModel
 from utils.client import running_client
-from utils.corrective import FakeGrader, FakeReformulator, ScriptedRetriever
+from utils.corrective import (
+    FakeGrader,
+    FakeReformulator,
+    FakeStructuredModel,
+    ScriptedRetriever,
+)
 from utils.jwt import ACCESS_KEY, REFRESH_KEY
 from utils.tracing import FakeTracer
 
@@ -28,7 +34,7 @@ from app.main import create_app
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 from app.services.retrievals.chunks import RetrievedChunk
-from app.services.retrievals.corrective.chunk_grader import ChunkGradeUnavailable
+from app.services.retrievals.corrective.chunk_grader import ChunkGrader, ChunkGrading
 
 PATH = "/api/v1/chat/stream"
 QUESTION = "What is a guard?"
@@ -50,7 +56,7 @@ class Rig:
         self,
         retriever: ScriptedRetriever,
         model: FakeModel,
-        grader: FakeGrader,
+        grader: ChunkGrading,
         reformulator: FakeReformulator | None = None,
     ) -> None:
         self.retriever = retriever
@@ -133,7 +139,9 @@ async def test_a_turn_the_grader_keeps_rejecting_ends_as_not_found_and_stores_no
     assert (trace.attempts, trace.chunks, trace.model) == (3, [], None)
 
 
-async def test_the_trace_holds_the_attempts_and_reports_its_steps_in_order() -> None:
+async def test_the_trace_holds_the_attempts_the_model_and_the_steps_after_the_tokens() -> (
+    None
+):
     rig = Rig(
         ScriptedRetriever({QUESTION: [CHUNK], OTHER: [LATER]}),
         FakeModel(["ok"]),
@@ -147,8 +155,8 @@ async def test_the_trace_holds_the_attempts_and_reports_its_steps_in_order() -> 
         2,
         ["c2"],
     )
-    assert (trace.model is not None, trace.first_tokens, trace.steps) == (
-        True,
+    assert (trace.model, trace.first_tokens, trace.steps) == (
+        Settings().ollama_llm_model,
         1,
         ["generation_ended", "stored"],
     )
@@ -158,17 +166,15 @@ async def test_with_the_technique_off_the_search_is_graded_once_and_never_reform
     None
 ):
     reformulator = FakeReformulator(["unused"])
+    grader = FakeGrader([True], max_retries=0)
     rig = Rig(
-        ScriptedRetriever({QUESTION: [CHUNK]}),
-        FakeModel(["a"]),
-        FakeGrader([True], max_retries=0),
-        reformulator,
+        ScriptedRetriever({QUESTION: [CHUNK]}), FakeModel(["a"]), grader, reformulator
     )
 
     response = await rig.ask()
 
     assert response.status_code == 200
-    assert (len(rig.grader.calls), reformulator.calls, rig.retriever.queries) == (
+    assert (len(grader.calls), reformulator.calls, rig.retriever.queries) == (
         1,
         [],
         [QUESTION],
@@ -195,13 +201,14 @@ async def test_a_grader_that_cannot_answer_is_a_503_before_the_stream_and_logs_n
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     model = FakeModel(["never"])
-    rig = Rig(
-        ScriptedRetriever({QUESTION: [CHUNK]}),
-        model,
-        FakeGrader([True], error=ChunkGradeUnavailable()),
+    # The real grader over a model that fails, so its own logging is what is read.
+    grader = ChunkGrader(
+        FakeStructuredModel(error=httpx.ConnectError(QUESTION)), max_retries=2
     )
+    rig = Rig(ScriptedRetriever({QUESTION: [CHUNK]}), model, grader)
 
-    response = await rig.ask()
+    with caplog.at_level(logging.DEBUG):
+        response = await rig.ask()
 
     assert response.status_code == 503
     assert (model.calls, rig.history.turns) == ([], [])
