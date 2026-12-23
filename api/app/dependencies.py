@@ -8,7 +8,7 @@ swap one through `dependency_overrides` and a request shares one session (`get_s
 The chat routes reject a deleted account here, in `live_account` (RAG-4.4, ADR-124): their history is personal data.
 """
 
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Annotated
 
@@ -39,6 +39,8 @@ from app.services.health import HealthService
 from app.services.retrievals.corrective.chunk_grader import ChunkGrading
 from app.services.retrievals.corrective.query_reformulator import QueryReformulating
 from app.services.retrievals.service import RetrievalService
+from app.services.tracing.trace_observer import TraceObserver
+from app.services.tracing.turn_trace import TurnTrace
 
 REFRESH_HEADER_NAME = "x-refresh-token"
 
@@ -99,6 +101,20 @@ def get_retrieval_service(
         # Built once at startup (app/main.py), None while RETRIEVAL_SELF_QUERY is off.
         self_query=request.app.state.section_extractor,
     )
+
+
+async def get_turn_trace(
+    tracer: Annotated[ChatTracer, Depends(get_tracer)],
+) -> AsyncIterator[TurnTrace]:
+    """The trace of this request, ended on every path: its exit runs after the last byte of the stream (RAG-5.5)."""
+    turn = TurnTrace(tracer)
+    try:
+        yield turn
+    except Exception:
+        turn.outcome = "error"
+        raise
+    finally:
+        turn.end()
 
 
 def get_chat_service(
@@ -284,3 +300,13 @@ def require_roles(
         return claims
 
     return guard
+
+
+def get_trace_observer(
+    # "request", not "function": the trace must stay open while the answer streams.
+    traced: Annotated[TurnTrace, Depends(get_turn_trace, scope="request")],
+    service: Annotated[ChatService, Depends(get_chat_service)],
+    settings: Annotated[Settings, Depends(app_settings)],
+) -> TraceObserver:
+    """What reports the steps of the turn graph to the trace (RAG-6.10, ADR-148)."""
+    return TraceObserver(traced, service, settings.ollama_llm_model)

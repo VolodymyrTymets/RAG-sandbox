@@ -8,7 +8,7 @@ import pkgutil
 
 import pytest
 
-FEATURES = {"auth", "chat", "embedding", "eval", "files", "retrievals"}
+FEATURES = {"auth", "chat", "embedding", "eval", "files", "retrievals", "tracing"}
 TOP_LEVEL_MODULES = {
     "app.services": {"health"},
     "app.models": {"system"},

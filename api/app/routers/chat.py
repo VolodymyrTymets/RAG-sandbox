@@ -9,7 +9,7 @@ The turn is stored before `sources` and `done` (ADR-124), so a stream that ends 
 that ends with `error` or is abandoned has stored nothing.
 
 Each turn is traced (RAG-5.5). The trace starts with retrieval, so a request refused before it (401, 404, 422) leaves
-none, and `turn_trace` ends it on every path: it is a dependency, whose exit runs after the last byte of the stream.
+none, and `get_turn_trace` ends it on every path: it is a dependency, whose exit runs after the last byte of the stream.
 """
 
 import asyncio
@@ -18,7 +18,6 @@ from collections.abc import (
     AsyncGenerator,
     AsyncIterable,
     AsyncIterator,
-    Sequence,
 )
 from contextlib import aclosing
 from dataclasses import dataclass
@@ -29,7 +28,6 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.config import Settings
 from app.core.errors import (
     AppError,
     ErrorCode,
@@ -38,14 +36,13 @@ from app.core.errors import (
 )
 from app.core.pagination import Page, PageParams, page_params
 from app.core.security import TokenClaims
-from app.core.tracing import ChatTrace, ChatTracer, Outcome, TracedChunk
+from app.core.tracing import ChatTrace
 from app.dependencies import (
-    app_settings,
     get_chat_history_service,
     get_chat_service,
     get_chunk_grader,
     get_query_reformulator,
-    get_tracer,
+    get_trace_observer,
     get_turn_graph,
     live_account,
 )
@@ -67,103 +64,12 @@ from app.services.chat.chat_history import ChatHistoryService, StoredTurn
 from app.services.retrievals.chunks import RetrievedChunk
 from app.services.retrievals.corrective.chunk_grader import ChunkGrading
 from app.services.retrievals.corrective.query_reformulator import QueryReformulating
+from app.services.tracing.trace_observer import TraceObserver
+from app.services.tracing.turn_trace import TurnTrace
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chat", tags=["chat"])
-
-
-class TurnTrace:
-    """The trace of this request and what is known about how it went, until it ends."""
-
-    def __init__(self, tracer: ChatTracer) -> None:
-        self._tracer = tracer
-        self._trace: ChatTrace | None = None
-        self.answer: list[str] = []
-        # What it stays when nobody says otherwise: the client left and the stream was cancelled.
-        self.outcome: Outcome = "cancelled"
-
-    def start(
-        self, question: str, account_id: str, session_id: str | None
-    ) -> ChatTrace:
-        self._trace = self._tracer.start_chat(
-            question, account_id=account_id, session_id=session_id
-        )
-        return self._trace
-
-    def end(self) -> None:
-        if self._trace is not None:
-            self._trace.end("".join(self.answer), self.outcome)
-
-
-async def turn_trace(
-    tracer: Annotated[ChatTracer, Depends(get_tracer)],
-) -> AsyncIterator[TurnTrace]:
-    turn = TurnTrace(tracer)
-    try:
-        yield turn
-    except Exception:
-        turn.outcome = "error"
-        raise
-    finally:
-        turn.end()
-
-
-class TraceObserver:
-    """Reports the steps of the turn graph to the trace of RAG-5.5, in the order the old route did: the trace starts with the search."""
-
-    def __init__(
-        self,
-        traced: TurnTrace,
-        service: ChatService,
-        model: str,
-        question: str,
-        account_id: str,
-        session_id: str | None,
-    ) -> None:
-        self._traced = traced
-        self._service = service
-        self._model = model
-        self._question = question
-        self._account_id = account_id
-        self._session_id = session_id
-        self._trace: ChatTrace | None = None
-
-    @property
-    def trace(self) -> ChatTrace:
-        # A turn abandoned before its first search never reported one; the trace is then started late, and ended with it.
-        if self._trace is None:
-            self._trace = self._traced.start(
-                self._question, self._account_id, self._session_id
-            )
-        return self._trace
-
-    def searching(self) -> None:
-        _ = self.trace
-
-    def retrieved(self, chunks: Sequence[RetrievedChunk], attempts: int) -> None:
-        self.trace.retrieved(
-            [
-                TracedChunk(
-                    chunk.chunk_id,
-                    chunk.source_path,
-                    chunk.headings,
-                    chunk.distance,
-                    chunk.content,
-                )
-                for chunk in chunks
-            ],
-            attempts,
-        )
-
-    def generating(self, question: str, chunks: Sequence[RetrievedChunk]) -> None:
-        self.trace.generation_started(
-            self._model,
-            [
-                {"role": message.type, "content": message.text}
-                for message in self._service.prompt(question, chunks)
-            ],
-        )
 
 
 @dataclass
@@ -201,9 +107,7 @@ async def chat_turn(
         Depends(get_turn_graph),
     ],
     history: Annotated[ChatHistoryService, Depends(get_chat_history_service)],
-    settings: Annotated[Settings, Depends(app_settings)],
-    # "request", not "function": the trace must stay open while the answer streams.
-    traced: Annotated[TurnTrace, Depends(turn_trace, scope="request")],
+    observer: Annotated[TraceObserver, Depends(get_trace_observer)],
 ) -> AsyncIterator[ChatTurn]:
     """Start the turn graph and wait for its first token, so a failure before it is a 503 and no byte of the stream is sent (ADR-117, ADR-148)."""
     # Before the question is embedded: a chat that is not the caller's is a 404 and no work is done.
@@ -214,14 +118,7 @@ async def chat_turn(
         turns = await history.recent_turns(
             claims.account_id, body.session_id, service.history_turns
         )
-    observer = TraceObserver(
-        traced,
-        service,
-        settings.ollama_llm_model,
-        body.question,
-        claims.account_id,
-        body.session_id,
-    )
+    observer.begin(body.question, claims.account_id, body.session_id)
     context = TurnContext(service, grader, reformulator, observer)
     run = GraphBuilder.run(graph, body.question, turns, context)
     try:
@@ -241,7 +138,7 @@ async def chat_turn(
             first.text,
             run,
             context.stop,
-            traced,
+            observer.traced,
             observer.trace,
         )
     finally:
