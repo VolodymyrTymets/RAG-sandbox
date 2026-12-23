@@ -40,17 +40,17 @@ Search (3 runs a side, through `GraphSearcher`): for recall@5 and MRR@5, **gain*
 - precision@5 is reported and does not decide (ADR-128). One full run per side shows a size, not a significance: the verdict text says so.
 
 ## Acceptance criteria
-- [ ] AC1 `GraphSearcher` returns the chunks of the accepted search, `[]` for a "not found" turn, does not wait for the answer (it sets
+- [x] AC1 `GraphSearcher` returns the chunks of the accepted search, `[]` for a "not found" turn, does not wait for the answer (it sets
   `context.stop` and closes the stream at the first `ChunksEvent`, and a model held before its first piece is closed), counts the
   questions that end with no chunk (`unanswered`), and refuses a `k` other than the chat's `RETRIEVAL_TOP_K`; unit tests with the real compiled
   graph and fakes. That the answering model may still start for a moment is a cost, not a defect: R1 times it (graph changes are out of scope).
-- [ ] AC2 Six graph-search runs on one commit, 40 cases each; the header names `corrective (max 2 retries)` on the technique runs only.
-- [ ] AC3 One full run per side, each `1 passed`, recorded in `scores.json` with `corrective` and `EVAL_NEW_BASELINE`; judged and refused counts
+- [x] AC2 Six graph-search runs on one commit, 40 cases each; the header names `corrective (max 2 retries)` on the technique runs only.
+- [x] AC3 One full run per side, each `1 passed`, recorded in `scores.json` with `corrective` and `EVAL_NEW_BASELINE`; judged and refused counts
   printed.
-- [ ] AC4 `verification.md` holds the commit, commands, headers, all scores, means, spread, miss lists, the cases that changed, the not-answerable
+- [x] AC4 `verification.md` holds the commit, commands, headers, all scores, means, spread, miss lists, the cases that changed, the not-answerable
   count, durations, the verdict and what was not verified.
-- [ ] AC5 `EVALUATION.md` has the row in "What really works" and its "Wired, not measured" line replaced; ADR-148 has a "Measured" line.
-- [ ] AC6 `api/` outside `app/services/eval/` and `tests/` is unchanged; run 0 and the frozen defaults hold (`test_baseline_frozen.py`).
+- [x] AC5 `EVALUATION.md` has the row in "What really works" and its "Wired, not measured" line replaced; ADR-148 has a "Measured" line.
+- [x] AC6 `api/` outside `app/services/eval/` and `tests/` is unchanged, except the two run-written entries in `api/eval/scores.json`; run 0 and the frozen defaults hold (`test_baseline_frozen.py`).
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

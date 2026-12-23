@@ -39,3 +39,5 @@ The chat retrieves once and answers from whatever came back, as long as the near
 
 ## Revisit when
 A second graph or an agent is built, or the checkpointer is wanted.
+
+**Measured (RAG-6.10.a, 2026-12-23):** hybrid through the turn graph, with the loop on against off, 3 retrieval-only runs each (the chunks the loop ends with): recall@5 0.8667 against 0.8667, MRR@5 0.6624 against 0.6611 (spread 0.0250 each). Dropped by the rule of the spec: no gain beyond the spread; the setting stays, off. One full run each: no answer score down by more than 0.05, the same 4 refused cases. See `docs/features/RAG-6.10.a/verification.md`.
