@@ -16,6 +16,7 @@ class FakeTrace:
     account_id: str
     session_id: str | None
     chunks: list[TracedChunk] | None = None
+    attempts: int | None = None
     model: str | None = None
     prompt: list[dict[str, str]] | None = None
     first_tokens: int = 0
@@ -27,8 +28,9 @@ class FakeTrace:
     steps: list[str] = field(default_factory=list)
     generated: str | None = None
 
-    def retrieved(self, chunks: Sequence[TracedChunk]) -> None:
+    def retrieved(self, chunks: Sequence[TracedChunk], attempts: int) -> None:
         self.chunks = list(chunks)
+        self.attempts = attempts
 
     def generation_started(
         self, model: str, prompt: Sequence[Mapping[str, str]]

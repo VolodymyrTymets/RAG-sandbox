@@ -22,6 +22,7 @@ from app.core.request_id import RequestIdMiddleware
 from app.core.rerank import RerankerClient, create_reranker
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.tracing import ChatTracer, create_tracer
+from app.graph.graph import GraphBuilder
 from app.routers import (
     account,
     account_profile,
@@ -32,6 +33,8 @@ from app.routers import (
     health,
     search,
 )
+from app.services.retrievals.corrective.chunk_grader import ChunkGrader
+from app.services.retrievals.corrective.query_reformulator import QueryReformulator
 from app.services.retrievals.hyde.passage import HypotheticalPassage
 from app.services.retrievals.multi_query.query_expander import QueryExpander
 from app.services.retrievals.query_rewriting.query_rewriter import QueryRewriter
@@ -131,6 +134,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # RAG-6.6: None unless RETRIEVAL_SELF_QUERY is on (the baseline); a client of the chat model too (ADR-143).
     app.state.section_extractor = SectionExtractor.from_settings(settings)
     app.state.query_rewriter = QueryRewriter.from_settings(settings)
+    # RAG-6.10: no model while CHAT_CORRECTIVE is off, so the grader accepts every search and the reformulator is never asked (ADR-148).
+    app.state.chunk_grader = ChunkGrader.from_settings(settings)
+    app.state.query_reformulator = QueryReformulator.from_settings(settings)
+    # The chat turn is always this graph. It holds no collaborator, so one is compiled here and each request brings its own.
+    app.state.turn_graph = GraphBuilder.build()
     # Added before CORS on purpose: the last middleware added is the outermost, and a 413
     # must still carry the CORS headers or a browser reports a CORS error instead.
     app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_request_body_bytes)

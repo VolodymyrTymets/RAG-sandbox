@@ -221,6 +221,12 @@ class Settings(BaseSettings):
     # never stored or put in the prompt. A chat setting, not a search one: `/search` has no history. Not in run 0's frozen list; stays off until measured (P2).
     chat_query_rewrite: bool = False
     chat_rewrite_history_turns: int = Field(default=3, ge=1, le=5)
+    # RAG-6.10 (ADR-148). The chat turn always runs as a LangGraph graph; this switches only its corrective part. Off is the baseline: the grader
+    # and the reformulator have no model, accept every search and retry nothing, so a turn is retrieve then answer as before. On, the local chat
+    # model grades each search and, when the chunks do not answer the question, reformulates it and searches again at most
+    # `chat_corrective_max_retries` times before the fixed "not found in the docs" answer (P3). Not in run 0's frozen list; stays off until measured (P2).
+    chat_corrective: bool = False
+    chat_corrective_max_retries: int = Field(default=2, ge=1, le=3)
 
     # Kafka. Every value the app gives to its Kafka clients is here (ADR-115, ADR-118); the broker's own settings are in
     # docker-compose.yml, and the health probe uses the timeout all probes share (app/core/health.py).

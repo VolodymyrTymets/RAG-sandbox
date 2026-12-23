@@ -24,9 +24,14 @@ def service(**kwargs: Any) -> RetrievalService:
     return RetrievalService(async_sessionmaker(), FakeEmbeddings([0.0]), 1024, **kwargs)
 
 
-def build(retrieval: RetrievalService, model: str | None = None) -> RunSettings:
+def build(
+    retrieval: RetrievalService,
+    model: str | None = None,
+    **overrides: Any,
+) -> RunSettings:
     return RunSettingsBuilder.build(
         Settings(
+            **overrides,
             chunk_size=SETTINGS.chunk_size,
             chunk_overlap=SETTINGS.chunk_overlap,
             ollama_emb_model=SETTINGS.embedding_model,
@@ -216,3 +221,22 @@ def test_a_service_without_contextual_leaves_its_keys_out_of_the_file() -> None:
     written = build(service()).model_dump(mode="json")
 
     assert not [name for name in written if name.startswith("context")]
+
+
+def test_a_corrective_run_is_recorded_with_its_retry_limit() -> None:
+    settings = build(service(), chat_corrective=True, chat_corrective_max_retries=3)
+
+    assert (settings.corrective, settings.corrective_max_retries) == (True, 3)
+
+
+def test_a_run_without_the_corrective_loop_leaves_its_keys_out_of_the_file() -> None:
+    written = build(service()).model_dump(mode="json")
+
+    assert not [name for name in written if name.startswith("corrective")]
+
+
+def test_a_retry_limit_without_the_loop_is_refused() -> None:
+    with pytest.raises(ValueError, match="corrective_max_retries does not apply"):
+        RunSettings.model_validate(
+            {**build(service()).model_dump(), "corrective_max_retries": 2}
+        )
