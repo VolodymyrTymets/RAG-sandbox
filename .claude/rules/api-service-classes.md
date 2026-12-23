@@ -2,6 +2,7 @@
 description: A service module holds classes, not loose functions - behaviour belongs to a service class, shared helpers are static methods.
 paths:
   - "api/app/services/**"
+  - "api/app/graph/**"
 ---
 
 # Service modules hold classes
