@@ -985,6 +985,41 @@ def test_the_rewrite_history_length_outside_one_to_five_is_rejected(
         Settings()
 
 
+def test_the_corrective_loop_is_off_by_default_so_the_baseline_chat_is_unchanged() -> (
+    None
+):
+    settings = Settings()
+
+    assert (settings.chat_corrective, settings.chat_corrective_max_retries) == (
+        False,
+        2,
+    )
+
+
+def test_the_corrective_loop_is_switched_on_by_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CHAT_CORRECTIVE", "true")
+    monkeypatch.setenv("CHAT_CORRECTIVE_MAX_RETRIES", "3")
+
+    settings = Settings()
+
+    assert (settings.chat_corrective, settings.chat_corrective_max_retries) == (
+        True,
+        3,
+    )
+
+
+@pytest.mark.parametrize("value", ["0", "4", "-1"])
+def test_the_corrective_retry_limit_outside_one_to_three_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("CHAT_CORRECTIVE_MAX_RETRIES", value)
+
+    with pytest.raises(ValidationError, match="chat_corrective_max_retries"):
+        Settings()
+
+
 def test_self_query_is_off_by_default_so_the_baseline_search_is_unchanged() -> None:
     assert Settings().retrieval_self_query is False
 
