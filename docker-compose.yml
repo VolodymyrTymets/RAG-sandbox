@@ -86,7 +86,24 @@ services:
     networks:
       - my_network
 
-  # The API. Its entrypoint waits for Postgres, migrates and seeds, then serves (ADR-0030).
+  # The one-off step that owns the schema and the seeds (ADR-147): the API image with another command. It runs to the end
+  # before `api` and `ingest` start, and a failure keeps them from starting. The seeds that make users run in development
+  # environments only.
+  migrate:
+    build:
+      context: ./api
+      target: development
+    command: ["sh", "-c", "alembic upgrade head && python -m app.seeds"]
+    restart: "no"
+    env_file:
+      - api/.env.development
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - my_network
+
+  # The API. Its entrypoint waits for Postgres, then serves; `migrate` above has built the schema.
   api:
     build:
       context: ./api
@@ -100,10 +117,12 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     networks:
       - my_network
 
-  # The arq worker. It never migrates; the API container owns the schema.
+  # The arq worker. Its only job, `ping`, reads no table, so it does not wait for `migrate`.
   worker:
     build:
       context: ./api
@@ -142,6 +161,8 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     networks:
       - my_network
 

@@ -1,4 +1,4 @@
-"""`scripts/wait_for_postgres.py`, the wait the container entrypoint runs before it migrates. Task: POC-11.1.
+"""`scripts/wait_for_postgres.py`, the wait the container entrypoint runs before the command. Task: POC-11.1.
 
 The script runs as its own process, as the entrypoint runs it. Only the success case needs a database.
 """

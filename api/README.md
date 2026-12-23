@@ -11,7 +11,7 @@ Since RAG-3.4 it also embeds the chunks with bge-m3 and stores them in Postgres 
 Run the commands below from `api/`. The [runbook](../docs/RUNBOOK.md) and `CLAUDE.md` give the same commands as run from the repo root.
 
 ## Run it with Docker
-The whole stack, client included, is started from the repo root: see the [runbook](../docs/RUNBOOK.md). The API container migrates and seeds the database before it serves.
+The whole stack, client included, is started from the repo root: see the [runbook](../docs/RUNBOOK.md). The one-off `migrate` service migrates and seeds the database before the API starts.
 
 ## Run it with uv
 The API and the worker run on your machine and need Postgres (with pgvector) and Redis on `localhost`, as set in `.env.example`.
@@ -19,7 +19,8 @@ The API and the worker run on your machine and need Postgres (with pgvector) and
 uv sync                                # Python 3.14 is fetched if missing
 cp .env.example .env
 uv run alembic upgrade head
-uv run poc-base-fast-api               # the API on PORT (default 3001)
+uv run python -m app.seeds            # the app does not seed on start
+uv run api                             # the API on PORT (default 3001)
 uv run arq app.worker.WorkerSettings   # the worker, in a second terminal
 ```
 

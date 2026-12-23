@@ -32,8 +32,6 @@ from app.routers import (
     health,
     search,
 )
-from app.seeds.registry import seed_items
-from app.seeds.runner import run_seeds
 from app.services.retrievals.hyde.passage import HypotheticalPassage
 from app.services.retrievals.multi_query.query_expander import QueryExpander
 from app.services.retrievals.query_rewriting.query_rewriter import QueryRewriter
@@ -84,11 +82,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     reranker: RerankerClient | None = app.state.reranker
     logger.info("application startup")
     try:
-        session_factory = app.state.session_factory
-        if session_factory is not None:
-            # A failed seed stops the boot (rule D5, approved in POC-5.1): the Node base logged it and served on,
-            # which left an app with no roles that looked healthy. Without DATABASE_URL there is nothing to seed.
-            await run_seeds(session_factory, seed_items(app.state.settings))
         yield
     finally:
         await queue.close()
@@ -169,7 +162,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 
 def run() -> None:
-    """Console script `poc-base-fast-api` (ADR-0012): serve create_app() on PORT."""
+    """Console script `api` (ADR-0012): serve create_app() on PORT."""
     settings = get_settings()
     configure_logging(settings.log_level)
     uvicorn.run(

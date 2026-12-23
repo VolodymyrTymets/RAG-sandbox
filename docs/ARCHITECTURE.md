@@ -49,7 +49,7 @@ Postgres is authoritative for accounts, roles, profiles, uploaded files (file by
 `POST /api/v1/auth/sign-in` (email and password, ADR-107) returns an access and a refresh token. There is no sign-up: users are seeded in development environments. `/auth/refresh` takes the refresh token in the `x-refresh-token` header. The database stores a sha256 of the refresh token. In the web client the sign-in page posts to a Server Action, which calls the API from the Next.js server and keeps both tokens in httpOnly cookies (ADR-116). The access cookie lasts 14 minutes; when it is gone, `client/proxy.ts` exchanges the refresh token for a new pair, one call per token (ADR-126).
 
 ### 2. Boot
-The API container waits for Postgres, runs migrations and seeds, then serves. The worker never migrates. A failed seed stops the boot.
+The one-off `migrate` service (the API image with another command: `alembic upgrade head && python -m app.seeds`) runs first. `api` and `ingest` start only after it ends with status 0 (`service_completed_successfully`), so a failed migration or seed keeps them down. The containers' entrypoint only waits for Postgres; neither the app, the API, the worker nor `ingest` migrates or seeds (ADR-147).
 
 ### 3. Health
 `GET /api/v1/health` asks Postgres, Redis, Kafka and Ollama at once: 200, or 503 naming each that is down. `GET /api/v1/health/live` only says the process is up (ADR-110).
