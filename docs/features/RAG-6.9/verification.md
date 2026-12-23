@@ -37,8 +37,12 @@ Run on 2026-12-20 on the development machine (16 GB), host Ollama 0.40.24, dev s
 400 of the unload call is no longer read as a long prompt; the corpus path check of the consumer; a test of the default keyword statement). The key
 changed, so the rows of the earlier live runs were soft-deleted; after it the AC5 check gave the same result and a short build wrote 11 contexts.
 
+## Full build and wiring (2026-12-23)
+- **Full build:** run by the maintainer; afterwards the dev database holds 6489 live `chunk_contexts` rows and 0 live chunks without one (the 73 rows of the earlier test runs are soft-deleted); the cache holds 6556 distinct keys.
+- **Search with `RETRIEVAL_CONTEXTUAL=true`** (hybrid, real data, `RetrievalService` called from a one-off container): results are chunks with their own text and distance, and the order differs from the setting off (the query on a guard for a WebSocket gateway now returns `websockets/gateways.md`). The off-topic question still has every distance above 0.55.
+- **Eval wiring run:** `RETRIEVAL_CONTEXTUAL=true uv --directory api run --group eval pytest tests/eval/test_eval_search.py` → `1 passed in 1039.33s`. The eval's own database was filled from the cache in about 9 minutes with `0 contexts written by the model, 6489 from the cache`; the header reads `retrieval vector · no reranker · contextual (prompt 1)`; nothing was written to `scores.json`. The scores it printed (recall@5 0.8750, MRR@5 0.7146) are **one run on `vector` mode and are not a result**: the comparison is RAG-6.9.a.
+
 ## Not verified
-- **The full build.** No live row is in the dev database after the key change (84 contexts are cached, 11 of them under the current key). Its real duration, and memory over many windows, are not measured.
-- **Search and chat with the setting on over a fully built corpus** (R3): needs the full build. Covered by the integration tests only.
-- **The eval wiring run** (R4, `test_eval_search.py` with the setting on): needs the full cache.
+- A chat question through the running API with the setting on (search was called as a service, not over HTTP).
+- The real duration of the full build (done by the maintainer; not timed here).
 - Retrieval quality: RAG-6.9.a.
