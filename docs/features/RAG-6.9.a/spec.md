@@ -33,12 +33,12 @@ the three control runs.
 - precision@5 is reported and does not decide (ADR-128).
 
 ## Acceptance criteria
-- [ ] AC1 Three hybrid runs and three hybrid + contextual runs on one commit, each scoring 40 answerable cases; the technique's header names
+- [x] AC1 Three hybrid runs and three hybrid + contextual runs on one commit, each scoring 40 answerable cases; the technique's header names
   `contextual (prompt 1)` and its log says `0 contexts written by the model, 6489 from the cache`; the control's header and log do neither.
-- [ ] AC2 `verification.md` holds the commit, commands, headers, all scores, means, spread, miss lists, the cases that changed, durations,
+- [x] AC2 `verification.md` holds the commit, commands, headers, all scores, means, spread, miss lists, the cases that changed, durations,
   the verdict and what was not verified.
-- [ ] AC3 `EVALUATION.md` has the contextual row in "What really works" and its "Built, not measured" line replaced; ADR-146 has a "Measured" line.
-- [ ] AC4 `api/` is unchanged against the 6.9 branch, `api/eval/` included.
+- [x] AC3 `EVALUATION.md` has the contextual row in "What really works" and its "Built, not measured" line replaced; ADR-146 has a "Measured" line.
+- [x] AC4 `api/` is unchanged against the 6.9 branch, `api/eval/` included.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

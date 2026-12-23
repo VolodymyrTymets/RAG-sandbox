@@ -47,3 +47,5 @@ Contextual retrieval puts a short context, written from the whole file, in front
 
 ## Revisit when
 RAG-6.9.a has its numbers, or chunking changes.
+
+**Measured (RAG-6.9.a, 2026-12-23):** hybrid + contextual against hybrid, 3 runs each, retrieval only: recall@5 0.8167 against 0.8750 (spread 0.0500), MRR@5 0.6858 against 0.6621 (spread 0.0367). Dropped by the rule of the spec: the setting stays, off. See `docs/features/RAG-6.9.a/verification.md`.
