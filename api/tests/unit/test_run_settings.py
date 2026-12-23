@@ -30,6 +30,7 @@ CONTEXTUAL = {
     "context_num_ctx": 16_384,
     "context_num_predict": 150,
 }
+CORRECTIVE = {"corrective": True, "corrective_max_retries": 2}
 
 
 def with_(**changes: object) -> RunSettings:
@@ -61,6 +62,8 @@ def test_settings_without_a_technique_have_run_0s_values() -> None:
         "context_window": None,
         "context_num_ctx": None,
         "context_num_predict": None,
+        "corrective": False,
+        "corrective_max_retries": None,
     }
 
 
@@ -83,6 +86,7 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
         (MMR, {"mmr", "mmr_lambda", "mmr_candidates"}),
         (SMALL_TO_BIG, set(SMALL_TO_BIG)),
         (CONTEXTUAL, set(CONTEXTUAL)),
+        (CORRECTIVE, set(CORRECTIVE)),
         (
             {**HYBRID, **RERANKED},
             set(TECHNIQUE_KEYS)
@@ -91,7 +95,8 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
             - set(SELF_QUERY)
             - set(MMR)
             - set(SMALL_TO_BIG)
-            - set(CONTEXTUAL),
+            - set(CONTEXTUAL)
+            - set(CORRECTIVE),
         ),
         (
             {**HYBRID, **RERANKED, **MULTI_QUERY},
@@ -100,7 +105,8 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
             - set(SELF_QUERY)
             - set(MMR)
             - set(SMALL_TO_BIG)
-            - set(CONTEXTUAL),
+            - set(CONTEXTUAL)
+            - set(CORRECTIVE),
         ),
     ],
     ids=[
@@ -112,6 +118,7 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
         "mmr",
         "small-to-big",
         "contextual",
+        "corrective",
         "hybrid and reranked",
         "all three",
     ],

@@ -65,6 +65,8 @@ TECHNIQUE_KEYS = (
     "context_window",
     "context_num_ctx",
     "context_num_predict",
+    "corrective",
+    "corrective_max_retries",
 )
 
 
@@ -112,6 +114,9 @@ class RunSettings(_Strict):
     context_window: Annotated[int, Field(ge=1)] | None = None
     context_num_ctx: Annotated[int, Field(ge=1)] | None = None
     context_num_predict: Annotated[int, Field(ge=1)] | None = None
+    # RAG-6.10 (ADR-148): the answers came through the corrective loop; the retry limit belongs to it and is None without it.
+    corrective: bool = False
+    corrective_max_retries: Annotated[int, Field(ge=1, le=3)] | None = None
 
     @model_validator(mode="after")
     def _only_what_applies_is_set(self) -> Self:
@@ -137,6 +142,7 @@ class RunSettings(_Strict):
             "context_num_ctx": self.context_num_ctx,
             "context_num_predict": self.context_num_predict,
         }
+        looped = {"corrective_max_retries": self.corrective_max_retries}
         for applies, group in (
             (self.retrieval_mode == "hybrid", hybrid),
             (self.rerank, reranked),
@@ -144,6 +150,7 @@ class RunSettings(_Strict):
             (self.mmr, diverse),
             (self.small_to_big, children),
             (self.contextual, contexts),
+            (self.corrective, looped),
         ):
             for name, value in group.items():
                 if applies and value is None:

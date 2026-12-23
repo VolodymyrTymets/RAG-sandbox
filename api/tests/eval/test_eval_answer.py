@@ -19,6 +19,7 @@ from utils.eval.score_sheet import ScoreSheet
 
 from app.config import Settings
 from app.core.llm import create_chat_model, create_embeddings
+from app.graph.graph import GraphBuilder
 from app.schemas.eval.golden_dataset import GoldenDataset
 from app.services.chat.chat import ChatService
 from app.services.eval.answer_scorer import (
@@ -27,6 +28,8 @@ from app.services.eval.answer_scorer import (
     AnswerScorer,
     ChatAnswerer,
 )
+from app.services.retrievals.corrective.chunk_grader import ChunkGrader
+from app.services.retrievals.corrective.query_reformulator import QueryReformulator
 from app.services.retrievals.service import RetrievalService
 
 
@@ -78,9 +81,15 @@ async def test_the_chat_answers_are_scored_by_the_local_judge(
 
     # Act
     progress.phase(f"answers: asking and judging {asked} cases")
-    report = await AnswerScorer(ChatAnswerer(chat), judge).score(
-        golden_dataset, on_case
-    )
+    report = await AnswerScorer(
+        ChatAnswerer(
+            chat,
+            GraphBuilder.build(),
+            ChunkGrader.from_settings(settings),
+            QueryReformulator.from_settings(settings),
+        ),
+        judge,
+    ).score(golden_dataset, on_case)
     progress.phase("answers: done, writing the report")
 
     # Assert: every answerable case was asked, and a mean is a number between 0 and 1; what the numbers are is not judged (no floor before run 0).

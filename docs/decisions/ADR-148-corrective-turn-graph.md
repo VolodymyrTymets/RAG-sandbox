@@ -1,7 +1,7 @@
 # ADR-148 — The chat turn is a LangGraph graph with a corrective loop, in its own `app/graph/` package
 
 - **Date:** 2026-12-23
-- **Status:** accepted (PR 1 of RAG-6.10 adds the package and the collaborators; PR 2 routes the chat through it and extends this record)
+- **Status:** accepted
 - **Deciders:** maintainer (instructions of 2026-12-23; signed plan of RAG-6.10)
 - **Ticket:** RAG-6.10
 
@@ -17,6 +17,9 @@ The chat retrieves once and answers from whatever came back, as long as the near
 - **Only `generate` and `not_found` write to the stream** (`get_stream_writer`, `stream_mode="custom"`), so the grader's and reformulator's model calls never reach the client. `generate` iterates `ChatService.stream_answer`, so its safeguards (empty pieces dropped, a silent model gives the fixed text, a lost model is `ServiceUnavailableError`) stay. `stream_mode="messages"` was not used: it carries every chat-model call of every step and bypasses those safeguards.
 - **A client that leaves must stop the model.** Measured in R0: under Starlette's anyio cancellation a plain graph stream keeps its running step running (the cancelled scope interrupts LangGraph's cleanup), so Ollama would keep generating. `GraphBuilder.run` sets `context.stop` in its `finally` without an `await`, and `generate` checks it between pieces and closes the model's stream itself.
 - **The attempt counter ends the loop; `recursion_limit` is a backstop.** `GraphRecursionError` is a `RecursionError`, so reaching it is logged by class name and raised as `ServiceUnavailableError`, never turned into "not found": it would mean a bug, not a refusal.
+- **The route keeps the framing and starts the graph in a dependency.** `chat_turn` (`routers/chat.py`) starts `GraphBuilder.run`, waits for the chunks and the first token, and only then does the response begin, so a failure before the first token stays a 503 (ADR-117). **This refines ADR-117:** a chat model that is down before its first token is now a 503 for every request, with the setting off too; it was a 200 and an `error` event. A failure after the first token is still an `error` event. History, `sources` and `done` are unchanged. A `TraceObserver` reports the steps to the trace, in the order of RAG-5.5, with the number of searches as metadata of `retrieval`.
+- **Stopping the model.** Besides the `stop` event checked by `generate`, each piece is raced against it, because a model slow between two pieces would otherwise keep Ollama generating; the stop wins a tie.
+- **The eval answers through the graph.** `ChatAnswerer` takes the graph, grader and reformulator as required arguments (no second path), so run 0's series answers through the graph with the loop off; `RunSettings` records `corrective` and `corrective_max_retries` only when on, so `scores.json` and `baseline.json` keep their bytes.
 - **No fallback.** A grader or reformulator that cannot answer, or whose reply is unusable, is `...Unavailable` at once (no retry, as `QueryRewriter` and `QueryExpander`), and the chat maps it to a 503.
 
 ## Rejected alternatives
@@ -32,7 +35,7 @@ The chat retrieves once and answers from whatever came back, as long as the near
 ## Consequences
 - Positive: the loop's steps and joins are explicit and tested one by one; each kept technique still switches by its own setting.
 - Accepted cost: one more call to the local chat model per attempt (about 1.8 s median measured, R0), a worse answer when the 8B grader wrongly rejects (2 of 4 good sets in R0: measured properly by RAG-6.10.a), a top-level package outside the feature folders.
-- Follow-ups: PR 2 routes `/chat/stream` through the graph and adds its record here (the 503 before the first token, which refines ADR-117, the trace, the eval wiring); RAG-6.10.a measures the technique.
+- Follow-ups: RAG-6.10.a measures the technique (retrieval-only run and one full run with answer scores).
 
 ## Revisit when
 A second graph or an agent is built, or the checkpointer is wanted.

@@ -8,12 +8,13 @@ swap one through `dependency_overrides` and a request shares one session (`get_s
 The chat routes reject a deleted account here, in `live_account` (RAG-4.4, ADR-124): their history is personal data.
 """
 
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
+from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
@@ -23,6 +24,7 @@ from app.core.health import build_probes
 from app.core.queue import QueueClient
 from app.core.security import TokenClaims, TokenType, verify_token
 from app.core.tracing import ChatTracer
+from app.graph.state import RAGState, TurnContext
 from app.models import AccountRoleType
 from app.services.auth.account import AccountService
 from app.services.auth.account_profile import AccountProfileService
@@ -31,9 +33,13 @@ from app.services.auth.password_auth import PasswordAuthService
 from app.services.auth.tokens import TokenService
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history import ChatHistoryService
+from app.services.chat.tracing.trace_observer import TraceObserver
+from app.services.chat.tracing.turn_trace import TurnTrace
 from app.services.files.file_assert import FileAssertService
 from app.services.files.files import FilesService
 from app.services.health import HealthService
+from app.services.retrievals.corrective.chunk_grader import ChunkGrading
+from app.services.retrievals.corrective.query_reformulator import QueryReformulating
 from app.services.retrievals.service import RetrievalService
 
 REFRESH_HEADER_NAME = "x-refresh-token"
@@ -97,6 +103,20 @@ def get_retrieval_service(
     )
 
 
+async def get_turn_trace(
+    tracer: Annotated[ChatTracer, Depends(get_tracer)],
+) -> AsyncIterator[TurnTrace]:
+    """The trace of this request, ended on every path: its exit runs after the last byte of the stream (RAG-5.5)."""
+    turn = TurnTrace(tracer)
+    try:
+        yield turn
+    except Exception:
+        turn.outcome = "error"
+        raise
+    finally:
+        turn.end()
+
+
 def get_chat_service(
     request: Request,
     settings: Annotated[Settings, Depends(app_settings)],
@@ -111,6 +131,28 @@ def get_chat_service(
         # Built once at startup (app/main.py); it has no model while `CHAT_QUERY_REWRITE` is off.
         request.app.state.query_rewriter,
     )
+
+
+def get_chunk_grader(request: Request) -> ChunkGrading:
+    """The chunk grader, built once at startup (app/main.py); it has no model while `CHAT_CORRECTIVE` is off (RAG-6.10, ADR-148)."""
+    grader: ChunkGrading = request.app.state.chunk_grader
+    return grader
+
+
+def get_query_reformulator(request: Request) -> QueryReformulating:
+    """The query reformulator, built once at startup; idle while `CHAT_CORRECTIVE` is off (RAG-6.10, ADR-148)."""
+    reformulator: QueryReformulating = request.app.state.query_reformulator
+    return reformulator
+
+
+def get_turn_graph(
+    request: Request,
+) -> CompiledStateGraph[RAGState, TurnContext, RAGState, RAGState]:
+    """The compiled chat turn graph, built once in `create_app`; it holds no collaborator (ADR-148)."""
+    graph: CompiledStateGraph[RAGState, TurnContext, RAGState, RAGState] = (
+        request.app.state.turn_graph
+    )
+    return graph
 
 
 def get_chat_history_service(request: Request) -> ChatHistoryService:
@@ -258,3 +300,13 @@ def require_roles(
         return claims
 
     return guard
+
+
+def get_trace_observer(
+    # "request", not "function": the trace must stay open while the answer streams.
+    traced: Annotated[TurnTrace, Depends(get_turn_trace, scope="request")],
+    service: Annotated[ChatService, Depends(get_chat_service)],
+    settings: Annotated[Settings, Depends(app_settings)],
+) -> TraceObserver:
+    """What reports the steps of the turn graph to the trace (RAG-6.10, ADR-148)."""
+    return TraceObserver(traced, service, settings.ollama_llm_model)

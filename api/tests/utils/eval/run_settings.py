@@ -86,6 +86,15 @@ class RunSettingsBuilder:
                 "k": k,
                 "ragas_version": ragas_version,
                 **RunSettingsBuilder.technique(service, rerank_model),
+                # The grader is built from the settings (`ChunkGrader.from_settings`), so this is where the answers' loop is read from.
+                **(
+                    {
+                        "corrective": True,
+                        "corrective_max_retries": settings.chat_corrective_max_retries,
+                    }
+                    if settings.chat_corrective
+                    else {}
+                ),
                 # The sizes are read when the children are built, so they come from the settings and not from the service.
                 **(
                     {

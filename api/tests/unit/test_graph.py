@@ -346,6 +346,23 @@ async def test_a_turn_abandoned_while_the_model_answers_stops_the_model() -> Non
         await model.closed_event.wait()
 
 
+async def test_a_turn_abandoned_while_the_model_is_between_two_pieces_ends_and_closes_its_stream() -> (
+    None
+):
+    model = FakeModel(["a", "b"], gate=asyncio.Event())  # never set: held after "a"
+    ctx = context(ScriptedRetriever({QUESTION: [SECOND]}), model, FakeGrader([True]))
+    run = GraphBuilder.run(GRAPH, QUESTION, [], ctx)
+    assert await anext(run) == ChunksEvent([SECOND], 1)
+    assert await anext(run) == TokenEvent("a")
+
+    ctx.stop.set()
+
+    async with asyncio.timeout(2):
+        with pytest.raises(StopAsyncIteration):
+            await anext(run)
+        await model.closed_event.wait()
+
+
 async def test_leaving_the_stream_early_sets_stop_before_anything_is_awaited() -> None:
     gate = asyncio.Event()
     model = FakeModel(["a", "b"], gate=gate)
