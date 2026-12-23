@@ -4,8 +4,8 @@ from collections.abc import Sequence
 
 from app.core.tracing import ChatTrace, TracedChunk
 from app.services.chat.chat import ChatService
+from app.services.chat.tracing.turn_trace import TurnTrace
 from app.services.retrievals.chunks import RetrievedChunk
-from app.services.tracing.turn_trace import TurnTrace
 
 
 class TraceObserver:

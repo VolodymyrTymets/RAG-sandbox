@@ -33,14 +33,14 @@ from app.services.auth.password_auth import PasswordAuthService
 from app.services.auth.tokens import TokenService
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history import ChatHistoryService
+from app.services.chat.tracing.trace_observer import TraceObserver
+from app.services.chat.tracing.turn_trace import TurnTrace
 from app.services.files.file_assert import FileAssertService
 from app.services.files.files import FilesService
 from app.services.health import HealthService
 from app.services.retrievals.corrective.chunk_grader import ChunkGrading
 from app.services.retrievals.corrective.query_reformulator import QueryReformulating
 from app.services.retrievals.service import RetrievalService
-from app.services.tracing.trace_observer import TraceObserver
-from app.services.tracing.turn_trace import TurnTrace
 
 REFRESH_HEADER_NAME = "x-refresh-token"
 

@@ -61,11 +61,11 @@ from app.schemas.chat.chat import (
 from app.schemas.chat.history import ChatMessageItem, ChatSessionItem
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history import ChatHistoryService, StoredTurn
+from app.services.chat.tracing.trace_observer import TraceObserver
+from app.services.chat.tracing.turn_trace import TurnTrace
 from app.services.retrievals.chunks import RetrievedChunk
 from app.services.retrievals.corrective.chunk_grader import ChunkGrading
 from app.services.retrievals.corrective.query_reformulator import QueryReformulating
-from app.services.tracing.trace_observer import TraceObserver
-from app.services.tracing.turn_trace import TurnTrace
 
 logger = logging.getLogger(__name__)
 
