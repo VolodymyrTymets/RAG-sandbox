@@ -77,3 +77,24 @@ Note for the later PR: the maintainer's host `DATABASE_URL` points at `localhost
 - The env examples name `CHAT_CORRECTIVE_MAX_RETRIES` and say the setting takes effect with PR 2 (edited in the working tree; staging them is refused by the A6 hook, so the maintainer commits them).
 - Gate after the fixes: ruff check, ruff format --check, mypy clean; `uv --directory api run pytest -m "not db and not redis"`: 1869 passed. The real-model run was repeated (same result: 1 search and an answer from `websockets/guards.md`; 3 searches and "not found in the docs" for the pizza question, 4.2 s).
 - Not fixed, for the maintainer: commit `453e437` ("add new env variables") has no Conventional Commits type or ticket ID (A5); it is the maintainer's commit and the history is not pushed, so rewording it is theirs to decide (A3).
+
+## PR 2 — R4 route and wiring
+- `uv --directory api run pytest -m "not db and not redis"`: 1880 passed (after R5). The chat stream and history tests (`test_http_chat_stream.py`, `test_http_chat_history.py`, `test_chat_service.py`) are unchanged and green through the graph (AC1). New `tests/integration/http/test_http_chat_corrective.py` (7 tests): a rejected search redone with the reformulation and stored with its chunk; a turn rejected until the retries end is "not found" with no source and no model call; the trace holds the attempts (2, and 3) and its steps in order; with the technique off the search is graded once and never reformulated; a chat model down before its first piece is a 503 with no stream and an `error` outcome in the trace (the ADR-117 refinement); a grader that cannot answer is a 503 and the question is not logged; a model failing after its first piece is a `token` then an `error` event. Every test replaces `get_chat_service`, `get_chunk_grader` and `get_query_reformulator` with `dependency_overrides`, so the override reaches the graph.
+- The client-disconnect test of the old route (the model gate is never set) found a real gap: `stop` was only read between pieces, so a model slow between two pieces kept running. `generate` now races each piece against `stop`; `test_a_client_that_leaves_mid_answer_closes_the_model_stream` passes.
+- Executed: the real app (`create_app`, real `qwen3:8b`, real `RetrievalService`, the compose database) over ASGI, same two questions with `CHAT_CORRECTIVE` on and off:
+```
+corrective=True  200 39.4 s (cold)  guard on a WebSocket gateway -> token, sources (5: recipes/passport.md, security/rate-limiting.md, websockets/guards.md, security/authorization.md, websockets/gateways.md), done
+corrective=True  200  4.4 s         best pizza topping            -> "not found in the docs", sources [], done
+corrective=False 200  7.5 s         guard on a WebSocket gateway -> the same event kinds and the same 5 sources
+corrective=False 200  0.1 s         best pizza topping            -> "not found in the docs", sources [], done
+```
+  The answer text is sampled by the chat model and is not compared; the event sequence and the `sources` payload are the same with the setting on and off.
+
+## PR 2 — R5 eval wiring
+- `RunSettings` gains `corrective` and `corrective_max_retries`, written only when on (`test_eval_run_settings.py`, `test_run_settings.py`: run 0's values, the keys written and read back, a retry limit without the loop refused). `git diff --exit-code api/eval/` is clean; `test_baseline_frozen.py` and `test_committed_scores.py` pass unchanged (AC10).
+- `ChatAnswerer` takes the graph, grader and reformulator; `test_answer_scorer.py` only changes its construction. One golden question through it on the dev stack: 5 chunks, not refused, an answer on the workflows engine's test setup. No eval run (6.10.a's).
+
+## PR 2 — not verified
+- A browser session through the Next.js client and a real client disconnect through uvicorn after this change (the disconnect is covered by the in-process real-socket test only).
+- The Langfuse UI (the trace is checked through the in-memory tracer; the `attempts` metadata is set on the `retrieval` span but not read back from a running Langfuse).
+- A LangChain-callback leak test with fake grader models (the plan's AC6 case): the grader's and reformulator's calls cannot reach the stream because only `generate` and `not_found` write to it; no test fires callbacks.
