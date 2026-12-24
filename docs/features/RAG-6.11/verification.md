@@ -43,3 +43,40 @@ Question entities come from one short model call; a chunk shares an entity when 
 
 ## Gate result
 Pass: estimate 19.9 h (under 24), no unreadable reply, no runaway with the cap, 5 of 5 questions link, swap stable when other containers are stopped. The retry on a failing reply was not testable.
+
+
+## Implementation evidence (R1 to R5, 2026-12-24)
+
+### Gates (command map), after R5
+- `uv --directory api run ruff check .`: All checks passed. `ruff format --check .`: 440 files already formatted. `mypy`: no issues in 436 source files.
+- `uv --directory api run pytest -m "not db and not redis"`: 2020 passed.
+- Graph tests against real Postgres and a disposable Neo4j (`neo4j:5.26-community`, testcontainers): `test_db_graph_db.py`, `test_db_graph_builder.py` (16), `test_db_graph_search.py` (11), `test_db_eval_graph.py` (2): all passed. `tests/e2e/test_set_ports_script.py`: 22 passed.
+- Not run in this PR: `test_health_probes.py::test_redis_that_answers_is_up` errors with a refused connection to `localhost:6379` (no Redis on that port on this machine); nothing in the change touches Redis. Not compared with `main`.
+
+### AC1 (setting off changes nothing)
+`api` image rebuilt with the driver (`docker compose build api`). Against the dev database (6,489 live chunks), top-5 chunk ids of the 5 RAG-3.6 questions with `RETRIEVAL_GRAPH=false`, compared with `baseline_ids.json` from `main`:
+```
+vector graph off -> IDENTICAL to main | graph_rag: None
+hybrid graph off -> IDENTICAL to main | graph_rag: None
+hybrid + self-query, graph off -> IDENTICAL to main | graph_rag: None
+```
+The app builds no driver and no extractor while the setting is off (`test_main_graph_rag.py`); `/health` probes Neo4j only when it is on (`test_graph_db.py`).
+
+### AC2 (compose)
+`docker compose config --services` without a profile: `redis db worker migrate api client kafka ingest`. With `--profile graph`: the same and `neo4j`. Started with `docker compose --profile graph up -d neo4j`: healthy in about 45 s, 808 MiB resident (`docker stats`), `dbms.usage_report.enabled=false`, heap max 512 MiB, page cache 256 MiB (read back with `dbms.listConfig`).
+
+### AC3, AC4 (build, resume), real command on the dev database
+`python -m app.cli --build-graph` was run for 8 minutes and killed (SIGTERM, a crash as far as the build can tell): 40 lines in the entity cache and 40 `Chunk` nodes (`{'chunks': 40, 'entities': 183, 'mentions': 279, 'relations': 178}`). Run again for 75 s and killed: 45 cache lines, 45 unique keys, 45 `Chunk` nodes (`{'chunks': 45, 'entities': 197, 'mentions': 316, 'relations': 203}`): the first 40 were not asked again. The full build was then started with `--skip-failed` (see "Full build").
+A rerun of a finished build leaving the counts equal, and with no model call, is tested on real Neo4j (`test_a_second_run_asks_nothing_and_leaves_the_graph_equal`) and is checked on the full graph below.
+
+### AC5 to AC9, AC12 (tests, not the running app)
+Unreadable reply twice, empty reply, model down, cache-only miss naming `--build-graph`, `--skip-failed` and `--retry-failed`, a write failing partway leaving no node, dead chunks and a soft-deleted document removed with their entities, a deleted relation source not steering the search, the same chunks whatever the ids, a chunk only the graph reaches carrying its distance, a graph that does not answer being a 503 with no question or entity in the log: all in the integration and unit tests named above. At DEBUG the neo4j driver's own logger writes the Cypher text (seen in `test_db_graph_db.py` before the fix); `create_graph_driver` pins it to WARNING.
+
+### AC10, AC11
+`test_config_graph.py` (refused with the three plannings; a non-local `NEO4J_URI` refused whatever `RETRIEVAL_GRAPH` says; URI and password required when on) and `test_run_settings.py`, `test_eval_run_settings.py` (graph keys recorded only when on; `scores.json`, `baseline.json`, `test_baseline_frozen.py` and `test_committed_scores.py` pass with their bytes unchanged).
+
+## Pending until the full graph exists (about 21 hours of build)
+- [ ] Full build finished: counts, failed chunks, a rerun leaving the counts equal.
+- [ ] R3 checkpoint on the full graph: most-mentioned entities and `GRAPH_MAX_ENTITY_CHUNKS`, link rate on the 5 sample questions (stop under 3 of 5), chunks tied at the top per question, Neo4j resident memory (stop over 1.5 GB).
+- [ ] AC6 end to end: `POST /api/v1/search` and the chat with `RETRIEVAL_GRAPH=true` against the full graph, one covered and one off-topic question, request and response recorded; `/health` with Neo4j up and down.
+- [ ] The wiring of the eval, once: `RETRIEVAL_GRAPH=true uv --directory api run --group eval pytest tests/eval/test_eval_search.py` (scores not logged or compared).
