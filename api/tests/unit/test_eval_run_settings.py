@@ -1,5 +1,6 @@
 """RunSettingsBuilder: the settings of a run come from the service the eval built, not from a second copy (RAG-6.2.a, ADR-136)."""
 
+from collections.abc import Sequence
 from typing import Any
 
 import pytest
@@ -14,7 +15,10 @@ from utils.section_extractor import FakeSectionExtractor
 
 from app.config import Settings
 from app.schemas.eval.score_history import RunSettings
+from app.services.retrievals.graph_rag.planning import GraphRag
+from app.services.retrievals.graph_rag.reader import GRAPH_MAX_ENTITY_CHUNKS
 from app.services.retrievals.service import RetrievalService
+from app.services.retrievals.strategies import RankedId
 
 MODEL = "bge-reranker-v2-m3-Q8_0.gguf"
 
@@ -267,4 +271,100 @@ def test_a_retry_limit_without_the_loop_is_refused() -> None:
     with pytest.raises(ValueError, match="corrective_max_retries does not apply"):
         RunSettings.model_validate(
             {**build(service()).model_dump(), "corrective_max_retries": 2}
+        )
+
+
+# RAG-6.11 (ADR-149): the graph.
+def graph_service() -> RetrievalService:
+    return service(graph_rag=GraphRag(FakeQuestionEntities(), FakeGraphReader()))
+
+
+class FakeQuestionEntities:
+    async def extract(self, question: str) -> list[str]:
+        return []
+
+
+class FakeGraphReader:
+    async def read(self, entities: Sequence[str]) -> list[RankedId]:
+        return []
+
+
+def test_a_graph_run_is_recorded_with_how_the_graph_was_extracted_and_read() -> None:
+    graph = graph_service()
+    settings = RunSettingsBuilder.build(
+        Settings(
+            chunk_size=SETTINGS.chunk_size,
+            chunk_overlap=SETTINGS.chunk_overlap,
+            ollama_emb_model=SETTINGS.embedding_model,
+            ollama_llm_model=SETTINGS.chat_model,
+            retrieval_top_k=SETTINGS.top_k,
+            retrieval_max_distance=SETTINGS.max_distance,
+        ),
+        graph,
+        k=SETTINGS.k,
+        stored_chunks=SETTINGS.stored_chunks,
+        corpus_digest=SETTINGS.corpus_digest,
+        ragas_version=SETTINGS.ragas_version,
+        rerank_model=None,
+        graph_failed_chunks=3,
+    )
+
+    assert (
+        settings.graph,
+        settings.graph_prompt,
+        settings.graph_depth,
+        settings.graph_max_entity_chunks,
+        settings.graph_num_predict,
+        settings.graph_failed_chunks,
+    ) == (True, 1, 1, GRAPH_MAX_ENTITY_CHUNKS, 350, 3)
+    assert RunSettingsBuilder.describe(graph, None) == (
+        "retrieval vector · no reranker · graph (prompt 1)"
+    )
+
+
+def test_a_graph_run_with_no_failed_chunks_still_says_zero() -> None:
+    settings = RunSettings.model_validate(
+        {
+            **build(service()).model_dump(),
+            "graph": True,
+            "graph_prompt": 1,
+            "graph_depth": 1,
+            "graph_max_entity_chunks": 60,
+            "graph_num_predict": 350,
+            "graph_failed_chunks": 0,
+        }
+    )
+
+    assert settings.model_dump(mode="json")["graph_failed_chunks"] == 0
+
+
+def test_a_graph_run_without_the_failed_count_is_refused_not_guessed() -> None:
+    with pytest.raises(ValueError, match="graph_failed_chunks is required"):
+        build(graph_service())
+
+
+def test_a_run_without_the_graph_leaves_its_keys_out_of_the_file() -> None:
+    written = build(service()).model_dump(mode="json")
+
+    assert not [name for name in written if name.startswith("graph")]
+
+
+def test_a_graph_value_without_the_graph_is_refused() -> None:
+    with pytest.raises(ValueError, match="graph_depth does not apply"):
+        RunSettings.model_validate({**build(service()).model_dump(), "graph_depth": 1})
+
+
+def test_the_graph_and_another_query_planning_cannot_both_be_on_in_one_run() -> None:
+    with pytest.raises(ValueError, match="cannot both be on"):
+        RunSettings.model_validate(
+            {
+                **build(service()).model_dump(),
+                "graph": True,
+                "graph_prompt": 1,
+                "graph_depth": 1,
+                "graph_max_entity_chunks": 60,
+                "graph_num_predict": 350,
+                "graph_failed_chunks": 0,
+                "self_query": True,
+            }
         )
