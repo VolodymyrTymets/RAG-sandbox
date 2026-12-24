@@ -57,6 +57,7 @@ def test_base_port_gives_each_published_service_a_consecutive_port(
         "EXPOSE_REDIS_PORT": "4003",
         "EXPOSE_KAFKA_PORT": "4004",
         "EXPOSE_LANGFUSE_PORT": "4005",
+        "EXPOSE_NEO4J_PORT": "4006",
     }
 
 
@@ -70,6 +71,7 @@ def test_the_local_api_run_gets_its_ports_and_the_client_origin(
         "REDIS_PORT": "4003",
         "CORS_ORIGINS": "http://localhost:4000",
         "KAFKA_BOOTSTRAP_SERVERS": "localhost:4004",
+        "NEO4J_URI": "bolt://localhost:4006",
     }
 
 
@@ -174,7 +176,7 @@ def test_a_file_without_a_trailing_newline_keeps_its_last_line_intact(
     assert env_values(project)["LOG_LEVEL"] == "INFO"
 
 
-@pytest.mark.parametrize("argument", ["abc", "1023", "65531", "-5", "40.5"])
+@pytest.mark.parametrize("argument", ["abc", "1023", "65530", "-5", "40.5"])
 def test_a_bad_base_port_prints_usage_and_writes_nothing(
     project: Path, argument: str
 ) -> None:
@@ -183,6 +185,13 @@ def test_a_bad_base_port_prints_usage_and_writes_nothing(
     assert result.returncode == 1
     assert "Usage: ./set-ports.sh" in result.stderr
     assert not (project / ".env").exists()
+
+
+def test_the_highest_base_port_still_gives_valid_ports(project: Path) -> None:
+    result = run(project, "65529")
+
+    assert result.returncode == 0, result.stderr
+    assert env_values(project)["EXPOSE_NEO4J_PORT"] == "65535"
 
 
 def test_no_argument_prints_usage(project: Path) -> None:

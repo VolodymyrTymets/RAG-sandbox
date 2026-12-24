@@ -5,6 +5,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from docker.errors import DockerException
 from fastapi import FastAPI
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -27,6 +28,13 @@ from utils.markers import (
     eval_requested,
     file_requested,
     markers_for,
+)
+from utils.neo4j import (
+    TEST_LOGIN,
+    TEST_USER,
+    GraphTarget,
+    fail_without_docker,
+    new_neo4j,
 )
 from utils.queue import FakeQueue
 from utils.redis import (
@@ -106,6 +114,23 @@ def redis_target() -> Iterator[RedisTarget]:
 
     try:
         yield resolve_redis_target(DatabaseEnv().test_redis_url, start)
+    finally:
+        stack.close()
+
+
+@pytest.fixture(scope="session")
+def graph_target() -> Iterator[GraphTarget]:
+    """A disposable Neo4j for the graph tests, one container for the whole session (RAG-6.11); never the development graph."""
+    stack = ExitStack()
+    container = new_neo4j()
+    stack.callback(container.stop)
+    try:
+        container.start()
+    except DockerException as error:
+        stack.close()
+        fail_without_docker(error)
+    try:
+        yield GraphTarget(container.get_connection_url(), TEST_USER, TEST_LOGIN)
     finally:
         stack.close()
 

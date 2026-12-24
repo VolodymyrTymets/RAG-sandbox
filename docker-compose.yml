@@ -326,10 +326,45 @@ services:
     networks:
       - langfuse_internal
 
+  # Neo4j: the knowledge graph of GraphRAG (RAG-6.11), a derived index that `--build-graph` fills from the entity cache; Postgres stays
+  # the source of truth. Off unless asked for (about 1 GB of the 16 GB machine, P4):
+  #   cp .env.neo4j.example .env.neo4j      # then replace change-me, and put the same password in NEO4J_PASSWORD of api/.env and api/.env.development
+  #   docker compose --profile graph up -d neo4j
+  # Only the Bolt port is published, on 127.0.0.1. The password is in .env.neo4j alone: the image turns every other NEO4J_* variable into a
+  # server setting, so the API's own env file is not given to it. Without that file the profile does not start; a plain `up` is unaffected.
+  neo4j:
+    image: neo4j:5.26-community
+    profiles: [graph]
+    restart: unless-stopped
+    ports:
+      - "${EXPOSE_HOST:-127.0.0.1}:${EXPOSE_NEO4J_PORT:-7687}:7687"
+    env_file:
+      - path: .env.neo4j
+        required: true
+    environment:
+      # P1: no usage report leaves this machine.
+      NEO4J_dbms_usage__report_enabled: "false"
+      # About 1 GB in all: the machine also holds the chat model (P4).
+      NEO4J_server_memory_heap_initial__size: 512m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 256m
+    volumes:
+      - neo4jdata:/data
+    healthcheck:
+      # `NEO4J_AUTH` is in the container's environment, so the check needs no secret of its own.
+      test: ["CMD-SHELL", 'cypher-shell -u "$${NEO4J_AUTH%%/*}" -p "$${NEO4J_AUTH#*/}" "RETURN 1" > /dev/null']
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 40s
+    networks:
+      - my_network
+
 volumes:
   pgvectordata:
   redisdata:
   kafkadata:
+  neo4jdata:
   langfuse_pgdata:
   langfuse_clickhousedata:
   langfuse_clickhouselogs:

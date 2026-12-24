@@ -4,7 +4,7 @@
 # for a local, non-docker client run) and, when it exists, CORS_ORIGINS in api/.env.development. Container-internal ports
 # (3000, 3001, 5432, 6379, 9092) never change, so client/.env.development (API_URL=http://api:3001) is never touched.
 # Usage: ./set-ports.sh <BASE_PORT>     (3000 gives client 3000, API 3001, Postgres 3002, Redis 3003, Kafka 3004,
-# Langfuse 3005)
+# Langfuse 3005, Neo4j 3006)
 set -eu
 
 # Work relative to this script (the repo root), not the caller's directory: from a
@@ -13,9 +13,9 @@ cd "$(dirname "$0")"
 
 usage() {
   echo "Usage: ./set-ports.sh <BASE_PORT>" >&2
-  echo "BASE_PORT must be a whole number, 1024-65530." >&2
+  echo "BASE_PORT must be a whole number, 1024-65529." >&2
   echo "Derives CLIENT_PORT (=BASE), API_PORT (=BASE+1), POSTGRES_PORT (=BASE+2)," >&2
-  echo "REDIS_PORT (=BASE+3), KAFKA_PORT (=BASE+4) and LANGFUSE_PORT (=BASE+5): the host-side ports of this stack." >&2
+  echo "REDIS_PORT (=BASE+3), KAFKA_PORT (=BASE+4) and LANGFUSE_PORT (=BASE+5) and NEO4J_PORT (=BASE+6): the host-side ports of this stack." >&2
   exit 1
 }
 
@@ -23,7 +23,7 @@ case "${1:-}" in
   '' | *[!0-9]*) usage ;;
 esac
 BASE_PORT=$1
-if [ "$BASE_PORT" -lt 1024 ] || [ "$BASE_PORT" -gt 65530 ]; then
+if [ "$BASE_PORT" -lt 1024 ] || [ "$BASE_PORT" -gt 65529 ]; then
   usage
 fi
 
@@ -33,6 +33,7 @@ POSTGRES_PORT=$((BASE_PORT + 2))
 REDIS_PORT=$((BASE_PORT + 3))
 KAFKA_PORT=$((BASE_PORT + 4))
 LANGFUSE_PORT=$((BASE_PORT + 5))
+NEO4J_PORT=$((BASE_PORT + 6))
 CLIENT_ORIGIN="http://localhost:$CLIENT_PORT"
 
 # Sets KEY=VALUE in FILE: replaces an existing KEY= line, appends otherwise. One awk pass,
@@ -75,6 +76,7 @@ echo "  POSTGRES_PORT=$POSTGRES_PORT"
 echo "  REDIS_PORT=$REDIS_PORT"
 echo "  KAFKA_PORT=$KAFKA_PORT"
 echo "  LANGFUSE_PORT=$LANGFUSE_PORT"
+echo "  NEO4J_PORT=$NEO4J_PORT"
 
 echo "Writing $PWD/.env (docker compose host ports)..."
 # EXPOSE_* (compose's published host ports) are named apart from PORT and REDIS_PORT (the
@@ -85,6 +87,7 @@ set_kv "$PWD/.env" EXPOSE_POSTGRES_PORT "$POSTGRES_PORT"
 set_kv "$PWD/.env" EXPOSE_REDIS_PORT "$REDIS_PORT"
 set_kv "$PWD/.env" EXPOSE_KAFKA_PORT "$KAFKA_PORT"
 set_kv "$PWD/.env" EXPOSE_LANGFUSE_PORT "$LANGFUSE_PORT"
+set_kv "$PWD/.env" EXPOSE_NEO4J_PORT "$NEO4J_PORT"
 
 echo "Writing $PWD/api/.env (local, non-docker API run)..."
 # A local run dials Postgres, Redis and Kafka on their published host ports, which just changed;
@@ -93,6 +96,7 @@ set_kv "$PWD/api/.env" PORT "$API_PORT"
 set_kv "$PWD/api/.env" REDIS_PORT "$REDIS_PORT"
 set_kv "$PWD/api/.env" CORS_ORIGINS "$CLIENT_ORIGIN"
 set_kv "$PWD/api/.env" KAFKA_BOOTSTRAP_SERVERS "localhost:$KAFKA_PORT"
+set_kv "$PWD/api/.env" NEO4J_URI "bolt://localhost:$NEO4J_PORT"
 set_url_port "$PWD/api/.env" DATABASE_URL "$POSTGRES_PORT"
 
 # A client run on the host calls the API on its published host port, which just changed (ADR-116). Skipped when there is no

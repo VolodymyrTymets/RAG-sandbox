@@ -18,6 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import Settings
+from app.core.graph_db import GraphUnavailableError, create_graph_driver, ping
 
 # How long one dependency has to answer.
 CHECK_TIMEOUT_SECONDS = 2.0
@@ -133,8 +134,29 @@ class OllamaProbe:
                 raise ModelNotPulledError
 
 
+class Neo4jProbe:
+    """The knowledge graph (RAG-6.11). Built only while `RETRIEVAL_GRAPH` is on: a stack without the `graph` profile stays healthy."""
+
+    name = "neo4j"
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+
+    async def check(self) -> None:
+        driver = create_graph_driver(self._settings)
+        if driver is None:
+            raise ProbeError
+        try:
+            await ping(driver)
+        except GraphUnavailableError:
+            # `ProbeError` is what the service counts as "down"; the cause was logged by class in `graph_db`.
+            raise ProbeError from None
+        finally:
+            await driver.close()
+
+
 def build_probes(engine: AsyncEngine | None, settings: Settings) -> list[Probe]:
-    return [
+    probes: list[Probe] = [
         PostgresProbe(engine),
         RedisProbe(settings),
         KafkaProbe(settings.kafka_bootstrap_servers),
@@ -145,3 +167,6 @@ def build_probes(engine: AsyncEngine | None, settings: Settings) -> list[Probe]:
             ]
         ),
     ]
+    if settings.retrieval_graph:
+        probes.append(Neo4jProbe(settings))
+    return probes

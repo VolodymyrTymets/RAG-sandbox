@@ -48,6 +48,13 @@ LOCAL_LANGFUSE_HOSTS = frozenset(
     {"localhost", "127.0.0.1", "host.docker.internal", "langfuse-web"}
 )
 
+# Rule P1: the graph holds entities taken from chunks and from questions, so the only Neo4j the app may write to or read from is
+# one on this machine: by its loopback names, from a container through the host, or by the compose service name (RAG-6.11).
+LOCAL_NEO4J_HOSTS = frozenset(
+    {"localhost", "127.0.0.1", "host.docker.internal", "neo4j"}
+)
+NEO4J_SCHEMES = frozenset({"bolt", "neo4j"})
+
 
 def _normalise_mime_type(item: str) -> str:
     # The same rule FileAssertService applies to an upload: `image/PNG; charset=x` is `image/png`.
@@ -216,6 +223,15 @@ class Settings(BaseSettings):
     # question, the question is searched in that section too and the two rankings are fused. Not together with the two planning settings
     # above (one change per run, P2). Not in run 0's frozen list; stays off until measured.
     retrieval_self_query: bool = False
+    # RAG-6.11. Off is the baseline. On, the local chat model names the entities of the question, the graph in Neo4j gives the chunks that
+    # mention them or their neighbours, and that ranking is fused with the question's. Needs `--build-graph` first. Not together with the
+    # three planning settings above (one change per run, P2). Not in run 0's frozen list; stays off until measured.
+    retrieval_graph: bool = False
+    # RAG-6.11. The Neo4j of the optional `graph` compose profile. `bolt://neo4j:7687` from a container, `bolt://localhost:<port>` from the
+    # host. Checked as local whenever it is set, because `--build-graph` writes corpus entities to it even with the search setting off (P1).
+    neo4j_uri: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    neo4j_user: str = "neo4j"
+    neo4j_password: Annotated[SecretStr | None, BeforeValidator(_blank_to_none)] = None
     # RAG-6.4 (ADR-139). Off is the baseline: the chat searches the question as asked. On, a follow-up in a chat with earlier turns is first
     # rewritten by the local chat model into a standalone question from the last `chat_rewrite_history_turns` turns; the rewrite is only searched,
     # never stored or put in the prompt. A chat setting, not a search one: `/search` has no history. Not in run 0's frozen list; stays off until measured (P2).
@@ -373,10 +389,37 @@ class Settings(BaseSettings):
             "retrieval_hyde": self.retrieval_hyde,
             "retrieval_multi_query": self.retrieval_multi_query,
             "retrieval_self_query": self.retrieval_self_query,
+            "retrieval_graph": self.retrieval_graph,
         }
         on = [name for name, value in planning.items() if value]
         if len(on) > 1:
             raise ValueError(f"{' and '.join(on)} cannot both be on: switch one off")
+        return self
+
+    @field_validator("neo4j_uri")
+    @classmethod
+    def _require_local_neo4j_uri(cls, value: str | None) -> str | None:
+        # The message never echoes the value: a URI can carry credentials.
+        if value is None:
+            return value
+        parts = urlsplit(value)
+        if (
+            parts.scheme not in NEO4J_SCHEMES
+            or "@" in parts.netloc
+            or parts.hostname not in LOCAL_NEO4J_HOSTS
+        ):
+            allowed = ", ".join(sorted(LOCAL_NEO4J_HOSTS))
+            raise ValueError(
+                f"must be a bolt:// or neo4j:// URI of a Neo4j on this machine ({allowed})"
+            )
+        return value
+
+    @model_validator(mode="after")
+    def _require_neo4j_settings_when_graph_is_on(self) -> Self:
+        if self.retrieval_graph and (
+            self.neo4j_uri is None or self.neo4j_password is None
+        ):
+            raise ValueError("retrieval_graph needs neo4j_uri and neo4j_password")
         return self
 
     @model_validator(mode="after")
