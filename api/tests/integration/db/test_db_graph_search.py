@@ -5,6 +5,7 @@ directly with `KnowledgeGraph.write_chunk`, so a test says which chunk mentions 
 """
 
 import logging
+import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 
@@ -305,6 +306,38 @@ async def test_a_relation_written_from_a_live_chunk_reaches_a_neighbour_after_th
     ]
 
 
+async def test_a_neighbour_reached_from_two_entities_through_two_source_chunks_ranks_above_one_entity_chunks(
+    factory: Factory, driver: AsyncDriver
+) -> None:
+    await store(
+        factory,
+        Stored("n", 0.9, "x/n.md", "nearest"),
+        Stored("m", 0.8, "x/m.md", "next nearest"),
+        Stored("s1", 0.35, "x/s1.md", "guard and alpha"),
+        Stored("s2", 0.34, "x/s2.md", "pipe and beta"),
+        Stored("u", 0.33, "x/u.md", "guard only"),
+        Stored("t", 0.1, "x/t.md", "reached from both"),
+    )
+    for chunk_id, source, target in (("s1", "guard", "alpha"), ("s2", "pipe", "beta")):
+        await KnowledgeGraph(driver).write_chunk(
+            chunk_id,
+            ChunkGraph(
+                entities=(source, target),
+                relations=(Relation(source=source, target=target, label="uses"),),
+            ),
+        )
+    await mention(driver, "u", "guard")
+    await mention(driver, "t", "alpha", "beta")
+
+    found = await service(factory, driver, Entities(["guard", "pipe"])).search(
+        QUESTION, 2
+    )
+
+    # `t` is reached by two entities, one through each source chunk; every other graph chunk by one, and each is closer. Counting per source
+    # chunk would tie them all at one and cut `t` for its distance.
+    assert [chunk.content for chunk in found] == ["nearest", "reached from both"]
+
+
 async def test_ids_in_the_graph_that_postgres_no_longer_has_are_ignored(
     factory: Factory, driver: AsyncDriver
 ) -> None:
@@ -348,11 +381,16 @@ async def test_a_graph_that_does_not_answer_is_a_503_that_logs_no_question(
         )
     )
     assert dead is not None
+    started = time.monotonic()
     try:
         with caplog.at_level(logging.DEBUG), pytest.raises(ServiceUnavailableError):
             await service(factory, dead, Entities(["guard"])).search(QUESTION, 2)
     finally:
         await dead.close()
+    # A dead Neo4j is a quick 503: the driver's default retry window alone is 30 s.
+    assert time.monotonic() - started < 10
 
     assert "hidden-question-text" not in caplog.text
     assert "guard" not in caplog.text
+    # The driver's own logger says nothing at all: its retry line quotes the server's error text.
+    assert [r.name for r in caplog.records if r.name.startswith("neo4j")] == []

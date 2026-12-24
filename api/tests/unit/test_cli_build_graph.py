@@ -43,6 +43,28 @@ def test_it_prints_what_it_built_and_exits_zero(
     )
 
 
+def test_chunks_left_out_in_this_run_are_named_and_the_status_is_one(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def built(_self: GraphBuilder) -> GraphSummary:
+        return GraphSummary(
+            chunks=5,
+            extracted=4,
+            failed=1,
+            removed=0,
+            newly_failed=("guards.md, chunk 3",),
+        )
+
+    monkeypatch.setattr(GraphBuilder, "build", built)
+
+    status = main(["--build-graph", "--skip-failed"])
+
+    captured = capsys.readouterr()
+    assert status == 1
+    assert "1 failed and left out" in captured.out
+    assert captured.err == "left out as failed in this run:\n  guards.md, chunk 3\n"
+
+
 @pytest.mark.parametrize(
     ("error", "line"),
     [

@@ -53,6 +53,8 @@ class GraphSummary:
     # Chunks the model could not read, left out of the graph (counted from the cache too).
     failed: int
     removed: int
+    # "<file>, chunk <index>" of each chunk this run marked failed (`--skip-failed`): the cache keeps only a hash, so this is the one place they are named.
+    newly_failed: tuple[str, ...] = ()
 
 
 class GraphBuilder:
@@ -87,13 +89,15 @@ class GraphBuilder:
         removed = await self._remove_dead()
         documents = await self._documents()
         chunks = extracted = failed = 0
+        newly_failed: list[str] = []
         for number, document in enumerate(documents, start=1):
-            built, new, bad = await self._build_document(
+            built, new, bad, named = await self._build_document(
                 document.id, document.source_path
             )
             chunks += built
             extracted += new
             failed += bad
+            newly_failed += named
             logger.info(
                 "graph: file %d of %d done (%s), %d chunks so far",
                 number,
@@ -101,7 +105,7 @@ class GraphBuilder:
                 document.source_path,
                 chunks,
             )
-        return GraphSummary(chunks, extracted, failed, removed)
+        return GraphSummary(chunks, extracted, failed, removed, tuple(newly_failed))
 
     async def _documents(self) -> Sequence[Row[str, str]]:
         statement = (
@@ -139,8 +143,8 @@ class GraphBuilder:
 
     async def _build_document(
         self, document_id: str, source_path: str
-    ) -> tuple[int, int, int]:
-        """The chunks written, the ones the model extracted and the ones that failed, for one file."""
+    ) -> tuple[int, int, int, list[str]]:
+        """The chunks written, the ones the model extracted, the ones left out as failed and the names of those this run marked, for one file."""
         statement = (
             select(Chunk.id, Chunk.content, Chunk.chunk_index)
             .where(Chunk.document_id == document_id, Chunk.deleted.is_(False))
@@ -153,6 +157,7 @@ class GraphBuilder:
             raise StoreUnavailableError(error) from error
         built = await self._graph.built_chunk_ids([row.id for row in rows])
         stored = extracted = failed = 0
+        named: list[str] = []
         for row in rows:
             if row.id in built:
                 continue
@@ -165,14 +170,18 @@ class GraphBuilder:
                 source_path=source_path,
                 chunk=row.content,
             )
-            graph, new = await self._graph_of(key, source_path, row)
-            extracted += new
+            graph, asked = await self._graph_of(key, source_path, row)
             if graph is None:
                 failed += 1
+                if asked:
+                    name = f"{source_path}, chunk {row.chunk_index}"
+                    named.append(name)
+                    logger.warning("graph: left out as failed: %s", name)
                 continue
+            extracted += asked
             await self._graph.write_chunk(row.id, graph)
             stored += 1
-        return stored, extracted, failed
+        return stored, extracted, failed, named
 
     async def _graph_of(
         self, key: str, source_path: str, row: Row[str, str, int]

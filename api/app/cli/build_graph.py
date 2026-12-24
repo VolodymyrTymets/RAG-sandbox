@@ -97,6 +97,13 @@ async def run_build(
         f"graph: {summary.chunks} chunks written, {summary.extracted} extracted by the model, "
         f"{summary.failed} failed and left out, {summary.removed} dead chunks removed\n"
     )
+    if summary.newly_failed:
+        # The build did not cover the corpus: say which chunks, and do not report a clean run (AC5).
+        sys.stderr.write(
+            "left out as failed in this run:\n"
+            + "".join(f"  {name}\n" for name in summary.newly_failed)
+        )
+        return 1
     return 0
 
 

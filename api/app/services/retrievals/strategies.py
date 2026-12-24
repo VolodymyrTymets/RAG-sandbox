@@ -18,8 +18,11 @@ class RankedId(NamedTuple):
     """A chunk the knowledge graph points to (GraphRAG, ADR-149), before Postgres has said whether it is live."""
 
     chunk_id: str
-    # Smaller is better, equal is a tie: a dense order over (direct before neighbour, more matched entities first).
-    tier: int
+    # 0 for a chunk that mentions a matched entity itself, 1 for a neighbour at one relation.
+    kind: int
+    # The entity of the question this hit comes from. A chunk is ranked by how many distinct ones reach it through live chunks, which only
+    # Postgres can say (see `via`), so the reader does not count them.
+    entity: str
     # For a neighbour at one relation, the chunk the `RELATED` edge was written from; a path whose source chunk is not live is dropped, so a
     # stale relation never steers the search. `None` for a chunk that mentions a matched entity itself.
     via: str | None = None

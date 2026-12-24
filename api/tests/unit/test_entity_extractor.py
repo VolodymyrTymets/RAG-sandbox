@@ -5,6 +5,7 @@ import logging
 import httpx
 import pytest
 from langchain_core.exceptions import OutputParserException
+from langchain_core.messages import AIMessage
 
 from app.schemas.embedding.graph_entities import RawChunkGraph, Relation
 from app.services.embedding.entity_extractor import (
@@ -14,6 +15,15 @@ from app.services.embedding.entity_extractor import (
 )
 
 RAW_TEXT = "the model's raw words hunter2"
+
+
+def complete(parsed: object, done_reason: str = "stop") -> dict[str, object]:
+    """What `with_structured_output(include_raw=True)` returns: the raw message, the parsed reply and the parser's error."""
+    return {
+        "raw": AIMessage(content="", response_metadata={"done_reason": done_reason}),
+        "parsed": parsed,
+        "parsing_error": None,
+    }
 
 
 class FakeStructured:
@@ -28,6 +38,9 @@ class FakeStructured:
         reply = self._replies.pop(0)
         if isinstance(reply, Exception):
             raise reply
+        # A reply that looks like a graph is wrapped as the model client wraps it; anything else is handed over as it is.
+        if isinstance(reply, dict) and "entities" in reply:
+            return complete(reply)
         return reply
 
 
@@ -123,6 +136,42 @@ async def test_the_prompt_holds_the_file_the_text_and_the_caps() -> None:
     assert "some chunk text" in first.prompts[0]
     assert "at most 8 entities" in first.prompts[0]
     assert "at most 5 relations" in first.prompts[0]
+
+
+async def test_a_reply_cut_off_at_the_cap_is_unreadable_even_when_it_parses() -> None:
+    # LangChain repairs cut-off JSON, so the parsed reply looks valid; only `done_reason` says the model stopped at `num_predict`.
+    cut = complete(graph(["Guard", "Control"]), done_reason="length")
+    retry = FakeStructured(graph(["Guard", "Controller"]))
+
+    result = await EntityExtractor(FakeStructured(cut), retry).extract("a.md", "text")
+
+    assert result.entities == ("guard", "controller")
+
+
+async def test_two_cut_off_replies_fail_the_chunk() -> None:
+    cut = complete(graph(["Guard"]), done_reason="length")
+
+    with pytest.raises(ExtractionFailed):
+        await EntityExtractor(FakeStructured(cut), FakeStructured(cut)).extract(
+            "a.md", "text"
+        )
+
+
+async def test_a_parser_error_in_the_envelope_is_unreadable_and_not_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    broken = {
+        "raw": AIMessage(content=RAW_TEXT, response_metadata={"done_reason": "stop"}),
+        "parsed": None,
+        "parsing_error": OutputParserException(RAW_TEXT),
+    }
+
+    with caplog.at_level(logging.DEBUG), pytest.raises(ExtractionFailed):
+        await EntityExtractor(FakeStructured(broken), FakeStructured(broken)).extract(
+            "a.md", "text"
+        )
+
+    assert "hunter2" not in caplog.text
 
 
 async def test_an_unreadable_first_reply_is_tried_once_more_with_the_retry_model() -> (

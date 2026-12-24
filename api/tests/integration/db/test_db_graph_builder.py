@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from langchain_core.exceptions import OutputParserException
+from langchain_core.messages import AIMessage
 from neo4j import AsyncDriver
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -62,7 +63,11 @@ class Structured:
             if len(words) > 1
             else []
         )
-        return {"entities": words, "relations": relations}
+        return {
+            "raw": AIMessage(content="", response_metadata={"done_reason": "stop"}),
+            "parsed": {"entities": words, "relations": relations},
+            "parsing_error": None,
+        }
 
 
 class Unloader:
@@ -286,7 +291,9 @@ async def test_skip_failed_leaves_the_chunk_out_and_a_plain_rerun_does_not_ask_a
     again = Structured(unreadable=frozenset({"broken"}))
     second = await builder(factory, driver, tmp_path, again).build()
 
-    assert first == GraphSummary(chunks=1, extracted=2, failed=1, removed=0)
+    assert first == GraphSummary(
+        chunks=1, extracted=1, failed=1, removed=0, newly_failed=("a.md, chunk 1",)
+    )
     assert second == GraphSummary(chunks=0, extracted=0, failed=1, removed=0)
     assert again.texts == []
     assert (await KnowledgeGraph(driver).counts())["chunks"] == 1

@@ -19,7 +19,6 @@ from app.services.retrievals.graph_rag.question_entities import (
     QuestionEntitiesUnavailable,
     QuestionEntityExtractor,
 )
-from app.services.retrievals.graph_rag.reader import GraphReader
 from app.services.retrievals.hybrid_search.vector import VectorSearch
 from app.services.retrievals.multi_query.planning import MultiQueryPlanning
 from app.services.retrievals.planning import PlanningFactory
@@ -59,7 +58,7 @@ def planning(entities: Entities, reader: Reader) -> GraphRagPlanning:
 async def test_the_entities_of_the_question_lead_to_one_query_that_carries_the_ranked_chunks() -> (
     None
 ):
-    hits = [RankedId("a", 0), RankedId("b", 1, "a")]
+    hits = [RankedId("a", 0, "guard"), RankedId("b", 1, "guard", "a")]
     reader = Reader(hits, [])
 
     queries = await planning(Entities(["guard"]), reader).queries(QUESTION)
@@ -70,7 +69,7 @@ async def test_the_entities_of_the_question_lead_to_one_query_that_carries_the_r
 
 @pytest.mark.parametrize(
     ("names", "hits"),
-    [([], [RankedId("a", 0)]), (["guard"], [])],
+    [([], [RankedId("a", 0, "guard")]), (["guard"], [])],
     ids=["no entity in the question", "no entity in the graph"],
 )
 async def test_nothing_is_planned_without_an_entity_or_a_hit(
@@ -139,64 +138,80 @@ PLACED = {
     "tie-early": (0.2, "z.md", 0),
     "tie-path": (0.2, "a.md", 7),
     "src": (0.9, "s.md", 0),
+    "src2": (0.9, "s.md", 1),
 }
 
 
-def test_chunks_are_ordered_by_tier_then_distance_then_file_then_index() -> None:
+def test_chunks_are_ordered_by_matched_entities_then_kind_then_distance_then_file_then_index() -> (
+    None
+):
     hits = [
-        RankedId("far", 0),
-        RankedId("near", 1),
-        RankedId("tie-late", 1),
-        RankedId("tie-early", 1),
-        RankedId("tie-path", 1),
+        RankedId("far", 1, "guard", "src"),
+        RankedId("far", 1, "pipe", "src"),
+        RankedId("near", 0, "guard"),
+        RankedId("tie-late", 0, "guard"),
+        RankedId("tie-early", 0, "guard"),
+        RankedId("tie-path", 0, "guard"),
+        RankedId("tie-path", 1, "pipe", "src"),
     ]
 
-    # `far` has the best tier; the rest tie on tier, so distance, then file, then index decide.
+    # `far` and `tie-path` are reached by two entities; `tie-path` is also direct, so it leads. The rest have one entity and one kind,
+    # so distance, then file, then index decide.
     assert GraphRagPlanning.order(hits, PLACED) == [
+        "tie-path",
         "far",
         "near",
-        "tie-path",
         "tie-early",
         "tie-late",
     ]
 
 
-def test_a_chunk_that_is_not_live_is_dropped() -> None:
-    assert GraphRagPlanning.order(
-        [RankedId("gone", 0), RankedId("near", 1)], PLACED
-    ) == ["near"]
-
-
-def test_a_neighbour_counts_only_through_a_live_source_chunk() -> None:
-    hits = [RankedId("near", 1, "gone"), RankedId("far", 1, "src")]
-
-    assert GraphRagPlanning.order(hits, PLACED) == ["far"]
-
-
-def test_a_chunk_reached_two_ways_keeps_its_best_tier() -> None:
-    hits = [RankedId("far", 1, "src"), RankedId("far", 0), RankedId("near", 1)]
+def test_a_neighbour_reached_through_two_source_chunks_counts_each_entity_once() -> (
+    None
+):
+    # guard relates to the neighbour in `src`, pipe relates to it in `src2`: two entities reach it, whichever relation led there.
+    hits = [
+        RankedId("far", 1, "guard", "src"),
+        RankedId("far", 1, "pipe", "src2"),
+        RankedId("near", 0, "guard"),
+        RankedId("near", 0, "guard"),
+    ]
 
     assert GraphRagPlanning.order(hits, PLACED) == ["far", "near"]
 
 
-def test_tiers_put_direct_before_neighbour_and_more_matched_entities_first() -> None:
-    ranked = GraphReader.tiers(
-        direct=[("one", 1), ("two", 2)], neighbours=[("n2", "src", 2), ("n1", "src", 1)]
-    )
-
-    assert {hit.chunk_id: hit.tier for hit in ranked} == {
-        "two": 0,
-        "one": 1,
-        "n2": 2,
-        "n1": 3,
-    }
-    assert [hit.via for hit in ranked] == [None, None, "src", "src"]
+def test_a_chunk_that_is_not_live_is_dropped() -> None:
+    assert GraphRagPlanning.order(
+        [RankedId("gone", 0, "guard"), RankedId("near", 0, "guard")], PLACED
+    ) == ["near"]
 
 
-def test_equal_keys_share_a_tier() -> None:
-    ranked = GraphReader.tiers(direct=[("a", 1), ("b", 1)], neighbours=[])
+def test_a_neighbour_counts_only_through_a_live_source_chunk() -> None:
+    hits = [RankedId("near", 1, "guard", "gone"), RankedId("far", 1, "guard", "src")]
 
-    assert [hit.tier for hit in ranked] == [0, 0]
+    assert GraphRagPlanning.order(hits, PLACED) == ["far"]
+
+
+def test_a_dead_source_does_not_count_its_entity() -> None:
+    # `far` is reached by guard through a live source and by pipe only through a dead one: one entity, so `near` (also one) wins on distance.
+    hits = [
+        RankedId("far", 1, "guard", "src"),
+        RankedId("far", 1, "pipe", "gone"),
+        RankedId("near", 1, "guard", "src"),
+    ]
+
+    assert GraphRagPlanning.order(hits, PLACED) == ["near", "far"]
+
+
+def test_a_chunk_reached_two_ways_keeps_its_best_kind() -> None:
+    hits = [
+        RankedId("far", 1, "guard", "src"),
+        RankedId("far", 0, "guard"),
+        RankedId("near", 1, "guard", "src"),
+    ]
+
+    # Equal counts (one entity each): `far` is direct, so it leads although `near` is closer.
+    assert GraphRagPlanning.order(hits, PLACED) == ["far", "near"]
 
 
 class Structured:

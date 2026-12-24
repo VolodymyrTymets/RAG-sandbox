@@ -119,16 +119,26 @@ class GraphRagPlanning(FusedPlanning):
     ) -> list[str]:
         """The live chunks of `hits`, best first. `placed` holds (distance, source_path, chunk_index) of each live chunk.
 
-        A neighbour counts only through a relation whose source chunk is live; a chunk reached both ways keeps its best tier.
+        A hit counts only when its chunk is live and, for a neighbour, so is the chunk its relation was written from. A chunk is ranked by how
+        many distinct entities of the question reach it that way (more first), then direct before neighbour, then distance, file and chunk index.
         """
-        best: dict[str, int] = {}
+        reached: dict[str, set[str]] = {}
+        kind: dict[str, int] = {}
         for hit in hits:
             if hit.chunk_id not in placed:
                 continue
             if hit.via is not None and hit.via not in placed:
                 continue
-            best[hit.chunk_id] = min(best.get(hit.chunk_id, hit.tier), hit.tier)
-        return sorted(best, key=lambda chunk_id: (best[chunk_id], *placed[chunk_id]))
+            reached.setdefault(hit.chunk_id, set()).add(hit.entity)
+            kind[hit.chunk_id] = min(kind.get(hit.chunk_id, hit.kind), hit.kind)
+        return sorted(
+            reached,
+            key=lambda chunk_id: (
+                -len(reached[chunk_id]),
+                kind[chunk_id],
+                *placed[chunk_id],
+            ),
+        )
 
     async def merge(
         self,

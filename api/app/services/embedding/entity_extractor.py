@@ -43,7 +43,11 @@ _SPACES = re.compile(r"\s+")
 
 
 class StructuredModel(Protocol):
-    """What `ChatOllama.with_structured_output(schema)` gives: `ainvoke(prompt)` returns the parsed reply."""
+    """What `ChatOllama.with_structured_output(schema, include_raw=True)` gives: `ainvoke(prompt)` returns `{"raw", "parsed", "parsing_error"}`.
+
+    The raw message is asked for because LangChain repairs JSON cut off at `num_predict` and hands it back as a valid reply, with the cut
+    in a label or a missing relation; only the raw message says the model stopped at the cap (`done_reason == "length"`).
+    """
 
     async def ainvoke(self, prompt: str, /) -> object: ...
 
@@ -106,8 +110,12 @@ class EntityExtractor:
             num_predict=NUM_PREDICT,
         )
         return cls(
-            first.with_structured_output(cls.SCHEMA, method="json_schema"),
-            retry.with_structured_output(cls.SCHEMA, method="json_schema"),
+            first.with_structured_output(
+                cls.SCHEMA, method="json_schema", include_raw=True
+            ),
+            retry.with_structured_output(
+                cls.SCHEMA, method="json_schema", include_raw=True
+            ),
         )
 
     @staticmethod
@@ -158,10 +166,20 @@ class EntityExtractor:
         raise ExtractionFailed
 
     @staticmethod
+    def _complete_reply(answer: object) -> object | None:
+        """The parsed reply, or `None` when the model stopped at the reply cap, or the parser gave nothing."""
+        if not isinstance(answer, dict) or answer.get("parsing_error") is not None:
+            return None
+        metadata = getattr(answer.get("raw"), "response_metadata", None)
+        if not isinstance(metadata, dict) or metadata.get("done_reason") == "length":
+            return None
+        return answer.get("parsed")
+
+    @staticmethod
     async def _ask(model: StructuredModel, prompt: str) -> RawChunkGraph | None:
         """The parsed reply, or `None` when it is blank, cut off or not the schema."""
         try:
-            reply = await model.ainvoke(prompt)
+            answer = await model.ainvoke(prompt)
         except _MODEL_DOWN as error:
             logger.warning(
                 "graph extraction: the chat model is down: %s", type(error).__name__
@@ -170,6 +188,11 @@ class EntityExtractor:
         except OutputParserException:
             # The parser's message holds the model's raw text (D8): neither logged nor chained.
             logger.warning("graph extraction: unreadable reply: OutputParserException")
+            return None
+        reply = EntityExtractor._complete_reply(answer)
+        if reply is None:
+            # The parser's error holds the model's raw text (D8): not logged, not chained.
+            logger.warning("graph extraction: unreadable reply: cut off or not parsed")
             return None
         try:
             return RawChunkGraph.model_validate(reply)

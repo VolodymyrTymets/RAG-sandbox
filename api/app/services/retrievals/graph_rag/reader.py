@@ -2,10 +2,11 @@
 
 Two kinds of chunk: those that mention a matched entity (direct), and those that mention an entity one `RELATED` edge away from it (neighbour,
 with the chunk the edge was written from). An entity that more than `GRAPH_MAX_ENTITY_CHUNKS` chunks mention ties too much of the corpus together
-to say anything ("nestjs"): it is not followed. The reader has no `pool` (only `merge()` receives it) and returns every chunk, which the cap bounds.
+to say anything ("nestjs"): it is not followed. The reader has no `pool` (only `merge()` receives it) and returns every hit, which the cap bounds.
 
-Neo4j is a derived index and may hold chunks Postgres has since soft-deleted, so the reader says nothing about liveness: `GraphRagPlanning.merge()`
-asks Postgres. A failure of the driver is `GraphUnavailableError` with no query text (D8).
+Neo4j is a derived index and may hold chunks Postgres has since soft-deleted, so the reader says nothing about liveness and does not count: one
+row per (chunk, entity of the question, relation), and `GraphRagPlanning.merge()` counts the distinct entities after asking Postgres which
+chunks, and which relation sources, are live. A failure of the driver is `GraphUnavailableError` with no query text (D8).
 """
 
 from collections.abc import Sequence
@@ -16,8 +17,8 @@ from neo4j import AsyncDriver, AsyncManagedTransaction
 from app.core.graph_db import guarded
 from app.services.retrievals.strategies import RankedId
 
-# Set from the full graph at the end of R3 (docs/features/RAG-6.11/verification.md), and recorded with every eval run. Not a setting: changing it
-# changes what a score means (P2).
+# A provisional value, picked before the full graph existed: R3's checkpoint on the full graph checks it (docs/features/RAG-6.11/verification.md) and
+# sets the final one. Not a setting: changing it changes what a score means (P2), so every eval run records it.
 GRAPH_MAX_ENTITY_CHUNKS = 60
 # Relations followed from a matched entity. One: the recall of two is paid for in noise (ADR-149).
 GRAPH_DEPTH = 1
@@ -35,14 +36,13 @@ class GraphReader:
         "WHERE COUNT { (e)<-[:MENTIONS]-() } <= $cap "
     )
     DIRECT = (
-        _KNOWN + "MATCH (c:Chunk)-[:MENTIONS]->(e) "
-        "RETURN c.id AS id, count(DISTINCT e) AS matched"
+        _KNOWN + "MATCH (c:Chunk)-[:MENTIONS]->(e) RETURN c.id AS id, e.name AS entity"
     )
     NEIGHBOURS = (
         _KNOWN + "MATCH (e)-[r:RELATED]-(n:Entity) "
         "WHERE n.name <> e.name AND COUNT { (n)<-[:MENTIONS]-() } <= $cap "
         "MATCH (c:Chunk)-[:MENTIONS]->(n) "
-        "RETURN c.id AS id, r.chunk_id AS via, count(DISTINCT e) AS matched"
+        "RETURN c.id AS id, r.chunk_id AS via, e.name AS entity"
     )
 
     def __init__(
@@ -51,49 +51,29 @@ class GraphReader:
         self._driver = driver
         self._cap = max_entity_chunks
 
-    @staticmethod
-    def tiers(
-        direct: Sequence[tuple[str, int]],
-        neighbours: Sequence[tuple[str, str, int]],
-    ) -> list[RankedId]:
-        """Dense tiers over (direct before neighbour, more matched entities first): equal keys are one tier, a tie for the merge to break."""
-        keyed: list[tuple[tuple[int, int], str, str | None]] = [
-            ((0, -matched), chunk_id, None) for chunk_id, matched in direct
-        ]
-        keyed += [
-            ((1, -matched), chunk_id, via) for chunk_id, via, matched in neighbours
-        ]
-        order = {
-            key: tier for tier, key in enumerate(sorted({key for key, _, _ in keyed}))
-        }
-        return [RankedId(chunk_id, order[key], via) for key, chunk_id, via in keyed]
-
     async def read(self, entities: Sequence[str]) -> list[RankedId]:
         """The chunks the entities lead to, direct and one relation away; empty when none of them is in the graph (or all are too common)."""
         if not entities:
             return []
         names = list(entities)
 
-        async def work(
-            tx: AsyncManagedTransaction,
-        ) -> tuple[list[tuple[str, int]], list[tuple[str, str, int]]]:
+        async def work(tx: AsyncManagedTransaction) -> list[RankedId]:
             direct = [
-                (record["id"], int(record["matched"]))
+                RankedId(record["id"], 0, record["entity"])
                 async for record in await tx.run(
                     self.DIRECT, names=names, cap=self._cap
                 )
             ]
             neighbours = [
-                (record["id"], record["via"], int(record["matched"]))
+                RankedId(record["id"], 1, record["entity"], record["via"])
                 async for record in await tx.run(
                     self.NEIGHBOURS, names=names, cap=self._cap
                 )
             ]
-            return direct, neighbours
+            return direct + neighbours
 
-        async def run() -> tuple[list[tuple[str, int]], list[tuple[str, str, int]]]:
+        async def run() -> list[RankedId]:
             async with self._driver.session() as session:
                 return await session.execute_read(work)
 
-        direct, neighbours = await guarded(run)
-        return self.tiers(direct, neighbours)
+        return await guarded(run)
