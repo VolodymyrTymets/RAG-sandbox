@@ -37,16 +37,23 @@ def forbid_cloud_tracing(environ: Mapping[str, str]) -> None:
 
 
 def create_chat_model(
-    settings: Settings, *, temperature: float | None = None
+    settings: Settings,
+    *,
+    temperature: float | None = None,
+    seed: int | None = None,
+    num_predict: int | None = None,
 ) -> ChatOllama:
     # reasoning=False: qwen3 would stream its thinking first, which delays the first visible token (ADR-117).
     # `temperature` is left to the model's default unless given: the chat is a frozen baseline (P2), and only the dataset
-    # drafting (RAG-5.1) and the query expander (RAG-6.3) pass 0 so that their wording varies as little as possible.
+    # drafting (RAG-5.1) and the query expander (RAG-6.3) pass 0 so that their wording varies as little as possible. `seed` and `num_predict` are
+    # unset for the chat; the graph extraction (RAG-6.11) caps its reply and, on a retry, fixes a seed.
     return ChatOllama(
         model=settings.ollama_llm_model,
         base_url=settings.ollama_llm,
         reasoning=False,
         temperature=temperature,
+        seed=seed,
+        num_predict=num_predict,
     )
 
 
