@@ -1,5 +1,5 @@
 """Command-line entry points that need the whole app, run as `python -m app.cli`. One module per command:
-`build_child_chunks`, `build_contextual_chunks`, `export_openapi`, `publish_corpus`, `consume_documents`, `draft_golden_dataset`, `review_golden_dataset`, `review_multi_turn_dataset` and `freeze_baseline`."""
+`build_child_chunks`, `build_contextual_chunks`, `build_graph`, `export_openapi`, `publish_corpus`, `consume_documents`, `draft_golden_dataset`, `review_golden_dataset`, `review_multi_turn_dataset` and `freeze_baseline`."""
 
 import argparse
 from collections.abc import Callable
@@ -11,6 +11,7 @@ from langchain_core.embeddings import Embeddings
 from app.cli import (
     build_child_chunks,
     build_contextual_chunks,
+    build_graph,
     consume_documents,
     draft_golden_dataset,
     export_openapi,
@@ -85,6 +86,21 @@ def main(
         action="store_true",
         help="write a context for every stored chunk that has none, embed both and store them (needs Ollama, the database and the corpus folder; hours)",
     )
+    command.add_argument(
+        "--build-graph",
+        action="store_true",
+        help="extract entities for every stored chunk that is not in the Neo4j graph and write them (needs Ollama, the database and Neo4j; hours)",
+    )
+    parser.add_argument(
+        "--skip-failed",
+        action="store_true",
+        help="with --build-graph: leave a chunk whose reply cannot be read out of the graph instead of stopping",
+    )
+    parser.add_argument(
+        "--retry-failed",
+        action="store_true",
+        help="with --build-graph: ask the model again for the chunks marked failed",
+    )
     parser.add_argument("--check", action="store_true", help="compare, do not write")
     parser.add_argument(
         "--out",
@@ -112,6 +128,16 @@ def main(
     if options.force and not (options.draft_golden_dataset or options.freeze_baseline):
         parser.error(
             "--force only goes with --draft-golden-dataset or --freeze-baseline"
+        )
+    if (options.skip_failed or options.retry_failed) and not options.build_graph:
+        parser.error("--skip-failed and --retry-failed only go with --build-graph")
+    if options.build_graph:
+        if options.check:
+            parser.error("--check only goes with --export-openapi")
+        return build_graph.build_graph(
+            Settings(),
+            skip_failed=options.skip_failed,
+            retry_failed=options.retry_failed,
         )
     if options.draft_golden_dataset:
         if options.check:
