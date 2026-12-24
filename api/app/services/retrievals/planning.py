@@ -6,6 +6,7 @@ As `SearchFactory` does for the first stage: the choice between techniques lives
 
 from collections.abc import Awaitable, Callable
 
+from app.services.retrievals.graph_rag.planning import GraphRag, GraphRagPlanning
 from app.services.retrievals.hyde.passage import PassageGenerating
 from app.services.retrievals.hyde.planning import HydePlanning
 from app.services.retrievals.multi_query.planning import MultiQueryPlanning
@@ -27,13 +28,16 @@ class PlanningFactory:
         *,
         extractor: SectionExtracting | None = None,
         sections: SectionsReading | None = None,
+        graph_rag: GraphRag | None = None,
     ) -> QueryPlanning:
-        """HyDE with a passage generator, self-query with a section extractor, else multi-query, which with no expander plans nothing."""
+        """GraphRAG with a graph, HyDE with a passage generator, self-query with a section extractor, else multi-query, which with no expander plans nothing."""
         # `Settings` refuses a pair from the environment; a service built by hand must not drop one of them silently.
-        if sum(part is not None for part in (expander, hyde, extractor)) > 1:
+        if sum(part is not None for part in (expander, hyde, extractor, graph_rag)) > 1:
             raise ValueError(
-                "only one of an expander, a passage generator and a section extractor can be given"
+                "only one of an expander, a passage generator, a section extractor and a graph can be given"
             )
+        if graph_rag is not None:
+            return GraphRagPlanning(graph_rag, ranking, rrf_k)
         if extractor is not None:
             if sections is None:
                 raise ValueError("a section extractor needs a reader of the sections")

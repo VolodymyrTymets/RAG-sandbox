@@ -35,6 +35,7 @@ def request_with_expander(expander: QueryExpanding | None) -> Request:
         query_expander=expander,
         hypothetical_passage=None,
         section_extractor=None,
+        graph_rag=None,
     )
     return cast(Request, SimpleNamespace(app=SimpleNamespace(state=state)))
 
