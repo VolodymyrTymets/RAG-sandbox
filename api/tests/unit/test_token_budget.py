@@ -159,3 +159,22 @@ def test_an_oversized_prompt_logs_one_warning_with_numbers_and_never_the_text(
     assert [record.levelno for record in caplog.records] == [logging.WARNING]
     assert "4096" in caplog.text and "1000" in caplog.text
     assert QUESTION_TEXT not in caplog.text and "zzzz" not in caplog.text
+
+
+def test_the_oldest_whole_turns_that_fit_are_taken() -> None:
+    turns = [turn(n, size=400) for n in range(1, 6)]  # about 206 tokens a turn
+
+    assert PromptBudget.take_oldest(turns, 450) == 2
+    assert PromptBudget.take_oldest(turns, 100_000) == 5
+
+
+def test_no_turn_is_taken_when_the_first_does_not_fit() -> None:
+    assert PromptBudget.take_oldest([turn(1, size=8000)], 300) == 0
+    assert PromptBudget.take_oldest([turn(1)], 0) == 0
+
+
+def test_the_answers_are_counted_at_their_limit_when_taking_the_oldest() -> None:
+    long_answer = StoredTurn("q", "a" * 4000)
+
+    assert PromptBudget.take_oldest([long_answer], 120) == 0
+    assert PromptBudget.take_oldest([long_answer], 120, answer_limit=40) == 1

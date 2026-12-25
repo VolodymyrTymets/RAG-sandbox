@@ -27,8 +27,13 @@ from utils.query_rewriter import FakeQueryRewriter
 from utils.server import serving
 
 from app.config import Settings
+from app.core.errors import ServiceUnavailableError
 from app.core.security import TokenType, issue_token
-from app.dependencies import get_chat_history_service, get_chat_service
+from app.dependencies import (
+    get_chat_history_service,
+    get_chat_service,
+    get_summarizer,
+)
 from app.main import create_app
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history import StoredTurn
@@ -236,3 +241,118 @@ async def test_a_checkpoint_store_that_fails_after_the_answer_is_an_error_event_
     assert [name for name, _ in events] == ["token", "error"]
     assert history.turns == []
     assert "10.0.0.1" not in response.text
+
+
+class FakeSummarizer:
+    """The summarizer as the route uses it: `run(thread_id)`. `gate` holds the run; `ended` is set when it finishes or is cancelled."""
+
+    def __init__(self, gate: asyncio.Event | None = None) -> None:
+        self.gate = gate
+        self.threads: list[str] = []
+        self.started = asyncio.Event()
+        self.cancelled = False
+
+    async def run(self, thread_id: str) -> None:
+        self.threads.append(thread_id)
+        self.started.set()
+        try:
+            if self.gate is not None:
+                await self.gate.wait()
+        except asyncio.CancelledError:
+            self.cancelled = True
+            raise
+
+
+def with_summarizer(app: FastAPI, summarizer: FakeSummarizer | None) -> FastAPI:
+    app.dependency_overrides[get_summarizer] = lambda: summarizer
+    return app
+
+
+async def test_a_summary_is_started_for_the_chat_after_the_turn_is_stored() -> None:
+    history = FakeHistory(sessions=("chat-1",))
+    summarizer = FakeSummarizer()
+    app = with_summarizer(
+        make_app(FakeRetriever([CHUNK]), FakeModel(["a"]), history), summarizer
+    )
+
+    async with running_client(app) as client:
+        response = await client.post(
+            PATH, json={**FIRST, "session_id": "chat-1"}, headers=auth_header()
+        )
+        await app.state.summary_tasks.idle()
+
+    assert [name for name, _ in parse_events(response.text)][-1] == "done"
+    assert summarizer.threads == ["chat-1"]
+    assert len(history.turns) == 1
+
+
+async def test_a_new_chat_is_summarised_under_the_id_the_route_made() -> None:
+    history = FakeHistory()
+    summarizer = FakeSummarizer()
+    app = with_summarizer(
+        make_app(FakeRetriever([CHUNK]), FakeModel(["a"]), history), summarizer
+    )
+
+    await post(app, FIRST)
+
+    assert summarizer.threads == history.new_session_ids
+
+
+async def test_done_does_not_wait_for_the_summary() -> None:
+    gate = asyncio.Event()  # never set during the request: the summary is slow
+    summarizer = FakeSummarizer(gate)
+    history = FakeHistory()
+    app = with_summarizer(
+        make_app(FakeRetriever([CHUNK]), FakeModel(["a"]), history), summarizer
+    )
+
+    async with running_client(app) as client:
+        response = await asyncio.wait_for(
+            client.post(PATH, json=FIRST, headers=auth_header()), 5
+        )
+        await asyncio.wait_for(summarizer.started.wait(), 5)
+        still_running = not summarizer.cancelled
+
+    assert [name for name, _ in parse_events(response.text)][-1] == "done"
+    assert still_running
+
+
+async def test_shutdown_ends_a_summary_that_is_still_running() -> None:
+    summarizer = FakeSummarizer(asyncio.Event())
+    app = with_summarizer(
+        make_app(FakeRetriever([CHUNK]), FakeModel(["a"]), FakeHistory()), summarizer
+    )
+
+    async with running_client(app) as client:
+        await client.post(PATH, json=FIRST, headers=auth_header())
+        await asyncio.wait_for(summarizer.started.wait(), 5)
+
+    assert summarizer.cancelled is True
+
+
+async def test_no_summary_is_started_while_there_is_no_summarizer() -> None:
+    history = FakeHistory()
+    app = with_summarizer(
+        make_app(FakeRetriever([CHUNK]), FakeModel(["a"]), history), None
+    )
+
+    async with running_client(app) as client:
+        await client.post(PATH, json=FIRST, headers=auth_header())
+        await app.state.summary_tasks.idle()
+
+    assert len(history.turns) == 1
+
+
+async def test_a_turn_that_is_not_stored_starts_no_summary() -> None:
+    summarizer = FakeSummarizer()
+    history = FakeHistory(error=ServiceUnavailableError())
+    app = with_summarizer(
+        make_app(FakeRetriever([CHUNK]), FakeModel(["a"]), history), summarizer
+    )
+
+    async with running_client(app) as client:
+        response = await client.post(PATH, json=FIRST, headers=auth_header())
+        await app.state.summary_tasks.idle()
+
+    assert [name for name, _ in parse_events(response.text)][-1] == "error"
+    assert summarizer.threads == []

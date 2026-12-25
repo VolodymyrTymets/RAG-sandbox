@@ -97,6 +97,25 @@ class PromptBudget:
         count = len(kept) // 2
         return list(turns[len(turns) - count :])
 
+    @staticmethod
+    def take_oldest(
+        turns: Sequence[StoredTurn], allowance: int, answer_limit: int | None = None
+    ) -> int:
+        """How many of the oldest whole turns fit `allowance`: the batch a summary call is given; 0 when even the first does not.
+
+        The count is made as `trim_turns` counts, so a turn is never split and the answers are counted at `answer_limit`.
+        """
+        taken = 0
+        used = 0
+        for turn in turns:
+            answer = turn.answer if answer_limit is None else turn.answer[:answer_limit]
+            cost = PromptBudget.count([HumanMessage(turn.question), AIMessage(answer)])
+            if used + cost > allowance:
+                break
+            used += cost
+            taken += 1
+        return taken
+
     def check_answer(self, messages: Sequence[BaseMessage]) -> bool:
         """Whether the answering prompt and the room kept for the answer fit `num_ctx`; when not, a warning with the numbers and never the text (D8)."""
         used = self.count(messages)

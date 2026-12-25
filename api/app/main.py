@@ -26,6 +26,7 @@ from app.core.rerank import RerankerClient, create_reranker
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.tracing import ChatTracer, create_tracer
 from app.graph.graph import GraphBuilder
+from app.graph.memory import ThreadSummarizer
 from app.routers import (
     account,
     account_profile,
@@ -36,6 +37,7 @@ from app.routers import (
     health,
     search,
 )
+from app.services.chat.memory.summary_tasks import SummaryTasks
 from app.services.chat.memory.thread_locks import ThreadLocks
 from app.services.retrievals.corrective.chunk_grader import ChunkGrader
 from app.services.retrievals.corrective.query_reformulator import QueryReformulator
@@ -94,10 +96,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.checkpointer = await open_checkpointer(checkpoint_pool)
     # The chat turn is always this graph. It holds no collaborator, so one is compiled here and each request brings its own.
     app.state.turn_graph = GraphBuilder.build(app.state.checkpointer)
+    # None while CHAT_QUERY_REWRITE is off: nothing reads a summary then, so none is written.
+    app.state.summarizer = ThreadSummarizer.from_settings(
+        app.state.settings, app.state.turn_graph, app.state.thread_locks
+    )
+    summary_tasks: SummaryTasks = app.state.summary_tasks
     logger.info("application startup")
     try:
         yield
     finally:
+        # Before the pool: a summary task writes through the saver.
+        await summary_tasks.close()
         if checkpoint_pool is not None:
             await checkpoint_pool.close()
         await queue.close()
@@ -161,6 +170,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.query_reformulator = QueryReformulator.from_settings(settings)
     # RAG-6.12: one lock per chat session, so two turns of a chat never run at once. The conversation graph is compiled in the lifespan, with the saver.
     app.state.thread_locks = ThreadLocks()
+    app.state.summary_tasks = SummaryTasks()
     # Added before CORS on purpose: the last middleware added is the outermost, and a 413
     # must still carry the CORS headers or a browser reports a CORS error instead.
     app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_request_body_bytes)

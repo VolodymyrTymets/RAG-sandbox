@@ -3,7 +3,7 @@
 Each test has its own database (`unseeded_database_url`): the service commits, and the saver writes through its own pool.
 """
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 
 import pytest
 from langchain_core.messages import BaseMessage
@@ -24,10 +24,12 @@ from app.core.checkpointer import (
 )
 from app.core.db import create_engine, create_session_factory, new_id, utc_now
 from app.graph.graph import Conversation, GraphBuilder
-from app.graph.memory import MEMORY_TURNS
+from app.graph.memory import MEMORY_TURNS, ThreadSummarizer
 from app.graph.state import TokenEvent, TurnContext
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history import ChatHistoryService, StoredTurn
+from app.services.chat.memory.thread_locks import ThreadLocks
+from app.services.chat.memory.token_budget import PromptBudget
 
 pytestmark = pytest.mark.db
 
@@ -223,3 +225,84 @@ async def test_a_chat_of_twenty_five_turns_is_rebuilt_once_and_then_follows_the_
     assert len(kept) == MEMORY_TURNS
     snapshot = await graph.aget_state({"configurable": {"thread_id": chat_id}})
     assert snapshot.values["turns"] == 27
+
+
+class ScriptedWriter:
+    """A summary writer with a fixed result that keeps what it was asked."""
+
+    def __init__(self, result: str = "A summary of the oldest turns.") -> None:
+        self.result = result
+        self.calls: list[tuple[str, list[StoredTurn]]] = []
+
+    async def write(self, old_summary: str, turns: Sequence[StoredTurn]) -> str:
+        self.calls.append((old_summary, list(turns)))
+        return self.result
+
+
+async def test_a_reseeded_chat_of_long_answers_is_summarised_in_a_bounded_batch(
+    chats: Chats,
+) -> None:
+    chat_id = await chats.turn(await chats.fresh_graph(), None, "q0 " + "x" * 800)
+    for number in range(1, 24):
+        await chats.history.record_turn(
+            chats.account_id, chat_id, f"q{number} " + "x" * 800, "y" * 3000, []
+        )
+    graph = await chats.fresh_graph()
+    # A turn reseeds the 20 latest turns; the summary then takes the oldest whole turns that fit one call.
+    await chats.turn(graph, chat_id, "q24")
+    writer = ScriptedWriter()
+    budget = PromptBudget(
+        num_ctx=2048, answer_reserve=500, history_budget=500, summary_max_tokens=200
+    )
+    summarizer = ThreadSummarizer(graph, writer, budget, ThreadLocks(), 3, 600)
+
+    await summarizer.run(chat_id)
+
+    (call,) = writer.calls
+    taken = len(call[1])
+    assert 0 < taken < MEMORY_TURNS - 3
+    snapshot = await graph.aget_state({"configurable": {"thread_id": chat_id}})
+    kept = [m for m in snapshot.values["messages"] if m.type == "human"]
+    # Exactly the batch left the messages: the newest turns, the one just asked included, stay.
+    assert len(kept) == MEMORY_TURNS - taken
+    assert str(kept[-1].content) == "q24"
+    assert snapshot.values["summary"] == "A summary of the oldest turns."
+    assert snapshot.values["turns"] == 25
+    # A graph built after a restart reads the summary and the remaining messages from the checkpoint.
+    again = await (await chats.fresh_graph()).aget_state(
+        {"configurable": {"thread_id": chat_id}}
+    )
+    assert again.values["summary"] == "A summary of the oldest turns."
+    assert len(again.values["messages"]) == len(snapshot.values["messages"])
+
+
+async def test_the_summary_reaches_the_rewrite_of_the_next_turn(chats: Chats) -> None:
+    graph = await chats.fresh_graph()
+    chat_id = await chats.turn(graph, None, "q0 " + "x" * 800)
+    for number in range(1, 6):
+        await chats.turn(graph, chat_id, f"q{number} " + "x" * 800)
+    writer = ScriptedWriter("Guards were discussed.")
+    await ThreadSummarizer(
+        graph,
+        writer,
+        PromptBudget(
+            num_ctx=4096,
+            answer_reserve=1000,
+            history_budget=1500,
+            summary_max_tokens=300,
+        ),
+        ThreadLocks(),
+        3,
+        100,
+    ).run(chat_id)
+    rewriter = FakeQueryRewriter()
+
+    await chats.turn(graph, chat_id, "q6", rewriter)
+
+    assert rewriter.summaries == ["Guards were discussed."]
+    # The three summarised turns left the messages; the three kept for the rewrite are what it is given.
+    assert [t.question.split(" ")[0] for t in rewriter.calls[0][1]] == [
+        "q3",
+        "q4",
+        "q5",
+    ]

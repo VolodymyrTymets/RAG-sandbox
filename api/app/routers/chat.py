@@ -42,12 +42,15 @@ from app.dependencies import (
     get_chat_service,
     get_chunk_grader,
     get_query_reformulator,
+    get_summarizer,
+    get_summary_tasks,
     get_thread_locks,
     get_trace_observer,
     get_turn_graph,
     live_account,
 )
 from app.graph.graph import Conversation, GraphBuilder, TurnEvent
+from app.graph.memory import ThreadSummarizer
 from app.graph.state import ChunksEvent, TurnContext
 from app.graph.state import TokenEvent as GraphTokenEvent
 from app.schemas.chat.chat import (
@@ -62,6 +65,7 @@ from app.schemas.chat.chat import (
 from app.schemas.chat.history import ChatMessageItem, ChatSessionItem
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history import ChatHistoryService
+from app.services.chat.memory.summary_tasks import SummaryTasks
 from app.services.chat.memory.thread_locks import ThreadLocks
 from app.services.chat.tracing.trace_observer import TraceObserver
 from app.services.chat.tracing.turn_trace import TurnTrace
@@ -169,6 +173,8 @@ async def stream_chat(
     turn: Annotated[ChatTurn, Depends(chat_turn)],
     service: Annotated[ChatService, Depends(get_chat_service)],
     history: Annotated[ChatHistoryService, Depends(get_chat_history_service)],
+    summarizer: Annotated[ThreadSummarizer | None, Depends(get_summarizer)],
+    summary_tasks: Annotated[SummaryTasks, Depends(get_summary_tasks)],
 ) -> AsyncIterable[ServerSentEvent]:
     """Answer a question from the docs. Events: `token` (many), `sources`, `done`; or `token`s and one `error`."""
     pieces = turn.traced.answer
@@ -217,6 +223,9 @@ async def stream_chat(
         return
     turn.trace.stored(session_id)
     turn.traced.outcome = "ok"
+    if summarizer is not None:
+        # In the background: `done` does not wait for the model (AC4). The summary is written after the turn is stored, so a failure of it loses nothing.
+        summary_tasks.spawn(summarizer.run(turn.thread_id))
     sources = [SourceItem.model_validate(entry) for entry in entries]
     yield ServerSentEvent(event="sources", data=SourcesEvent(sources=sources))
     yield ServerSentEvent(event="done", data=DoneEvent(session_id=session_id))

@@ -24,6 +24,7 @@ from app.core.queue import QueueClient
 from app.core.security import TokenClaims, TokenType, verify_token
 from app.core.tracing import ChatTracer
 from app.graph.graph import Conversation
+from app.graph.memory import ThreadSummarizer
 from app.models import AccountRoleType
 from app.services.auth.account import AccountService
 from app.services.auth.account_profile import AccountProfileService
@@ -32,6 +33,7 @@ from app.services.auth.password_auth import PasswordAuthService
 from app.services.auth.tokens import TokenService
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history import ChatHistoryService
+from app.services.chat.memory.summary_tasks import SummaryTasks
 from app.services.chat.memory.thread_locks import ThreadLocks
 from app.services.chat.memory.token_budget import PromptBudget
 from app.services.chat.tracing.trace_observer import TraceObserver
@@ -153,6 +155,18 @@ def get_turn_graph(request: Request) -> Conversation:
     """The compiled conversation graph over the chat turn graph, built once in the lifespan with the checkpointer; it holds no collaborator (ADR-148, ADR-150)."""
     graph: Conversation = request.app.state.turn_graph
     return graph
+
+
+def get_summarizer(request: Request) -> ThreadSummarizer | None:
+    """What moves a chat's oldest turns into its summary after a turn, or `None` while the rewrite is off (RAG-6.12)."""
+    summarizer: ThreadSummarizer | None = request.app.state.summarizer
+    return summarizer
+
+
+def get_summary_tasks(request: Request) -> SummaryTasks:
+    """The background summary tasks of this process; the lifespan ends them before the checkpoint pool closes."""
+    tasks: SummaryTasks = request.app.state.summary_tasks
+    return tasks
 
 
 def get_thread_locks(request: Request) -> ThreadLocks:
