@@ -33,6 +33,7 @@ from app.services.auth.password_auth import PasswordAuthService
 from app.services.auth.tokens import TokenService
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history import ChatHistoryService
+from app.services.chat.memory.token_budget import PromptBudget
 from app.services.chat.tracing.trace_observer import TraceObserver
 from app.services.chat.tracing.turn_trace import TurnTrace
 from app.services.files.file_assert import FileAssertService
@@ -132,6 +133,7 @@ def get_chat_service(
         settings.retrieval_max_distance,
         # Built once at startup (app/main.py); it has no model while `CHAT_QUERY_REWRITE` is off.
         request.app.state.query_rewriter,
+        PromptBudget.from_settings(settings),
     )
 
 

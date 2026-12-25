@@ -15,6 +15,7 @@ from app.services.chat.chat import ChatService
 from app.services.chat.chat_history import StoredTurn
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 from app.services.chat.chat_sources import SourceEntry
+from app.services.chat.memory.token_budget import PromptBudget
 from app.services.retrievals.chunks import RetrievedChunk
 from app.services.retrievals.query_rewriting.query_rewriter import (
     QueryRewriteUnavailable,
@@ -239,3 +240,62 @@ async def test_a_rewriter_that_cannot_answer_is_a_503_with_no_fallback() -> None
 
     with pytest.raises(ServiceUnavailableError):
         await rewriting_service(rewriter).standalone_question(QUESTION, TURNS)
+
+
+async def test_the_summary_reaches_the_rewriter_with_the_turns() -> None:
+    rewriter = FakeQueryRewriter()
+
+    await rewriting_service(rewriter).standalone_question(QUESTION, TURNS, "a summary")
+
+    assert (rewriter.calls, rewriter.summaries) == ([(QUESTION, TURNS)], ["a summary"])
+
+
+async def test_no_summary_is_an_empty_one() -> None:
+    rewriter = FakeQueryRewriter()
+
+    await rewriting_service(rewriter).standalone_question(QUESTION, TURNS)
+
+    assert rewriter.summaries == [""]
+
+
+BUDGET = PromptBudget(
+    num_ctx=4096, answer_reserve=1000, history_budget=1500, summary_max_tokens=300
+)
+
+
+def budgeted(model: FakeModel, budget: PromptBudget | None) -> ChatService:
+    return ChatService(
+        FakeRetriever([CHUNK]), model, top_k=3, max_distance=0.5, budget=budget
+    )
+
+
+async def test_a_budget_does_not_change_the_prompt_the_model_is_given(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # RAG-6.12: the budget only checks the answering prompt (P2, P3).
+    plain, checked = FakeModel(["ok"]), FakeModel(["ok"])
+
+    await collect(budgeted(plain, None).stream_answer(QUESTION, [CHUNK]))
+    with caplog.at_level(logging.WARNING):
+        await collect(budgeted(checked, BUDGET).stream_answer(QUESTION, [CHUNK]))
+
+    assert checked.calls == plain.calls
+    assert caplog.records == []
+
+
+async def test_a_prompt_that_does_not_fit_is_still_sent_and_a_warning_names_the_numbers(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    model = FakeModel(["ok"])
+    small = PromptBudget(
+        num_ctx=2048, answer_reserve=1000, history_budget=1500, summary_max_tokens=300
+    )
+    big = replace(CHUNK, content="z" * 6000)
+
+    with caplog.at_level(logging.WARNING):
+        pieces = await collect(budgeted(model, small).stream_answer(QUESTION, [big]))
+
+    assert pieces == ["ok"]
+    assert len(model.calls) == 1
+    assert [record.levelno for record in caplog.records] == [logging.WARNING]
+    assert "2048" in caplog.text and QUESTION not in caplog.text

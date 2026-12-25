@@ -10,6 +10,7 @@ from ollama import ResponseError
 from app.config import Settings
 from app.schemas.chat.chat import MAX_QUESTION_LENGTH
 from app.services.chat.chat_history import StoredTurn
+from app.services.chat.memory.token_budget import PromptBudget
 from app.services.retrievals.query_rewriting.query_rewriter import (
     ANSWER_LIMIT,
     QueryRewriter,
@@ -203,3 +204,107 @@ async def test_a_failure_is_logged_by_its_class_and_never_with_the_text(
     assert "OutputParserException" in caplog.text
     for text in ("SECRET QUESTION TEXT", FOLLOW_UP, "What is a guard"):
         assert text not in caplog.text
+
+
+BUDGET = PromptBudget(
+    num_ctx=4096, answer_reserve=1000, history_budget=1500, summary_max_tokens=300
+)
+SUMMARY = "The user asked about interceptors and @UseInterceptors()."
+
+
+async def test_a_budget_that_everything_fits_leaves_the_prompt_as_it_was() -> None:
+    # RAG-6.12: with no summary and room enough the prompt has the bytes of ADR-139, so the multi-turn eval stays comparable.
+    model = FakeStructuredModel(RewriteReply(question="standalone"))
+    turns = [StoredTurn(f"q{n}", f"a{n}") for n in range(1, 6)]
+
+    await QueryRewriter(model, 3, BUDGET).rewrite(FOLLOW_UP, turns)
+
+    assert model.prompts == [
+        QueryRewriter.PROMPT.format(
+            history="User: q3\nAssistant: a3\nUser: q4\nAssistant: a4\nUser: q5\nAssistant: a5",
+            question=FOLLOW_UP,
+        )
+    ]
+
+
+async def test_the_answers_are_still_cut_to_the_limit_with_a_budget() -> None:
+    model = FakeStructuredModel(RewriteReply(question="standalone"))
+
+    await QueryRewriter(model, 3, BUDGET).rewrite(
+        FOLLOW_UP, [StoredTurn("q", "a" * (ANSWER_LIMIT + 100))]
+    )
+
+    assert "a" * ANSWER_LIMIT + "\nFollow-up" in model.prompts[0]
+    assert "a" * (ANSWER_LIMIT + 1) not in model.prompts[0]
+
+
+async def test_a_summary_goes_in_front_of_the_conversation() -> None:
+    model = FakeStructuredModel(RewriteReply(question="standalone"))
+
+    await QueryRewriter(model, 3, BUDGET).rewrite(FOLLOW_UP, TURNS, SUMMARY)
+
+    assert model.prompts == [
+        QueryRewriter.PROMPT_WITH_SUMMARY.format(
+            summary=SUMMARY,
+            history="User: What is a guard in NestJS?\nAssistant: A guard decides whether a request is handled.",
+            question=FOLLOW_UP,
+        )
+    ]
+    assert model.prompts[0].index("Summary of earlier") < model.prompts[0].index(
+        "Conversation:"
+    )
+
+
+async def test_the_oldest_turns_are_left_out_when_the_budget_is_small() -> None:
+    model = FakeStructuredModel(RewriteReply(question="standalone"))
+    small = PromptBudget(
+        num_ctx=4096, answer_reserve=1000, history_budget=120, summary_max_tokens=300
+    )
+    turns = [StoredTurn(f"q{n} " + "x" * 200, "a" * 100) for n in range(1, 4)]
+
+    await QueryRewriter(model, 3, small).rewrite(FOLLOW_UP, turns)
+
+    assert "q1 " not in model.prompts[0]
+    assert "q3 " in model.prompts[0]
+
+
+async def test_with_every_turn_too_big_and_no_summary_the_model_is_not_asked() -> None:
+    model = FakeStructuredModel(RewriteReply(question="standalone"))
+    tiny = PromptBudget(
+        num_ctx=4096, answer_reserve=1000, history_budget=100, summary_max_tokens=300
+    )
+
+    rewritten = await QueryRewriter(model, 3, tiny).rewrite(
+        FOLLOW_UP, [StoredTurn("q" * 2000, "a")]
+    )
+
+    assert (rewritten, model.prompts) == (FOLLOW_UP, [])
+
+
+async def test_a_summary_alone_is_enough_to_ask_the_model() -> None:
+    model = FakeStructuredModel(RewriteReply(question="standalone"))
+    tiny = PromptBudget(
+        num_ctx=4096, answer_reserve=1000, history_budget=100, summary_max_tokens=300
+    )
+
+    await QueryRewriter(model, 3, tiny).rewrite(
+        FOLLOW_UP, [StoredTurn("q" * 2000, "a")], SUMMARY
+    )
+
+    assert SUMMARY in model.prompts[0]
+    assert "q" * 2000 not in model.prompts[0]
+
+
+async def test_with_no_turn_and_no_summary_the_model_is_not_called_even_with_a_budget() -> (
+    None
+):
+    model = FakeStructuredModel(RewriteReply(question="standalone"))
+
+    assert await QueryRewriter(model, 3, BUDGET).rewrite(FOLLOW_UP, []) == FOLLOW_UP
+    assert model.prompts == []
+
+
+def test_the_rewriter_of_the_settings_carries_the_budget_of_the_settings() -> None:
+    rewriter = QueryRewriter.from_settings(Settings(chat_query_rewrite=True))
+
+    assert rewriter.budget == BUDGET

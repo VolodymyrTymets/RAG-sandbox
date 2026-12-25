@@ -1,5 +1,7 @@
 """The baseline chat prompt. Task: RAG-4.2."""
 
+import inspect
+
 import pytest
 from langchain_core.messages import HumanMessage, SystemMessage
 
@@ -57,3 +59,9 @@ def test_the_context_lists_each_chunk_with_its_place(
     system = str(build_messages("q", chunks)[0].content)
 
     assert system.endswith(f"Context:\n{expected}")
+
+
+def test_the_answering_prompt_has_no_place_for_history_or_a_summary() -> None:
+    # RAG-6.12, P3: earlier turns feed the search only. With a history in the prompt qwen3:8b answered from it in 6 of 6 probe runs
+    # instead of "not found in the docs", so the function that builds the prompt must not be able to take one.
+    assert list(inspect.signature(build_messages).parameters) == ["question", "chunks"]
