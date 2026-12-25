@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import Settings, get_settings
 from app.core.body_limit import BodyLimitMiddleware
+from app.core.checkpointer import create_checkpoint_pool, open_checkpointer
 from app.core.db import create_engine, create_session_factory
 from app.core.errors import ErrorResponse, register_error_handlers
 from app.core.graph_db import create_graph_driver
@@ -87,10 +88,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     tracer: ChatTracer = app.state.tracer
     reranker: RerankerClient | None = app.state.reranker
     graph_driver: AsyncDriver | None = app.state.graph_driver
+    # RAG-6.12: the saver needs the running loop, so the pool opens here and not in create_app; it opens without waiting for Postgres.
+    checkpoint_pool = app.state.checkpoint_pool
+    app.state.checkpointer = await open_checkpointer(checkpoint_pool)
     logger.info("application startup")
     try:
         yield
     finally:
+        if checkpoint_pool is not None:
+            await checkpoint_pool.close()
         await queue.close()
         if engine is not None:
             await engine.dispose()
@@ -123,6 +129,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     engine = create_engine(settings)
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine) if engine else None
+    # RAG-6.12: a closed pool of the checkpointer's own (psycopg); building it opens no connection.
+    app.state.checkpoint_pool = create_checkpoint_pool(settings)
     # RAG-4.2: building a client opens no connection, so the app boots with Ollama down (ADR-110).
     app.state.chat_model = create_chat_model(settings)
     app.state.embeddings = create_embeddings(settings)

@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from utils.db import REPO_ROOT, database_url_for
 
+from app.core.checkpointer import CHECKPOINT_TABLES
 from app.core.db import Base
 
 
@@ -72,5 +73,9 @@ async def test_the_template_database_holds_the_model_tables_at_the_head_revision
         await engine.dispose()
 
     # alembic_version is put there by Alembic itself.
-    assert tables == {*Base.metadata.tables, "alembic_version"}
+    assert tables == {
+        *Base.metadata.tables,
+        "alembic_version",
+        *CHECKPOINT_TABLES,
+    }
     assert revisions == [head]

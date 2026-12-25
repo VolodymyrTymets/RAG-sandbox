@@ -9,6 +9,7 @@ from alembic.util import CommandError
 from sqlalchemy.engine import Connection
 
 from app.config import get_settings
+from app.core.checkpointer import alembic_include_name
 from app.core.db import Base, create_engine
 
 # Importing the package is what registers the tables on Base.metadata, which `alembic check`
@@ -24,6 +25,7 @@ if config.config_file_name is not None:
 
 target_metadata = Base.metadata
 
+
 MISSING_URL = "DATABASE_URL is not set; migrations read the database URL from it (docs/RUNBOOK.md)"
 
 
@@ -37,6 +39,7 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        include_name=alembic_include_name,
         compare_type=True,
         compare_server_default=True,
     )
@@ -49,6 +52,7 @@ def do_run_migrations(connection: Connection) -> None:
     context.configure(
         connection=connection,
         target_metadata=target_metadata,
+        include_name=alembic_include_name,
         compare_type=True,
         compare_server_default=True,
     )

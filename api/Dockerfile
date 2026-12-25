@@ -3,7 +3,7 @@
 #   docker build --target worker -t poc-worker .
 # Both wait for Postgres, then run their command: `development` serves, `worker` runs the arq worker. Neither migrates;
 # that is a one-off run of the same image (ADR-147):
-#   docker run ... poc-api sh -c "alembic upgrade head && python -m app.seeds"
+#   docker run ... poc-api sh -c "alembic upgrade head && python -m app.cli --setup-checkpointer && python -m app.seeds"
 
 FROM python:3.14-slim AS base
 
