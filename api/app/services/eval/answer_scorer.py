@@ -10,10 +10,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from langgraph.graph.state import CompiledStateGraph
-
-from app.graph.graph import GraphBuilder
-from app.graph.state import ChunksEvent, RAGState, TurnContext
+from app.graph.graph import Conversation, GraphBuilder
+from app.graph.state import ChunksEvent, TurnContext
 from app.schemas.eval.golden_dataset import GoldenCase, GoldenDataset
 from app.services.chat.chat import ChatService
 from app.services.eval.retrieval_scorer import NothingToScoreError
@@ -106,7 +104,7 @@ class ChatAnswerer:
     def __init__(
         self,
         chat: ChatService,
-        graph: CompiledStateGraph[RAGState, TurnContext, RAGState, RAGState],
+        graph: Conversation,
         grader: ChunkGrading,
         reformulator: QueryReformulating,
     ) -> None:

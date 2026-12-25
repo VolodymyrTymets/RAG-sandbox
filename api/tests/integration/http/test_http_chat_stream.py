@@ -592,7 +592,9 @@ async def test_a_follow_up_is_searched_as_its_rewrite_but_asked_stored_and_trace
 
     assert response.status_code == 200
     assert retriever.calls == [("How do I apply a guard to a controller?", 5)]
-    assert history.recent_calls == [3]
+    # RAG-6.12: the rewrite reads the conversation state, which a missing checkpoint rebuilds from the stored turns (the last 20) once.
+    assert history.recent_calls == [20]
+    assert rewriter.calls == [("How do I apply it?", history.earlier)]
     assert [turn[2] for turn in history.turns] == ["How do I apply it?"]
     assert tracer.traces[0].question == "How do I apply it?"
     assert "How do I apply it?" in str(model.calls[0][-1].content)
@@ -612,14 +614,21 @@ async def test_a_first_question_has_no_history_to_read_and_is_searched_as_asked(
     assert (retriever.calls, history.recent_calls) == ([("What is a guard?", 5)], [])
 
 
-async def test_with_the_rewrite_off_the_history_is_not_read() -> None:
+async def test_with_the_rewrite_off_a_chat_with_no_stored_turn_is_counted_and_not_read() -> (
+    None
+):
     retriever = FakeRetriever([CHUNK])
     history = FakeHistory(sessions=("chat-1",))
     app = make_app(retriever, FakeModel(["a"]), history)
 
     await post(app, json={**QUESTION, "session_id": "chat-1"}, headers=auth_header())
 
-    assert (retriever.calls, history.recent_calls) == ([("What is a guard?", 5)], [0])
+    # RAG-6.12: the conversation graph counts the stored turns once per turn; with none there is nothing to read (it replaces the ADR-139 check that no turn is read).
+    assert (retriever.calls, history.recent_calls, history.count_calls) == (
+        [("What is a guard?", 5)],
+        [],
+        [(ACCOUNT_ID, "chat-1")],
+    )
 
 
 async def test_a_rewriter_that_cannot_answer_is_a_503_before_any_search_or_trace(

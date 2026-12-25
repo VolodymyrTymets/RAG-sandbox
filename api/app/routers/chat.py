@@ -25,9 +25,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path
 from fastapi.sse import EventSourceResponse, ServerSentEvent
-from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.core.db import new_id
 from app.core.errors import (
     AppError,
     ErrorCode,
@@ -42,12 +42,13 @@ from app.dependencies import (
     get_chat_service,
     get_chunk_grader,
     get_query_reformulator,
+    get_thread_locks,
     get_trace_observer,
     get_turn_graph,
     live_account,
 )
-from app.graph.graph import GraphBuilder, TurnEvent
-from app.graph.state import ChunksEvent, RAGState, TurnContext
+from app.graph.graph import Conversation, GraphBuilder, TurnEvent
+from app.graph.state import ChunksEvent, TurnContext
 from app.graph.state import TokenEvent as GraphTokenEvent
 from app.schemas.chat.chat import (
     ChatStreamRequest,
@@ -60,7 +61,8 @@ from app.schemas.chat.chat import (
 )
 from app.schemas.chat.history import ChatMessageItem, ChatSessionItem
 from app.services.chat.chat import ChatService
-from app.services.chat.chat_history import ChatHistoryService, StoredTurn
+from app.services.chat.chat_history import ChatHistoryService
+from app.services.chat.memory.thread_locks import ThreadLocks
 from app.services.chat.tracing.trace_observer import TraceObserver
 from app.services.chat.tracing.turn_trace import TurnTrace
 from app.services.retrievals.chunks import RetrievedChunk
@@ -77,7 +79,9 @@ class ChatTurn:
     """A turn whose graph has started: the chunks, and the answer's first piece, which the dependency waited for."""
 
     account_id: str
+    # The chat the request named, or `None` for a new one; `thread_id` is the chat's id either way, made by the route for a new chat (RAG-6.12).
     session_id: str | None
+    thread_id: str
     question: str
     chunks: list[RetrievedChunk]
     first_text: str
@@ -102,49 +106,51 @@ async def chat_turn(
     service: Annotated[ChatService, Depends(get_chat_service)],
     grader: Annotated[ChunkGrading, Depends(get_chunk_grader)],
     reformulator: Annotated[QueryReformulating, Depends(get_query_reformulator)],
-    graph: Annotated[
-        CompiledStateGraph[RAGState, TurnContext, RAGState, RAGState],
-        Depends(get_turn_graph),
-    ],
+    graph: Annotated[Conversation, Depends(get_turn_graph)],
     history: Annotated[ChatHistoryService, Depends(get_chat_history_service)],
     observer: Annotated[TraceObserver, Depends(get_trace_observer)],
+    locks: Annotated[ThreadLocks, Depends(get_thread_locks)],
 ) -> AsyncIterator[ChatTurn]:
-    """Start the turn graph and wait for its first token, so a failure before it is a 503 and no byte of the stream is sent (ADR-117, ADR-148)."""
+    """Start the turn graph and wait for its first token, so a failure before it is a 503 and no byte of the stream is sent (ADR-117, ADR-148).
+
+    The chat's lock is held from before the graph starts until this dependency exits, which is after the turn is stored (or abandoned): the
+    exit of a dependency runs after the last byte of the stream.
+    """
     # Before the question is embedded: a chat that is not the caller's is a 404 and no work is done.
-    turns: list[StoredTurn] = []
     if body.session_id is not None:
         await history.require_session(claims.account_id, body.session_id)
-        # No turn is read while the rewrite is off (`history_turns` is 0), so the baseline path has no extra query (ADR-139).
-        turns = await history.recent_turns(
-            claims.account_id, body.session_id, service.history_turns
-        )
-    observer.begin(body.question, claims.account_id, body.session_id)
-    context = TurnContext(service, grader, reformulator, observer)
-    run = GraphBuilder.run(graph, body.question, turns, context)
-    try:
-        chunks_event = await anext(run, None)
-        first = await anext(run, None)
-        if not isinstance(chunks_event, ChunksEvent) or not isinstance(
-            first, GraphTokenEvent
-        ):
-            # The graph always sends the chunks and then at least one piece; anything else is a bug, not a refusal.
-            logger.error("the chat turn graph sent no answer to start the stream")
-            raise ServiceUnavailableError
-        yield ChatTurn(
-            claims.account_id,
-            body.session_id,
-            body.question,
-            chunks_event.chunks,
-            first.text,
-            run,
-            context.stop,
-            observer.traced,
-            observer.trace,
-        )
-    finally:
-        # Without an await first: Starlette cancels the response with a scope that interrupts every await after it (R0 of RAG-6.10).
-        context.stop.set()
-        await run.aclose()
+    # A new chat gets its id now: it is the thread of the conversation graph, and `record_turn` makes the chat with it.
+    thread_id = body.session_id or new_id()
+    async with locks.hold(thread_id):
+        observer.begin(body.question, claims.account_id, body.session_id)
+        memory = history.memory(claims.account_id, thread_id)
+        context = TurnContext(service, grader, reformulator, observer, memory)
+        run = GraphBuilder.run(graph, body.question, [], context, thread_id)
+        try:
+            chunks_event = await anext(run, None)
+            first = await anext(run, None)
+            if not isinstance(chunks_event, ChunksEvent) or not isinstance(
+                first, GraphTokenEvent
+            ):
+                # The graph always sends the chunks and then at least one piece; anything else is a bug, not a refusal.
+                logger.error("the chat turn graph sent no answer to start the stream")
+                raise ServiceUnavailableError
+            yield ChatTurn(
+                claims.account_id,
+                body.session_id,
+                thread_id,
+                body.question,
+                chunks_event.chunks,
+                first.text,
+                run,
+                context.stop,
+                observer.traced,
+                observer.trace,
+            )
+        finally:
+            # Without an await first: Starlette cancels the response with a scope that interrupts every await after it (R0 of RAG-6.10).
+            context.stop.set()
+            await run.aclose()
 
 
 @router.post(
@@ -193,6 +199,7 @@ async def stream_chat(
             answer_text,
             # A "not found in the docs" answer lists no source, so it stores none (ADR-122).
             [chunk.chunk_id for chunk in turn.chunks] if entries else [],
+            new_session_id=turn.thread_id if turn.session_id is None else None,
         )
     except AppError as error:
         turn.traced.outcome = "error"

@@ -12,6 +12,7 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Protocol
 
 from sqlalchemy import Select, func, select, update
 from sqlalchemy.exc import InterfaceError, OperationalError
@@ -58,6 +59,34 @@ class StoredTurn:
     answer: str
 
 
+class TurnReader(Protocol):
+    """The two reads `ChatMemory` makes of the stored chats: `ChatHistoryService` has them, and so does the fake of the route tests."""
+
+    async def count_turns(self, account_id: str, session_id: str) -> int: ...
+
+    async def recent_turns(
+        self, account_id: str, session_id: str, n: int
+    ) -> list[StoredTurn]: ...
+
+
+class ChatMemory:
+    """What the conversation graph reads from the chat tables (RAG-6.12): the turns of one chat of one account.
+
+    The route has already checked that the chat is the account's (`require_session`). It is the `TurnMemory` of `app/graph/state.py`.
+    """
+
+    def __init__(self, history: TurnReader, account_id: str, session_id: str) -> None:
+        self._history = history
+        self._account_id = account_id
+        self._session_id = session_id
+
+    async def count_turns(self) -> int:
+        return await self._history.count_turns(self._account_id, self._session_id)
+
+    async def recent_turns(self, n: int) -> list[StoredTurn]:
+        return await self._history.recent_turns(self._account_id, self._session_id, n)
+
+
 class ChatHistoryService:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
@@ -96,14 +125,18 @@ class ChatHistoryService:
         question: str,
         answer: str,
         chunk_ids: Sequence[str],
+        new_session_id: str | None = None,
     ) -> str:
         """Store the question, the answer and its chunks (nearest first) in one transaction; return the chat's id.
 
-        With no `session_id` a new chat is made, named after the question.
+        With no `session_id` a new chat is made, named after the question, with id `new_session_id` when the caller chose it first (RAG-6.12:
+        the route needs the id before the turn starts, as the thread of the conversation graph) and a fresh one otherwise.
         """
         async with self._database() as session, session.begin():
             if session_id is None:
                 chat = ChatSession(account_id=account_id, title=question[:TITLE_LENGTH])
+                if new_session_id is not None:
+                    chat.id = new_session_id
                 session.add(chat)
                 await session.flush()
                 session_id = chat.id
@@ -143,6 +176,30 @@ class ChatHistoryService:
                 for rank, chunk_id in enumerate(chunk_ids, start=1)
             )
         return session_id
+
+    def memory(self, account_id: str, session_id: str) -> ChatMemory:
+        """The reader the conversation graph rebuilds its state from, for one chat of this account."""
+        return ChatMemory(self, account_id, session_id)
+
+    async def count_turns(self, account_id: str, session_id: str) -> int:
+        """How many complete turns a live chat of this account holds: its answers, since ADR-124 stores a question and its answer together.
+
+        0 for a chat that does not exist (yet) or is not the account's: the caller has asked `require_session` first when that matters.
+        """
+        statement = (
+            select(func.count())
+            .select_from(ChatMessage)
+            .join(ChatSession, ChatMessage.session_id == ChatSession.id)
+            .where(
+                ChatSession.id == session_id,
+                ChatSession.account_id == account_id,
+                ChatSession.deleted.is_(False),
+                ChatMessage.role == ChatMessageRole.ASSISTANT,
+                ChatMessage.deleted.is_(False),
+            )
+        )
+        async with self._database() as session:
+            return await session.scalar(statement) or 0
 
     async def recent_turns(
         self, account_id: str, session_id: str, n: int

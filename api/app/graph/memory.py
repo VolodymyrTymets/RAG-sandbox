@@ -1,0 +1,135 @@
+"""The conversation graph's own steps: `load`, `answer` and `remember`. Task: RAG-6.12 (ADR-150).
+
+One thread of state per chat session. `load` makes the state agree with the chat tables, `answer` runs today's turn graph as one step, and `remember`
+adds the finished turn. The state feeds only the query rewrite (P3): the answering prompt never holds an earlier turn.
+"""
+
+import logging
+from collections.abc import Sequence
+from typing import Protocol
+
+from langchain_core.messages import (
+    AIMessage,
+    BaseMessage,
+    HumanMessage,
+    RemoveMessage,
+)
+from langgraph.graph.message import REMOVE_ALL_MESSAGES
+from langgraph.graph.state import CompiledStateGraph
+from langgraph.runtime import Runtime
+
+from app.graph.state import ConversationState, RAGState, TurnContext
+from app.services.chat.chat_history import StoredTurn
+
+logger = logging.getLogger(__name__)
+
+# The most turns kept in the state, and the most a rebuild reads: a chat of 200 turns is not read whole to answer its next question.
+MEMORY_TURNS = 20
+
+
+class AnswerNode(Protocol):
+    """The step `answering` returns: named `runtime` so LangGraph hands it the run's `Runtime`."""
+
+    async def __call__(
+        self, state: ConversationState, runtime: Runtime[TurnContext]
+    ) -> ConversationState: ...
+
+
+class MemoryNodes:
+    @staticmethod
+    def as_messages(turns: Sequence[StoredTurn]) -> list[BaseMessage]:
+        """Turns as a human and an AI message each, oldest first."""
+        messages: list[BaseMessage] = []
+        for turn in turns:
+            messages += [HumanMessage(turn.question), AIMessage(turn.answer)]
+        return messages
+
+    @staticmethod
+    def as_turns(messages: Sequence[BaseMessage]) -> list[StoredTurn]:
+        """The complete turns in `messages`: a human message and the AI message right after it; anything else is left out."""
+        turns: list[StoredTurn] = []
+        question: str | None = None
+        for message in messages:
+            if isinstance(message, HumanMessage):
+                question = str(message.content)
+            elif isinstance(message, AIMessage) and question is not None:
+                turns.append(StoredTurn(question, str(message.content)))
+                question = None
+        return turns
+
+    @staticmethod
+    async def load(
+        state: ConversationState, runtime: Runtime[TurnContext]
+    ) -> ConversationState:
+        """Resets what belongs to one turn, and rebuilds the state from the chat tables when it does not agree with them.
+
+        The state is missing (no checkpoint) or stale (`turns` is not the count stored) after a restart that lost it, a turn whose
+        `record_turn` failed after `remember`, or another writer. A rebuild reads the last `MEMORY_TURNS` turns and sets `turns` to the
+        whole count, so a chat of 25 turns is rebuilt once and not on every turn. With no `memory` (the eval) the history came in with the
+        input and is left alone.
+        """
+        fresh: ConversationState = {"abandoned": False, "answer": ""}
+        memory = runtime.context.memory
+        if memory is None:
+            return fresh
+        stored = await memory.count_turns()
+        if state.get("turns") == stored:
+            return fresh
+        earlier = await memory.recent_turns(MEMORY_TURNS) if stored else []
+        logger.info(
+            "the conversation state is rebuilt from %d of %d stored turns",
+            len(earlier),
+            stored,
+        )
+        return {
+            **fresh,
+            "messages": [
+                RemoveMessage(REMOVE_ALL_MESSAGES),
+                *MemoryNodes.as_messages(earlier),
+            ],
+            "summary": "",
+            "turns": stored,
+        }
+
+    @staticmethod
+    def answering(
+        inner: CompiledStateGraph[RAGState, TurnContext, RAGState, RAGState],
+    ) -> AnswerNode:
+        """The step that runs `inner`, today's turn graph, on the state's turns and summary; it returns only the answer and whether the turn was abandoned."""
+
+        async def answer(
+            state: ConversationState, runtime: Runtime[TurnContext]
+        ) -> ConversationState:
+            turn: RAGState = {
+                "question": state["question"],
+                "history": MemoryNodes.as_turns(state.get("messages", [])),
+                "summary": state.get("summary", ""),
+            }
+            # `ainvoke`, not a subgraph node: only the answer and the flag cross back, so the chunks and the loop's counters are never persisted.
+            result = await inner.ainvoke(turn, context=runtime.context)
+            return {
+                "answer": result.get("answer", ""),
+                "abandoned": bool(result.get("abandoned")),
+            }
+
+        return answer
+
+    @staticmethod
+    async def remember(
+        state: ConversationState, runtime: Runtime[TurnContext]
+    ) -> ConversationState:
+        """Adds the turn to the state; nothing when the client left or the turn was abandoned. Older turns beyond `MEMORY_TURNS` are dropped."""
+        if runtime.context.stop.is_set() or state.get("abandoned"):
+            return {}
+        messages = state.get("messages", [])
+        excess = len(messages) + 2 - 2 * MEMORY_TURNS
+        # The ids are set by `add_messages` when a message is first stored.
+        dropped = [RemoveMessage(id=m.id) for m in messages[: max(0, excess)] if m.id]
+        return {
+            "messages": [
+                *dropped,
+                HumanMessage(state["question"]),
+                AIMessage(state["answer"]),
+            ],
+            "turns": state.get("turns", 0) + 1,
+        }

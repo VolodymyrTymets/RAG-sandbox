@@ -14,7 +14,6 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
-from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
@@ -24,7 +23,7 @@ from app.core.health import build_probes
 from app.core.queue import QueueClient
 from app.core.security import TokenClaims, TokenType, verify_token
 from app.core.tracing import ChatTracer
-from app.graph.state import RAGState, TurnContext
+from app.graph.graph import Conversation
 from app.models import AccountRoleType
 from app.services.auth.account import AccountService
 from app.services.auth.account_profile import AccountProfileService
@@ -33,6 +32,7 @@ from app.services.auth.password_auth import PasswordAuthService
 from app.services.auth.tokens import TokenService
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history import ChatHistoryService
+from app.services.chat.memory.thread_locks import ThreadLocks
 from app.services.chat.memory.token_budget import PromptBudget
 from app.services.chat.tracing.trace_observer import TraceObserver
 from app.services.chat.tracing.turn_trace import TurnTrace
@@ -149,14 +149,16 @@ def get_query_reformulator(request: Request) -> QueryReformulating:
     return reformulator
 
 
-def get_turn_graph(
-    request: Request,
-) -> CompiledStateGraph[RAGState, TurnContext, RAGState, RAGState]:
-    """The compiled chat turn graph, built once in `create_app`; it holds no collaborator (ADR-148)."""
-    graph: CompiledStateGraph[RAGState, TurnContext, RAGState, RAGState] = (
-        request.app.state.turn_graph
-    )
+def get_turn_graph(request: Request) -> Conversation:
+    """The compiled conversation graph over the chat turn graph, built once in the lifespan with the checkpointer; it holds no collaborator (ADR-148, ADR-150)."""
+    graph: Conversation = request.app.state.turn_graph
     return graph
+
+
+def get_thread_locks(request: Request) -> ThreadLocks:
+    """The per-chat locks of this process (RAG-6.12): two turns of one chat never run at once."""
+    locks: ThreadLocks = request.app.state.thread_locks
+    return locks
 
 
 def get_chat_history_service(request: Request) -> ChatHistoryService:

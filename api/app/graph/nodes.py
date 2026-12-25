@@ -32,7 +32,7 @@ class RagNodes:
         """The question made standalone from the earlier turns (6.4), or itself; sets up the loop."""
         context = runtime.context
         standalone = await context.chat.standalone_question(
-            state["question"], state.get("history", [])
+            state["question"], state.get("history", []), state.get("summary", "")
         )
         return {
             "standalone": standalone,
@@ -93,6 +93,7 @@ class RagNodes:
         write(ChunksEvent(chunks, state["attempts"]))
         if chunks:
             context.observer.generating(state["question"], chunks)
+        answer: list[str] = []
         async with aclosing(
             context.chat.stream_answer(state["question"], chunks)
         ) as pieces:
@@ -123,10 +124,12 @@ class RagNodes:
                     text = upcoming.result()
                     if text is None:
                         break
+                    answer.append(text)
                     write(TokenEvent(text))
             finally:
                 stopped.cancel()
-        return {}
+        # An abandoned turn is not remembered, whatever it had said so far (RAG-6.12).
+        return {"answer": "".join(answer), "abandoned": context.stop.is_set()}
 
     @staticmethod
     async def not_found(state: RAGState, runtime: Runtime[TurnContext]) -> RAGState:
@@ -136,7 +139,7 @@ class RagNodes:
         context.observer.retrieved([], state["attempts"])
         write(ChunksEvent([], state["attempts"]))
         write(TokenEvent(NOT_FOUND_TEXT))
-        return {"chunks": []}
+        return {"chunks": [], "answer": NOT_FOUND_TEXT}
 
     @staticmethod
     def after_grade(state: RAGState) -> Literal["generate", "reformulate", "not_found"]:
