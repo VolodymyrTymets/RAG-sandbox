@@ -51,23 +51,31 @@ the highest graph run (0.6158). The recall@5 drop equals the spread: it is not "
 ## Cases that changed
 - **Lost in all three graph runs and in no control run:** none. **Gained in all three and in no control run:** none.
 - q016 and q024 were missed in graph run 2 only; q040 was found in control run 3 and missed in every graph run. In recall terms the graph leg
-  moved no case for good: the loss is in the order, which the reports do not print (MRR@5 only).
-- The misses of hybrid stay missed (q003, q005, q017, q020, q030 in all six runs, q040 in five of six): the graph did not find a source the
-  questions' words did not. No cause was looked into.
+  moved no case for good. Most of the MRR@5 loss is in the order, which the reports do not print: the graph runs missed 20 cases in total
+  against 17 for the controls, and three extra misses explain at most 3/120 = 0.025 of the 0.0717 drop; pair 1 has the same misses on both sides
+  and still fell 0.0634.
+- The misses of hybrid stay missed (q003, q005, q017, q020, q030 in all six runs, q040 in five of six): no case missed by all three
+  controls was found by a graph run. No cause was looked into.
 - The control's spread on the same day and code is recall@5 0.8500 to 0.8750 and MRR@5 0.6438 to 0.6792; the graph runs' MRR@5 (0.5725 to
   0.6158) lie below all of it.
 
 ## Cost
 Each search asks the chat model for the question's entities and Neo4j for the chunks: the 40 searches took 72.8 to 73.5 s against 3.2 to 3.3 s,
 about 1.8 s more per question (the technique is not judged on it; the rule does not use it). A run needs the host Ollama to hold `qwen3:8b` and
-`bge-m3` together, and a Neo4j container of about 1 GiB beside Postgres (P4).
+`bge-m3` together, and a Neo4j container beside Postgres (about 1 GiB resident, measured on the development graph in RAG-6.11, not in these runs) (P4).
 
 ## Not verified
 - Rank changes within the top 5, which the reports do not print, and which chunks the graph leg put into the top 5.
 - Answer scores, the refused-case count and latency of a chat request.
 - Whether another cap (`GRAPH_MAX_ENTITY_CHUNKS`, 60 kept by the maintainer), depth 2, another extraction prompt, `vector` mode, or the graph
   leg with reranking would do better (each its own run, P2). At cap 60 two of the five sample questions had 45 and 25 chunks tied at the top
-  (`docs/features/RAG-6.11/verification.md`), which is one reason that was not measured away.
+  (`docs/features/RAG-6.11/verification.md`); whether those ties matter was not tested.
 - The graph was built from the chunk text, which holds each golden excerpt; the eval cannot tell if that helped. No question text reached the
   extraction.
-- The numbers hold for `376929d`; PR #55 may change after review.
+- The numbers hold for `376929d`; PR #55 may change after review. The logs do not record the commit: the worktree was at `376929d` (detached, only the
+  `api/assets` link untracked).
+
+## Checks of the plan's R2 (AC4)
+- `uv --directory api run pytest tests/unit/test_committed_scores.py`: `2 passed`.
+- `git diff --stat feat/RAG-6.11-graphrag`: five files, all under `docs/` (`EVALUATION.md`, `decisions/ADR-149-graphrag.md`, and `features/RAG-6.11.a/` plan, spec,
+  verification); `api/`, `api/eval/scores.json` and `api/eval/baseline.json` are not in it.
