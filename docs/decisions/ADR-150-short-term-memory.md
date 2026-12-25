@@ -43,7 +43,7 @@ start by Ollama, the rules first, without an error. The maintainer's guide asks 
   The log names the class of the error, never the question, the answer or the connection string.
 - **Dependencies (approved under C2):** `langgraph-checkpoint-postgres` 3.3.0 (MIT) and `psycopg[binary,pool]` (psycopg 3.3.11, psycopg-binary, psycopg-pool 3.3.4), beside asyncpg, which
   stays the app's driver. About 12 MB installed. **psycopg, psycopg-binary and psycopg-pool are LGPL-3.0-only**: used unmodified as installed libraries, which that licence allows,
-  but it is the first LGPL dependency of the project, so it is named here and in the PR for the maintainer to accept.
+  but it is the first LGPL dependency of the project. **Accepted by the maintainer, 2026-12-25.**
 
 ## Rejected alternatives
 | Alternative | Why not |
