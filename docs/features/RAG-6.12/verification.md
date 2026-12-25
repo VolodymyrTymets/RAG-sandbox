@@ -32,4 +32,4 @@ So the answering prompt stays free of history and summary (P3 by construction), 
 `uv pip install -c <locked versions> langgraph-checkpoint-postgres "psycopg[binary,pool]"` installed 4 packages and moved no locked one: `langgraph-checkpoint-postgres` 3.3.0 (MIT), `psycopg` 3.3.11, `psycopg-binary` 3.3.11, `psycopg-pool` 3.3.4 (all three **LGPL-3.0-only**; note for ADR-150 and the PR).
 
 ### Gate verdict
-Stop and report (B4): the three models do not co-reside. Everything else passed.
+Stop and report (B4): the three models do not co-reside. Everything else passed. Decision (maintainer, 2026-12-25): the summary uses `qwen3:8b`; the plan and spec were changed to match.

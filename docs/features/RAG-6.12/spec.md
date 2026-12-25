@@ -5,10 +5,10 @@ The turn graph (6.10) runs once per turn and keeps nothing; the history lives on
 Earlier turns must **not** reach the answering prompt: the probe of the analyze gate (2026-12-25) showed `qwen3:8b` answers from the conversation instead of "not found in the docs" in 6 of 6 runs (P3).
 
 ## Goal / business value
-Goal 1 (learn RAG: short-term memory, the guide's section 5, the LangGraph checkpointer of chapter 3). Not a search technique, so goal 2 does not apply: not measured against the baseline (the ticket). Non-negotiables: P1 local; **P3 by construction** (memory feeds the search only; the answering prompt never holds history or summary); P2 (`num_ctx` 4096 is run 0's value, the answering prompt is byte-identical); P4 (memory cost of the small model stated).
+Goal 1 (learn RAG: short-term memory, the guide's section 5, the LangGraph checkpointer of chapter 3). Not a search technique, so goal 2 does not apply: not measured against the baseline (the ticket). Non-negotiables: P1 local; **P3 by construction** (memory feeds the search only; the answering prompt never holds history or summary); P2 (`num_ctx` 4096 is run 0's value, the answering prompt is byte-identical); P4 (no model added: the summary uses the one already loaded).
 
 ## Scope
-- in: a token budget that governs the chat's model prompts (the answering prompt is checked to fit `num_ctx`; the rewrite prompt is built from summary, recent messages and question within it); recent messages through `trim_messages`; a conversation graph with one `thread_id` per chat session and a Postgres checkpointer holding messages and summary, which **replaces the history reads** of the route; a summary of older turns written after the answer by `qwen3:1.7b`; `num_ctx` set explicitly (4096) on every `qwen3:8b` caller; ADR-150.
+- in: a token budget that governs the chat's model prompts (the answering prompt is checked to fit `num_ctx`; the rewrite prompt is built from summary, recent messages and question within it); recent messages through `trim_messages`; a conversation graph with one `thread_id` per chat session and a Postgres checkpointer holding messages and summary, which **replaces the history reads** of the route; a summary of older turns written after the answer by `qwen3:8b`; `num_ctx` set explicitly (4096) on every `qwen3:8b` caller; ADR-150.
 - **out (explicit):** the history or summary in the answering prompt; changing `CHAT_QUERY_REWRITE`'s default (off; turning it on is a new baseline, ADR-140); long-term memory; measuring answer quality against run 0; raising `num_ctx` above 4096; UI or SSE changes; cleaning up the checkpoints of deleted chats; CI changes.
 
 ## Acceptance criteria
@@ -36,7 +36,7 @@ Goal 1 (learn RAG: short-term memory, the guide's section 5, the LangGraph check
 | # | Question | My assumed answer | Needs a human? |
 |---|----------|-------------------|----------------|
 | 1 | Where does the memory live? | checkpointer replaces history reads (maintainer, 2026-12-25) | answered |
-| 2 | Summary model | `qwen3:1.7b` (maintainer, 2026-12-25) | answered |
+| 2 | Summary model | `qwen3:8b`: R0 showed `qwen3:1.7b` evicts it from memory (maintainer, 2026-12-25) | answered |
 | 3 | `num_ctx` | 4096 everywhere (maintainer, 2026-12-25) | answered |
 | 4 | Memory vs P3 | memory feeds the rewrite only (maintainer, 2026-12-25) | answered |
 | 5 | With the rewrite off by default, memory has no visible effect until `CHAT_QUERY_REWRITE=true`; flipping that default is a new baseline (ADR-140) | not flipped | yes, at review |
