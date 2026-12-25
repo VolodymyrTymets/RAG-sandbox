@@ -35,12 +35,12 @@ the three control runs.
 - precision@5 is reported and does not decide (ADR-128).
 
 ## Acceptance criteria
-- [ ] AC1 Three hybrid runs and three hybrid + GraphRAG runs on one commit, each scoring 40 answerable cases; the technique's header names
+- [x] AC1 Three hybrid runs and three hybrid + GraphRAG runs on one commit, each scoring 40 answerable cases; the technique's header names
   `graph (prompt 1)` and its log says `graph: built, 6489 chunks, 0 left out as failed`; the control's header and log do neither.
-- [ ] AC2 `verification.md` holds the commit, commands, headers, all scores, means, spread, miss lists, the cases that changed (in or out of the
+- [x] AC2 `verification.md` holds the commit, commands, headers, all scores, means, spread, miss lists, the cases that changed (in or out of the
   miss lists between control and technique), durations (the extra search time is stated), the verdict and what was not verified.
-- [ ] AC3 `EVALUATION.md` has the GraphRAG row in "What really works" and its "Built, not measured" line replaced; ADR-149 has a "Measured" line.
-- [ ] AC4 `api/` is unchanged against the 6.11 branch, `api/eval/` included (`scores.json`, `baseline.json`).
+- [x] AC3 `EVALUATION.md` has the GraphRAG row in "What really works" and its "Built, not measured" line replaced; ADR-149 has a "Measured" line.
+- [x] AC4 `api/` is unchanged against the 6.11 branch, `api/eval/` included (`scores.json`, `baseline.json`).
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |
