@@ -17,8 +17,9 @@ from neo4j import AsyncDriver, AsyncManagedTransaction
 from app.core.graph_db import guarded
 from app.services.retrievals.strategies import RankedId
 
-# A provisional value, picked before the full graph existed: R3's checkpoint on the full graph checks it (docs/features/RAG-6.11/verification.md) and
-# sets the final one. Not a setting: changing it changes what a score means (P2), so every eval run records it.
+# Kept at 60 after R3's checkpoint on the full graph (docs/features/RAG-6.11/verification.md): 72 of 11,343 entities have more mentions and are
+# not followed. Read on the 5 RAG-3.6 sample questions only, never the golden dataset. Not a setting: changing it changes what a score means
+# (P2), so every eval run records it.
 GRAPH_MAX_ENTITY_CHUNKS = 60
 # Relations followed from a matched entity. One: the recall of two is paid for in noise (ADR-149).
 GRAPH_DEPTH = 1

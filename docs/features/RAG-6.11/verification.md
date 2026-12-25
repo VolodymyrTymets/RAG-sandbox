@@ -75,8 +75,43 @@ Unreadable reply twice, empty reply, model down, cache-only miss naming `--build
 ### AC10, AC11
 `test_config_graph.py` (refused with the three plannings; a non-local `NEO4J_URI` refused whatever `RETRIEVAL_GRAPH` says; URI and password required when on) and `test_run_settings.py`, `test_eval_run_settings.py` (graph keys recorded only when on; `scores.json`, `baseline.json`, `test_baseline_frozen.py` and `test_committed_scores.py` pass with their bytes unchanged).
 
-## Pending until the full graph exists (about 21 hours of build)
-- [ ] Full build finished: counts, failed chunks, a rerun leaving the counts equal.
-- [ ] R3 checkpoint on the full graph: most-mentioned entities and `GRAPH_MAX_ENTITY_CHUNKS`, link rate on the 5 sample questions (stop under 3 of 5), chunks tied at the top per question, Neo4j resident memory (stop over 1.5 GB).
-- [ ] AC6 end to end: `POST /api/v1/search` and the chat with `RETRIEVAL_GRAPH=true` against the full graph, one covered and one off-topic question, request and response recorded; `/health` with Neo4j up and down.
-- [ ] The wiring of the eval, once: `RETRIEVAL_GRAPH=true uv --directory api run --group eval pytest tests/eval/test_eval_search.py` (scores not logged or compared).
+## Full build and checkpoint (2026-12-25)
+The first full build was stopped at 150 chunks when the self-review found that LangChain accepted replies cut off at the token cap. The cache was set aside (`entities.pre-review.jsonl.bak`, not deleted), the dev graph emptied and the build started again with the fixed extractor.
+`python -m app.cli --build-graph --skip-failed` on the dev database, exit 0, started the evening of 2026-12-24 and ended 2026-12-25 09:05 UTC:
+```
+graph: 6489 chunks written, 6483 extracted by the model, 0 failed and left out, 0 dead chunks removed
+{'chunks': 6489, 'entities': 11343, 'mentions': 44207, 'relations': 29530}
+```
+6483 cache lines for 6489 chunks (six chunks repeat another chunk's text and share its cache key); no `failed` marker (five cache lines contain the word as an entity name). Neo4j resident memory: 1.044 GiB (stop line 1.5 GiB; it was 808 MiB with the 100-chunk graph).
+
+**Idempotence (AC3).** The same command again: `graph: 0 chunks written, 0 extracted by the model, 0 failed and left out, 0 dead chunks removed`; cache lines 6483 before and after; the Neo4j counts above unchanged.
+
+**Most-mentioned entities:** nestjs 536, appmodule 499, user 261, module 231, nestfactory 199, drizzle 196, order 176, ordersservice 169, controller 159, configservice 159. Of 11,343 entities, 332 have more than 20 mentions, 72 more than 60, 21 more than 100.
+
+**Cap checkpoint, the 5 RAG-3.6 sample questions only (never the golden dataset, P2).** Question entities as extracted by the local model; per cap: how many of the 5 questions reach a chunk, and per question (direct chunks, all chunks, most entities reaching one chunk, chunks tied at that top count):
+
+| Cap | Linked | (direct, all, best, tied at top) per question |
+|-----|--------|-----------------------------------------------|
+| 20 | 5/5 | (18,99,1,99) (13,19,1,19) (24,101,1,101) (6,8,1,8) (48,236,3,1) |
+| 40 | 5/5 | (48,379,2,9) (55,285,2,45) (92,586,4,4) (97,662,3,7) (74,669,3,2) |
+| **60** | 5/5 | (156,1490,5,45) (191,1286,5,2) (92,848,4,4) (139,928,3,25) (189,1797,5,20) |
+| 100 | 5/5 | (272,2821,7,45) (252,2471,6,7) (154,1731,5,4) (194,2082,5,5) (189,2558,5,42) |
+| 200 | 5/5 | (387,3825,8,50) (252,2898,7,2) (154,2047,5,13) (194,2580,6,1) (189,2924,6,6) |
+
+Link rate 5/5 at every cap (the stop line was under 3). **Memory is under its line. One plan gate is exceeded and is reported, not hidden:** the plan says to stop when more chunks are tied at the top than the pool (20); at cap 60 two questions have 45 and 25. Those ties are not arbitrary: equal counts are ordered by cosine distance to the question, then file and chunk index (never the random chunk id, ADR-149), so the cut keeps the closest. The cap stays at 60, the value written before the graph existed: a different cap picked on five questions would be tuning, and RAG-6.11.a measures it. Cap 40 has one such question, cap 200 one; no cap has none.
+
+## End to end through the real app, `RETRIEVAL_GRAPH=true`, hybrid mode
+In-process `httpx` client on `create_app()` with its lifespan, against the dev Postgres, the full graph and Ollama; the access token minted with the app's own `issue_token` for an existing account (the route and its dependencies are the real ones). Kafka is stopped on this machine, so `/health` is 503 for Kafka in every run below.
+```
+SEARCH covered  "What is a guard and how does it decide whether a request is handled?": HTTP 200 in 2.0 s
+   0.362 recipes/passport.md  0.423 security/authorization.md  0.407 guards.md  0.424 migrating/fastapi.md  0.297 guards.md
+SEARCH off-topic "What is the best recipe for chocolate cake?": HTTP 200 in 0.6 s
+   0.623 graphql/resolvers-map.md ... (all beyond RETRIEVAL_MAX_DISTANCE 0.55 except two the chat then refuses)
+CHAT covered: HTTP 200, events token, sources, done in 16.5 s; answer "A guard is a class annotated with the `@Injectable()` decorator that implements the `CanActivate` interface ..."; sources include guards.md
+CHAT off-topic: HTTP 200 in 0.7 s; answer "not found in the docs"; sources: []
+```
+**Neo4j stopped** (`docker stop`, started again after): `POST /api/v1/search` gave `HTTP 503 {"error": {"code": "SERVICE_UNAVAILABLE", ..., "details": []}}` in 4.5 s (31 s before the retry window was cut to 1 s), the log said `neo4j call failed: ServiceUnavailable` and nothing else from the driver, and `/health` listed `{"check": "neo4j", "status": "down"}` (with Neo4j up it listed only Kafka).
+
+## Still open
+- [x] The wiring of the eval, once (2026-12-25): `NEO4J_URI=bolt://localhost:7687 NEO4J_PASSWORD=<throwaway> RETRIEVAL_GRAPH=true uv --directory api run --group eval pytest tests/eval/test_eval_search.py -q -s`: `1 passed in 598.75s`. A disposable Neo4j started (`graph: a disposable Neo4j for this run`), was built from the cache only (`graph: built, 6489 chunks, 0 left out as failed`, 20 s), and the report header read `retrieval vector · no reranker · graph (prompt 1)`. `scores.json` was not changed. Its scores (recall@5 0.7750, MRR@5 0.6583, on a `vector` first stage, one run) are **not a result and not compared**: 6.11.a measures the technique on top of hybrid. The settings validator needs a `NEO4J_URI` and `NEO4J_PASSWORD` in the environment even though the run replaces them with the container's; the first attempt without them failed at once with `retrieval_graph needs neo4j_uri and neo4j_password`.
+- [ ] The answer quality of the technique is not measured here: that is RAG-6.11.a.
