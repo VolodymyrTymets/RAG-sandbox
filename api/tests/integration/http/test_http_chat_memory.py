@@ -151,9 +151,8 @@ async def test_another_accounts_chat_is_a_404_before_any_search_or_lock() -> Non
 async def test_the_second_turn_of_a_chat_is_rewritten_from_the_first() -> None:
     history = FakeHistory(sessions=("chat-1",))
     rewriter = FakeQueryRewriter("How do I apply a guard?")
-    app = make_app(
-        FakeRetriever([CHUNK]), FakeModel(["a guard is a class"]), history, rewriter
-    )
+    model = FakeModel(["a guard is a class"])
+    app = make_app(FakeRetriever([CHUNK]), model, history, rewriter)
 
     async with running_client(app) as client:
         await client.post(
@@ -169,6 +168,11 @@ async def test_the_second_turn_of_a_chat_is_rewritten_from_the_first() -> None:
         "How do I apply it?",
         [StoredTurn("What is a guard?", "a guard is a class")],
     )
+    # P3: the earlier turn steers the search only; the prompt the model answers from holds neither the first question nor its answer.
+    second_prompt = " ".join(str(message.content) for message in model.calls[1])
+    assert "How do I apply it?" in second_prompt
+    assert "What is a guard?" not in second_prompt
+    assert "a guard is a class" not in second_prompt
 
 
 async def test_two_overlapping_turns_of_one_chat_run_one_after_the_other() -> None:
