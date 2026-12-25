@@ -50,4 +50,6 @@ keeps those relations: the entities of each chunk and the links between them.
 - The graph has no source of truth of its own: dropping the volume and building from the cache takes minutes.
 
 ## Revisit when
-RAG-6.11.a has its numbers, or the chunking or the extraction prompt changes (the cache key changes with the prompt version).
+The chunking or the extraction prompt changes (the cache key changes with the prompt version), or a variant (another cap or depth, `vector` mode) is worth its own run.
+
+**Measured (RAG-6.11.a, 2026-12-25):** hybrid + GraphRAG against hybrid, 3 runs each, retrieval only: recall@5 0.8333 against 0.8583 (spread 0.0250), MRR@5 0.5914 against 0.6631 (spread 0.0354). Dropped by the rule of the spec: the setting stays, off. See `docs/features/RAG-6.11.a/verification.md`.
