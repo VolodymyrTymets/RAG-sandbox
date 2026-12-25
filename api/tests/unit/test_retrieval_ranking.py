@@ -19,6 +19,7 @@ def request_with_state() -> Request:
         query_expander=None,
         hypothetical_passage=None,
         section_extractor=None,
+        graph_rag=None,
     )
     return cast(Request, SimpleNamespace(app=SimpleNamespace(state=state)))
 

@@ -15,20 +15,24 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
+from pydantic import SecretStr
 from pydantic_settings import SettingsConfigDict
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine
 from utils.db import create_database, database_url_for, drop_database, new_database_name
+from utils.eval.graph import EvalGraph
 from utils.eval.ingestion import ingest_corpus
 from utils.eval.preflight import RerankPreflight
 from utils.eval.progress import Progress
 from utils.eval.score_sheet import ScoreSheet, current_commit
+from utils.neo4j import GraphTarget
 
 from app.cli.build_child_chunks import run_build
 from app.cli.build_contextual_chunks import run_build as run_context_build
 from app.config import Settings
 from app.core.db import create_engine, create_session_factory
+from app.core.graph_db import create_graph_driver
 from app.core.llm import create_embeddings, forbid_cloud_tracing
 from app.core.rerank import Reranker, create_reranker
 from app.schemas.eval.golden_dataset import GoldenDataset
@@ -41,6 +45,7 @@ from app.services.eval.golden_dataset_file import (
 from app.services.eval.multi_turn_dataset_file import MultiTurnDatasetFile
 from app.services.eval.passage_picker import PassagePicker
 from app.services.eval.score_history_file import ScoreHistoryFile
+from app.services.retrievals.graph_rag.planning import GraphRag
 from app.services.retrievals.hyde.passage import HypotheticalPassage
 from app.services.retrievals.multi_query.query_expander import QueryExpander
 from app.services.retrievals.query_rewriting.query_rewriter import QueryRewriter
@@ -180,6 +185,7 @@ def ingested_settings(
     eval_database_url: str,
     progress: Progress,
     rerank_model: str | None,
+    request: pytest.FixtureRequest,
 ) -> Settings:
     """`eval_settings` pointing at a fresh database of the run's own, with every file of the corpus ingested.
 
@@ -188,6 +194,21 @@ def ingested_settings(
     (an error, not a skip). A sync fixture on purpose: an async module fixture would run on another loop than the test.
     """
     settings = eval_settings.model_copy(update={"database_url": eval_database_url})
+    if settings.retrieval_graph:
+        # The run's own Neo4j, never the development graph of `api/.env`: the build deletes the nodes of chunks that are not live, so a run
+        # pointed at the development volume could wipe it. Asked for only when the technique is on, so a baseline run needs no container.
+        target: GraphTarget = request.getfixturevalue("graph_target")
+        settings = settings.model_copy(
+            update={
+                "neo4j_uri": target.uri,
+                "neo4j_user": target.user,
+                "neo4j_password": SecretStr(target.password),
+            }
+        )
+        assert settings.neo4j_uri == target.uri != eval_settings.neo4j_uri, (
+            "the eval must not use the Neo4j of api/.env"
+        )
+        progress.phase("graph: a disposable Neo4j for this run")
     progress.phase(f"database: connected to {asyncio.run(connect(settings))}")
     total = len(CorpusPublisherService.list_corpus(settings.corpus_dir))
     step = max(1, total // PROGRESS_STEPS)
@@ -213,6 +234,27 @@ def ingested_settings(
         assert status == 0, "the contextual chunks could not be built from the cache"
         progress.phase("contextual chunks: built")
     return settings
+
+
+@pytest.fixture(scope="session")
+def graph_build(ingested_settings: Settings, progress: Progress) -> int | None:
+    """Builds the run's graph from the entity cache once, and returns how many chunks the extraction left out (None while RETRIEVAL_GRAPH is off).
+
+    Asked for by `retrieval_service` (through `graph_rag`), so every eval module searches a built graph, and the count reaches the score
+    entry. A chunk with no cache entry fails here, naming `--build-graph`; a `failed` marker is accepted and counted (ADR-149). A sync
+    fixture on purpose, like the ingestion.
+    """
+    if not ingested_settings.retrieval_graph:
+        return None
+    progress.phase("graph: building from the entity cache")
+    summary, live = asyncio.run(EvalGraph.build(ingested_settings))
+    assert summary.chunks + summary.failed == live, (
+        f"the graph holds {summary.chunks} chunks and {summary.failed} are marked failed, but {live} chunks are live"
+    )
+    progress.phase(
+        f"graph: built, {summary.chunks} chunks, {summary.failed} left out as failed"
+    )
+    return summary.failed
 
 
 @pytest.fixture
@@ -259,6 +301,19 @@ def section_extractor(ingested_settings: Settings) -> SectionExtractor | None:
 
 
 @pytest.fixture
+async def graph_rag(
+    ingested_settings: Settings, graph_build: int | None
+) -> AsyncIterator[GraphRag | None]:
+    """The graph leg the settings ask for (None while RETRIEVAL_GRAPH is off), over the graph `graph_build` made; its driver is closed after the test (ADR-149)."""
+    driver = create_graph_driver(ingested_settings) if graph_build is not None else None
+    try:
+        yield GraphRag.from_settings(ingested_settings, driver)
+    finally:
+        if driver is not None:
+            await driver.close()
+
+
+@pytest.fixture
 def query_rewriter(ingested_settings: Settings) -> QueryRewriter:
     """The rewriter of the app with the technique on, whatever `CHAT_QUERY_REWRITE` says: the model, the temperature and the history length are the app's (ADR-139)."""
     return QueryRewriter.from_settings(
@@ -274,6 +329,7 @@ def retrieval_service(
     query_expander: QueryExpander | None,
     hypothetical_passage: HypotheticalPassage | None,
     section_extractor: SectionExtractor | None,
+    graph_rag: GraphRag | None,
 ) -> RetrievalService:
     """The search of the run: the same `from_settings` the app uses, so what the settings say is what is measured (ADR-136)."""
     return RetrievalService.from_settings(
@@ -284,6 +340,7 @@ def retrieval_service(
         expander=query_expander,
         hyde=hypothetical_passage,
         self_query=section_extractor,
+        graph_rag=graph_rag,
     )
 
 

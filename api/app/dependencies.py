@@ -100,6 +100,8 @@ def get_retrieval_service(
         hyde=request.app.state.hypothetical_passage,
         # Built once at startup (app/main.py), None while RETRIEVAL_SELF_QUERY is off.
         self_query=request.app.state.section_extractor,
+        # Built once at startup (app/main.py), None while RETRIEVAL_GRAPH is off.
+        graph_rag=request.app.state.graph_rag,
     )
 
 

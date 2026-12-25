@@ -5,7 +5,7 @@ model generates, and a request session stays open until the stream ends, so it w
 This departs from "a service is a class over an `AsyncSession`", as `HealthService` does (ADR-110).
 
 It embeds the question and runs the stages that are enabled: the first-stage search (`hybrid_search/`: `vector`, the baseline of run 0, or
-`hybrid`, ADR-134; `small_to_big/`, ADR-145, changes what its vector ranking reads, and `contextual_retrieval/`, ADR-146, what both rankings read), query planning (`multi_query/`: ADR-137, `hyde/`: ADR-142, or `self_query/`: ADR-143) and reranking (`reranking/`:
+`hybrid`, ADR-134; `small_to_big/`, ADR-145, changes what its vector ranking reads, and `contextual_retrieval/`, ADR-146, what both rankings read), query planning (`multi_query/`: ADR-137, `hyde/`: ADR-142, or `self_query/`: ADR-143, or `graph_rag/`: ADR-149) and reranking (`reranking/`:
 ADR-135, or `mmr/`: ADR-144).
 """
 
@@ -23,6 +23,7 @@ from app.core.errors import ServiceUnavailableError
 from app.core.health import DEPENDENCY_ERRORS
 from app.core.rerank import Reranker
 from app.services.retrievals.chunks import ChunkRow, RetrievedChunk
+from app.services.retrievals.graph_rag.planning import GraphRag
 from app.services.retrievals.hybrid_search.factory import SearchFactory
 from app.services.retrievals.hybrid_search.hybrid import HybridSearch
 from app.services.retrievals.hyde.passage import PassageGenerating
@@ -66,6 +67,7 @@ class RetrievalService:
         mmr_candidates: int = 20,
         small_to_big: bool = False,
         contextual: bool = False,
+        graph_rag: GraphRag | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._embeddings = embeddings
@@ -102,7 +104,9 @@ class RetrievalService:
         self._hyde = hyde
         # `RETRIEVAL_SELF_QUERY` (ADR-143). No extractor is the baseline too: no section is read and none is asked for.
         self._self_query = self_query
-        # Always built; with no expander, generator or extractor it plans no query and never calls anything.
+        # `RETRIEVAL_GRAPH` (ADR-149). No graph is the baseline too: Neo4j is not touched and no entity is asked for.
+        self._graph_rag = graph_rag
+        # Always built; with no expander, generator, extractor or graph it plans no query and never calls anything.
         self._planning: QueryPlanning = PlanningFactory.create(
             expander,
             hyde,
@@ -111,6 +115,7 @@ class RetrievalService:
             rrf_k,
             extractor=self_query,
             sections=SectionsExtractor(session_factory),
+            graph_rag=graph_rag,
         )
 
     @classmethod
@@ -123,6 +128,7 @@ class RetrievalService:
         expander: QueryExpanding | None = None,
         hyde: PassageGenerating | None = None,
         self_query: SectionExtracting | None = None,
+        graph_rag: GraphRag | None = None,
     ) -> Self:
         """The one place that turns the retrieval settings into a service, for the app and for the eval (ADR-136).
 
@@ -145,6 +151,10 @@ class RetrievalService:
             raise RuntimeError(
                 "RETRIEVAL_SELF_QUERY and the section extractor disagree: a run would not measure what its settings say"
             )
+        if settings.retrieval_graph != (graph_rag is not None):
+            raise RuntimeError(
+                "RETRIEVAL_GRAPH and the graph disagree: a run would not measure what its settings say"
+            )
         return cls(
             session_factory,
             embeddings,
@@ -163,6 +173,7 @@ class RetrievalService:
             mmr_candidates=settings.retrieval_mmr_candidates,
             small_to_big=settings.retrieval_small_to_big,
             contextual=settings.retrieval_contextual,
+            graph_rag=graph_rag,
         )
 
     @property
@@ -220,6 +231,10 @@ class RetrievalService:
     @property
     def self_query(self) -> SectionExtracting | None:
         return self._self_query
+
+    @property
+    def graph_rag(self) -> GraphRag | None:
+        return self._graph_rag
 
     @property
     def reranker(self) -> Reranker | None:

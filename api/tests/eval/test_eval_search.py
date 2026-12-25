@@ -33,6 +33,7 @@ async def test_the_search_finds_the_source_of_each_answerable_case(
     ingested_settings: Settings,
     retrieval_service: RetrievalService,
     rerank_model: str | None,
+    graph_build: int | None,
     golden_dataset: GoldenDataset,
     engine: AsyncEngine,
     record_property: Callable[[str, object], None],
@@ -85,5 +86,6 @@ async def test_the_search_finds_the_source_of_each_answerable_case(
             corpus_digest=golden_dataset.meta.corpus_digest,
             ragas_version=ragas_version,
             rerank_model=rerank_model,
+            graph_failed_chunks=graph_build,
         ),
     )

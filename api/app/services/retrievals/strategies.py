@@ -14,6 +14,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.retrievals.chunks import ChunkRow, RetrievedChunk
 
 
+class RankedId(NamedTuple):
+    """A chunk the knowledge graph points to (GraphRAG, ADR-149), before Postgres has said whether it is live."""
+
+    chunk_id: str
+    # 0 for a chunk that mentions a matched entity itself, 1 for a neighbour at one relation.
+    kind: int
+    # The entity of the question this hit comes from. A chunk is ranked by how many distinct ones reach it through live chunks, which only
+    # Postgres can say (see `via`), so the reader does not count them.
+    entity: str
+    # For a neighbour at one relation, the chunk the `RELATED` edge was written from; a path whose source chunk is not live is dropped, so a
+    # stale relation never steers the search. `None` for a chunk that mentions a matched entity itself.
+    via: str | None = None
+
+
 class QueryVector(NamedTuple):
     """An extra query to search and its embedding: a wording of the question, a passage, or the question itself within a section."""
 
@@ -23,6 +37,9 @@ class QueryVector(NamedTuple):
     # The top folder of the docs this query is searched in (self-query, ADR-143); `None` searches everything. It travels with the query
     # because a planner is shared between requests and keeps nothing of one.
     section: str | None = None
+    # The graph's ranking (RAG-6.11): the chunks Neo4j reached from the question's entities. Empty for every other technique. Chunk ids are random,
+    # so an id is never a tie-break (P2).
+    ranked_ids: tuple[RankedId, ...] = ()
 
 
 class FirstStageSearch(Protocol):

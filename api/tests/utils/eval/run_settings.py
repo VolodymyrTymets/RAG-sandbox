@@ -1,4 +1,4 @@
-"""What a run measured with, read from the retrieval service the eval built, and a line to print about it. Tasks: RAG-6.2.a (ADR-136), RAG-6.3 (ADR-137), RAG-6.5 (ADR-142), RAG-6.7 (ADR-144), RAG-6.8 (ADR-145), RAG-6.9 (ADR-146).
+"""What a run measured with, read from the retrieval service the eval built, and a line to print about it. Tasks: RAG-6.2.a (ADR-136), RAG-6.3 (ADR-137), RAG-6.5 (ADR-142), RAG-6.7 (ADR-144), RAG-6.8 (ADR-145), RAG-6.9 (ADR-146), RAG-6.11 (ADR-149).
 
 The values come from the service object and not from `Settings`: a second copy of the settings is how a run could say `vector` and measure
 `hybrid`, which is the bug this class exists to rule out (P2).
@@ -11,6 +11,12 @@ from app.services.embedding.context_writer import (
     NUM_PREDICT,
     PROMPT_VERSION,
     WINDOW_SIZE,
+)
+from app.services.embedding.entity_extractor import NUM_PREDICT as GRAPH_NUM_PREDICT
+from app.services.embedding.entity_extractor import PROMPT_VERSION as GRAPH_PROMPT
+from app.services.retrievals.graph_rag.reader import (
+    GRAPH_DEPTH,
+    GRAPH_MAX_ENTITY_CHUNKS,
 )
 from app.services.retrievals.service import RetrievalService
 from utils.eval.preflight import RerankPreflight
@@ -53,6 +59,15 @@ class RunSettingsBuilder:
             values["hyde"] = True
         if service.self_query is not None:
             values["self_query"] = True
+        if service.graph_rag is not None:
+            # The chunks the extraction left out are read from the build, which the service does not know: `build` adds `graph_failed_chunks`.
+            values |= {
+                "graph": True,
+                "graph_prompt": GRAPH_PROMPT,
+                "graph_depth": GRAPH_DEPTH,
+                "graph_max_entity_chunks": GRAPH_MAX_ENTITY_CHUNKS,
+                "graph_num_predict": GRAPH_NUM_PREDICT,
+            }
         if service.mmr_lambda is not None:
             values |= {
                 "mmr": True,
@@ -71,6 +86,7 @@ class RunSettingsBuilder:
         corpus_digest: str,
         ragas_version: str,
         rerank_model: str | None,
+        graph_failed_chunks: int | None = None,
     ) -> RunSettings:
         return RunSettings.model_validate(
             {
@@ -86,6 +102,12 @@ class RunSettingsBuilder:
                 "k": k,
                 "ragas_version": ragas_version,
                 **RunSettingsBuilder.technique(service, rerank_model),
+                # Left out without the graph; with it and no count, `RunSettings` refuses the run ("is required"), not a guess.
+                **(
+                    {"graph_failed_chunks": graph_failed_chunks}
+                    if service.graph_rag is not None
+                    else {}
+                ),
                 # The grader is built from the settings (`ChunkGrader.from_settings`), so this is where the answers' loop is read from.
                 **(
                     {
@@ -140,6 +162,8 @@ class RunSettingsBuilder:
             parts.append("HyDE")
         if service.self_query is not None:
             parts.append("self-query")
+        if service.graph_rag is not None:
+            parts.append(f"graph (prompt {GRAPH_PROMPT})")
         if service.mmr_lambda is not None:
             parts.append(
                 f"MMR lambda={service.mmr_lambda} with {service.mmr_candidates} candidates"

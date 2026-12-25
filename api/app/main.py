@@ -9,12 +9,14 @@ from typing import Any
 import uvicorn
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from neo4j import AsyncDriver
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import Settings, get_settings
 from app.core.body_limit import BodyLimitMiddleware
 from app.core.db import create_engine, create_session_factory
 from app.core.errors import ErrorResponse, register_error_handlers
+from app.core.graph_db import create_graph_driver
 from app.core.llm import create_chat_model, create_embeddings, forbid_cloud_tracing
 from app.core.logging import configure_logging
 from app.core.queue import ArqQueueClient
@@ -35,6 +37,7 @@ from app.routers import (
 )
 from app.services.retrievals.corrective.chunk_grader import ChunkGrader
 from app.services.retrievals.corrective.query_reformulator import QueryReformulator
+from app.services.retrievals.graph_rag.planning import GraphRag
 from app.services.retrievals.hyde.passage import HypotheticalPassage
 from app.services.retrievals.multi_query.query_expander import QueryExpander
 from app.services.retrievals.query_rewriting.query_rewriter import QueryRewriter
@@ -83,6 +86,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     queue: ArqQueueClient = app.state.queue
     tracer: ChatTracer = app.state.tracer
     reranker: RerankerClient | None = app.state.reranker
+    graph_driver: AsyncDriver | None = app.state.graph_driver
     logger.info("application startup")
     try:
         yield
@@ -93,6 +97,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await tracer.close()
         if reranker is not None:
             await reranker.aclose()
+        if graph_driver is not None:
+            await graph_driver.close()
         logger.info("application shutdown")
 
 
@@ -133,6 +139,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.hypothetical_passage = HypotheticalPassage.from_settings(settings)
     # RAG-6.6: None unless RETRIEVAL_SELF_QUERY is on (the baseline); a client of the chat model too (ADR-143).
     app.state.section_extractor = SectionExtractor.from_settings(settings)
+    # RAG-6.11: no driver and no extractor unless RETRIEVAL_GRAPH is on (the baseline); the driver opens no connection, so the app boots with Neo4j down (ADR-149).
+    app.state.graph_driver = (
+        create_graph_driver(settings) if settings.retrieval_graph else None
+    )
+    app.state.graph_rag = GraphRag.from_settings(settings, app.state.graph_driver)
     app.state.query_rewriter = QueryRewriter.from_settings(settings)
     # RAG-6.10: no model while CHAT_CORRECTIVE is off, so the grader accepts every search and the reformulator is never asked (ADR-148).
     app.state.chunk_grader = ChunkGrader.from_settings(settings)

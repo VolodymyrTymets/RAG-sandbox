@@ -31,6 +31,14 @@ CONTEXTUAL = {
     "context_num_predict": 150,
 }
 CORRECTIVE = {"corrective": True, "corrective_max_retries": 2}
+GRAPH = {
+    "graph": True,
+    "graph_prompt": 1,
+    "graph_depth": 1,
+    "graph_max_entity_chunks": 60,
+    "graph_num_predict": 350,
+    "graph_failed_chunks": 0,
+}
 
 
 def with_(**changes: object) -> RunSettings:
@@ -64,6 +72,12 @@ def test_settings_without_a_technique_have_run_0s_values() -> None:
         "context_num_predict": None,
         "corrective": False,
         "corrective_max_retries": None,
+        "graph": False,
+        "graph_prompt": None,
+        "graph_depth": None,
+        "graph_max_entity_chunks": None,
+        "graph_num_predict": None,
+        "graph_failed_chunks": None,
     }
 
 
@@ -87,6 +101,7 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
         (SMALL_TO_BIG, set(SMALL_TO_BIG)),
         (CONTEXTUAL, set(CONTEXTUAL)),
         (CORRECTIVE, set(CORRECTIVE)),
+        (GRAPH, set(GRAPH)),
         (
             {**HYBRID, **RERANKED},
             set(TECHNIQUE_KEYS)
@@ -96,7 +111,8 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
             - set(MMR)
             - set(SMALL_TO_BIG)
             - set(CONTEXTUAL)
-            - set(CORRECTIVE),
+            - set(CORRECTIVE)
+            - set(GRAPH),
         ),
         (
             {**HYBRID, **RERANKED, **MULTI_QUERY},
@@ -106,7 +122,8 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
             - set(MMR)
             - set(SMALL_TO_BIG)
             - set(CONTEXTUAL)
-            - set(CORRECTIVE),
+            - set(CORRECTIVE)
+            - set(GRAPH),
         ),
     ],
     ids=[
@@ -119,6 +136,7 @@ def test_the_python_form_keeps_every_key_so_runs_are_compared_by_name() -> None:
         "small-to-big",
         "contextual",
         "corrective",
+        "graph",
         "hybrid and reranked",
         "all three",
     ],

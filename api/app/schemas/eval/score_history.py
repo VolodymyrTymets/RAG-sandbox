@@ -41,7 +41,7 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-# The settings of the techniques of Phase 6 (ADR-134, ADR-135, ADR-137, ADR-142, ADR-143, ADR-144, ADR-145, ADR-146). A key that holds the value run 0 had is left out of the JSON,
+# The settings of the techniques of Phase 6 (ADR-134, ADR-135, ADR-137, ADR-142, ADR-143, ADR-144, ADR-145, ADR-146, ADR-149). A key that holds the value run 0 had is left out of the JSON,
 # so the committed `scores.json` and `baseline.json` keep their bytes and a run without a technique looks like run 0 (ADR-136).
 TECHNIQUE_KEYS = (
     "retrieval_mode",
@@ -67,6 +67,12 @@ TECHNIQUE_KEYS = (
     "context_num_predict",
     "corrective",
     "corrective_max_retries",
+    "graph",
+    "graph_prompt",
+    "graph_depth",
+    "graph_max_entity_chunks",
+    "graph_num_predict",
+    "graph_failed_chunks",
 )
 
 
@@ -117,6 +123,14 @@ class RunSettings(_Strict):
     # RAG-6.10 (ADR-148): the answers came through the corrective loop; the retry limit belongs to it and is None without it.
     corrective: bool = False
     corrective_max_retries: Annotated[int, Field(ge=1, le=3)] | None = None
+    # RAG-6.11 (ADR-149): how the graph of the run was extracted and read; None without the graph. `graph_failed_chunks` counts the chunks the
+    # extraction left out (0 is a value: the build had none), so a run with a hole in its graph says so.
+    graph: bool = False
+    graph_prompt: Annotated[int, Field(ge=1)] | None = None
+    graph_depth: Annotated[int, Field(ge=1)] | None = None
+    graph_max_entity_chunks: Annotated[int, Field(ge=1)] | None = None
+    graph_num_predict: Annotated[int, Field(ge=1)] | None = None
+    graph_failed_chunks: Annotated[int, Field(ge=0)] | None = None
 
     @model_validator(mode="after")
     def _only_what_applies_is_set(self) -> Self:
@@ -143,6 +157,13 @@ class RunSettings(_Strict):
             "context_num_predict": self.context_num_predict,
         }
         looped = {"corrective_max_retries": self.corrective_max_retries}
+        graphed = {
+            "graph_prompt": self.graph_prompt,
+            "graph_depth": self.graph_depth,
+            "graph_max_entity_chunks": self.graph_max_entity_chunks,
+            "graph_num_predict": self.graph_num_predict,
+            "graph_failed_chunks": self.graph_failed_chunks,
+        }
         for applies, group in (
             (self.retrieval_mode == "hybrid", hybrid),
             (self.rerank, reranked),
@@ -151,6 +172,7 @@ class RunSettings(_Strict):
             (self.small_to_big, children),
             (self.contextual, contexts),
             (self.corrective, looped),
+            (self.graph, graphed),
         ):
             for name, value in group.items():
                 if applies and value is None:
@@ -161,6 +183,7 @@ class RunSettings(_Strict):
             "multi_query": self.multi_query,
             "hyde": self.hyde,
             "self_query": self.self_query,
+            "graph": self.graph,
         }
         on = [name for name, value in planning.items() if value]
         if len(on) > 1:

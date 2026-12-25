@@ -1,10 +1,12 @@
 """`get_retrieval_service` and `RetrievalService.from_settings` hand the retrieval settings to the service. Tasks: RAG-6.1 (ADR-134), RAG-6.2 (ADR-135), RAG-6.2.a (ADR-136)."""
 
+from collections.abc import Sequence
 from types import SimpleNamespace
 from typing import cast
 
 import pytest
 from fastapi import Request
+from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from utils.documents import FakeEmbeddings
 from utils.hypothetical_passage import FakePassageGenerator
@@ -14,12 +16,32 @@ from utils.section_extractor import FakeSectionExtractor
 from app.config import Settings
 from app.core.rerank import RerankerClient
 from app.dependencies import get_retrieval_service
+from app.services.retrievals.graph_rag.planning import GraphRag
 from app.services.retrievals.hyde.passage import PassageGenerating
 from app.services.retrievals.mmr.reranking import MmrReranking
 from app.services.retrievals.multi_query.query_expander import QueryExpanding
 from app.services.retrievals.reranking.cross_encoder import CrossEncoderReranking
 from app.services.retrievals.self_query.extractor import SectionExtracting
 from app.services.retrievals.service import RetrievalService
+from app.services.retrievals.strategies import RankedId
+
+GRAPH_LOGIN = "test-graph-login"
+
+
+class FakeQuestionEntities:
+    def __init__(self, names: list[str]) -> None:
+        self._names = names
+
+    async def extract(self, question: str) -> list[str]:
+        return self._names
+
+
+class FakeGraphReader:
+    def __init__(self, hits: list[RankedId]) -> None:
+        self._hits = hits
+
+    async def read(self, entities: Sequence[str]) -> list[RankedId]:
+        return self._hits
 
 
 def request_with_state(
@@ -27,6 +49,7 @@ def request_with_state(
     query_expander: QueryExpanding | None = None,
     hypothetical_passage: PassageGenerating | None = None,
     section_extractor: SectionExtracting | None = None,
+    graph_rag: GraphRag | None = None,
 ) -> Request:
     state = SimpleNamespace(
         session_factory=object(),
@@ -35,6 +58,7 @@ def request_with_state(
         query_expander=query_expander,
         hypothetical_passage=hypothetical_passage,
         section_extractor=section_extractor,
+        graph_rag=graph_rag,
     )
     return cast(Request, SimpleNamespace(app=SimpleNamespace(state=state)))
 
@@ -255,3 +279,23 @@ def test_the_provider_passes_the_mmr_settings_on() -> None:
     assert service.mmr_lambda == 0.3
     assert isinstance(service.reranking, MmrReranking)
     assert service.reranking.pool(5) == 30
+
+
+# RAG-6.11 (ADR-149): the graph.
+def test_the_provider_builds_a_service_without_a_graph_by_default() -> None:
+    service = get_retrieval_service(request_with_state(), Settings())
+
+    assert service.graph_rag is None
+
+
+def test_the_provider_hands_the_graph_of_the_app_state_to_the_service() -> None:
+    graph = GraphRag(FakeQuestionEntities([]), FakeGraphReader([]))
+    settings = Settings(
+        retrieval_graph=True,
+        neo4j_uri="bolt://localhost:7687",
+        neo4j_password=SecretStr(GRAPH_LOGIN),
+    )
+
+    service = get_retrieval_service(request_with_state(graph_rag=graph), settings)
+
+    assert service.graph_rag is graph
