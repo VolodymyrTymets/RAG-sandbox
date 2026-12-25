@@ -27,6 +27,9 @@ DEFAULT_CORPUS_DIR = Path(__file__).resolve().parent.parent / "assets" / "corpus
 # ADR-0004: SQLAlchemy async with the asyncpg driver; any other scheme fails at boot.
 DATABASE_URL_SCHEME = "postgresql+asyncpg://"
 
+# RAG-6.12: tokens of the rewrite prompt that the memory settings leave alone: its instructions, the question and the reply (R0: prompts of 88 to 127 tokens).
+REWRITE_PROMPT_MARGIN = 512
+
 
 def parse_cors_origins(raw: str | None) -> list[str]:
     """Split a comma-separated list; an unset, empty or blank value means the defaults."""
@@ -243,6 +246,18 @@ class Settings(BaseSettings):
     # `chat_corrective_max_retries` times before the fixed "not found in the docs" answer (P3). Not in run 0's frozen list; stays off until measured (P2).
     chat_corrective: bool = False
     chat_corrective_max_retries: int = Field(default=2, ge=1, le=3)
+    # RAG-6.12 (ADR-150), short-term memory. `chat_num_ctx` is sent to every `qwen3:8b` caller: 4096 is what Ollama gave them by default, which is
+    # run 0's value, so the eval is unchanged (P2); the eval records it, so a run at another value starts a new series. The memory feeds the query
+    # rewrite only, never the answering prompt (P3): `chat_history_budget` caps the tokens of earlier turns in the rewrite prompt,
+    # `chat_answer_reserve` is kept free for the answer, and a summary of older turns (`chat_summary_max_tokens` long, written once the older turns
+    # hold `chat_summary_above` tokens) is written only while the rewrite is on. Not in run 0's frozen list.
+    chat_num_ctx: int = Field(default=4096, ge=2048, le=32768)
+    chat_answer_reserve: int = Field(default=1000, ge=100)
+    chat_history_budget: int = Field(default=1500, ge=100)
+    # Blank is the chat model itself: a second model would evict `qwen3:8b` from memory on the 16 GB machine (P4, R0 of RAG-6.12).
+    chat_summary_model: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    chat_summary_max_tokens: int = Field(default=300, ge=50)
+    chat_summary_above: int = Field(default=600, ge=100)
 
     # Kafka. Every value the app gives to its Kafka clients is here (ADR-115, ADR-118); the broker's own settings are in
     # docker-compose.yml, and the health probe uses the timeout all probes share (app/core/health.py).
@@ -365,6 +380,23 @@ class Settings(BaseSettings):
             raise ValueError(
                 "child_chunk_overlap must be smaller than child_chunk_size"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _require_memory_to_fit_the_context(self) -> Self:
+        # The rewrite prompt holds the summary, the earlier turns, its instructions, the question and the reply: those last three need room too.
+        if (
+            self.chat_history_budget
+            + self.chat_summary_max_tokens
+            + REWRITE_PROMPT_MARGIN
+            > self.chat_num_ctx
+        ):
+            raise ValueError(
+                "chat_history_budget and chat_summary_max_tokens must leave "
+                f"{REWRITE_PROMPT_MARGIN} tokens of chat_num_ctx for the rest of the rewrite prompt"
+            )
+        if self.chat_answer_reserve > self.chat_num_ctx // 2:
+            raise ValueError("chat_answer_reserve must be at most half of chat_num_ctx")
         return self
 
     @model_validator(mode="after")

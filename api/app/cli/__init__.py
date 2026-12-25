@@ -1,5 +1,5 @@
 """Command-line entry points that need the whole app, run as `python -m app.cli`. One module per command:
-`build_child_chunks`, `build_contextual_chunks`, `build_graph`, `export_openapi`, `publish_corpus`, `consume_documents`, `draft_golden_dataset`, `review_golden_dataset`, `review_multi_turn_dataset` and `freeze_baseline`."""
+`build_child_chunks`, `build_contextual_chunks`, `build_graph`, `export_openapi`, `publish_corpus`, `consume_documents`, `draft_golden_dataset`, `review_golden_dataset`, `review_multi_turn_dataset`, `freeze_baseline` and `setup_checkpointer`."""
 
 import argparse
 from collections.abc import Callable
@@ -19,6 +19,7 @@ from app.cli import (
     publish_corpus,
     review_golden_dataset,
     review_multi_turn_dataset,
+    setup_checkpointer,
 )
 from app.config import Settings
 from app.core.events import EventConsumer, EventPublisher, KafkaEventPublisher
@@ -77,6 +78,11 @@ def main(
         help="make run 0 (eval/baseline.json) from the last three runs of the score history (read-only on the history, needs no Ollama)",
     )
     command.add_argument(
+        "--setup-checkpointer",
+        action="store_true",
+        help="create the tables of the chat's conversation checkpointer (RAG-6.12; needs the database; safe to run again)",
+    )
+    command.add_argument(
         "--build-child-chunks",
         action="store_true",
         help="cut every stored chunk that has no child chunks, embed the pieces and store them (needs Ollama and the database)",
@@ -131,6 +137,10 @@ def main(
         )
     if (options.skip_failed or options.retry_failed) and not options.build_graph:
         parser.error("--skip-failed and --retry-failed only go with --build-graph")
+    if options.setup_checkpointer:
+        if options.check:
+            parser.error("--check only goes with --export-openapi")
+        return setup_checkpointer.setup_checkpointer(Settings())
     if options.build_graph:
         if options.check:
             parser.error("--check only goes with --export-openapi")

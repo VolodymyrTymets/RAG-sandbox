@@ -1,7 +1,7 @@
 # ADR-124 — Store each finished chat turn, and read chats back by their owner
 
 - **Date:** 2026-12-10
-- **Status:** accepted
+- **Status:** accepted; "earlier turns are not put in the prompt" still holds, now with its reason measured (ADR-150, P3)
 - **Deciders:** maintainer
 - **Ticket:** RAG-4.4
 

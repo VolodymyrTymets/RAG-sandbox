@@ -1,0 +1,63 @@
+"""`SummaryTasks`: background work that is ended before the checkpoint pool closes. Task: RAG-6.12 (ADR-150)."""
+
+import asyncio
+import logging
+
+import pytest
+
+from app.services.chat.memory.summary_tasks import SummaryTasks
+
+
+async def test_a_spawned_task_runs_and_idle_waits_for_it() -> None:
+    tasks = SummaryTasks()
+    done: list[str] = []
+
+    async def work() -> None:
+        await asyncio.sleep(0)
+        done.append("ran")
+
+    tasks.spawn(work())
+    await tasks.idle()
+
+    assert done == ["ran"]
+
+
+async def test_a_failed_task_is_logged_by_class_only_and_does_not_raise(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    tasks = SummaryTasks()
+
+    async def work() -> None:
+        raise ValueError("the user's question")
+
+    with caplog.at_level(logging.ERROR):
+        tasks.spawn(work())
+        await tasks.idle()
+
+    assert "ValueError" in caplog.text
+    assert "the user's question" not in caplog.text
+
+
+async def test_close_cancels_a_task_that_is_still_running_and_waits_for_it() -> None:
+    tasks = SummaryTasks()
+    started = asyncio.Event()
+    ended: list[str] = []
+
+    async def work() -> None:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            ended.append("cleaned up")
+
+    tasks.spawn(work())
+    await started.wait()
+
+    await asyncio.wait_for(tasks.close(), 5)
+
+    assert ended == ["cleaned up"]
+    await tasks.idle()
+
+
+async def test_close_with_nothing_running_returns() -> None:
+    await asyncio.wait_for(SummaryTasks().close(), 1)

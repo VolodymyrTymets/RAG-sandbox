@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator, Sequence
 from langchain_core.messages import AIMessageChunk, BaseMessage
 
 from app.core.errors import NotFoundError
-from app.services.chat.chat_history import StoredTurn
+from app.services.chat.chat_history import ChatMemory, StoredTurn
 from app.services.retrievals.chunks import RetrievedChunk
 
 NEW_SESSION_ID = "chat-1"
@@ -43,6 +43,10 @@ class FakeHistory:
         # The turns `recent_turns` hands out, and the `n` of each call.
         self.earlier: list[StoredTurn] = []
         self.recent_calls: list[int] = []
+        # How many times `count_turns` was asked (RAG-6.12: once per turn, by `load`).
+        self.count_calls: list[tuple[str, str]] = []
+        # The `new_session_id` of each stored turn, in order.
+        self.new_session_ids: list[str | None] = []
 
     async def is_live_account(self, account_id: str) -> bool:
         return self.live
@@ -50,6 +54,22 @@ class FakeHistory:
     async def require_session(self, account_id: str, session_id: str) -> None:
         if session_id not in self.sessions:
             raise NotFoundError
+
+    async def count_turns(self, account_id: str, session_id: str) -> int:
+        self.count_calls.append((account_id, session_id))
+        return len(self.earlier) + len(self.turns_of(session_id))
+
+    def memory(self, account_id: str, session_id: str) -> ChatMemory:
+        # The real adapter over this fake: only `count_turns` and `recent_turns` are used.
+        return ChatMemory(self, account_id, session_id)
+
+    def turns_of(self, session_id: str) -> list[StoredTurn]:
+        """The turns stored through `record_turn` for this chat, as the real service would read them back."""
+        return [
+            StoredTurn(question, answer)
+            for _account, sid, question, answer, _chunks in self.turns
+            if sid == session_id or (sid is None and session_id == NEW_SESSION_ID)
+        ]
 
     async def recent_turns(
         self, account_id: str, session_id: str, n: int
@@ -64,9 +84,11 @@ class FakeHistory:
         question: str,
         answer: str,
         chunk_ids: Sequence[str],
+        new_session_id: str | None = None,
     ) -> str:
         if self.error is not None:
             raise self.error
+        self.new_session_ids.append(new_session_id)
         self.turns.append((account_id, session_id, question, answer, list(chunk_ids)))
         return session_id or NEW_SESSION_ID
 

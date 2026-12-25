@@ -15,6 +15,7 @@ from app.core.health import DEPENDENCY_ERRORS
 from app.services.chat.chat_history import StoredTurn
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT, build_messages
 from app.services.chat.chat_sources import SourceEntry, list_sources
+from app.services.chat.memory.token_budget import PromptBudget
 from app.services.retrievals.chunks import RetrievedChunk
 from app.services.retrievals.query_rewriting.query_rewriter import (
     QueryRewriter,
@@ -43,6 +44,7 @@ class ChatService:
         top_k: int,
         max_distance: float,
         rewriter: QueryRewriting | None = None,
+        budget: PromptBudget | None = None,
     ) -> None:
         self._retriever = retriever
         self._model = model
@@ -52,6 +54,8 @@ class ChatService:
         self._rewriter: QueryRewriting = (
             rewriter if rewriter is not None else QueryRewriter(None, 0)
         )
+        # RAG-6.12: only checks the answering prompt against `num_ctx`; it never changes it (P3, P2).
+        self._budget = budget
 
     @property
     def history_turns(self) -> int:
@@ -59,7 +63,7 @@ class ChatService:
         return self._rewriter.history_turns
 
     async def standalone_question(
-        self, question: str, turns: Sequence[StoredTurn]
+        self, question: str, turns: Sequence[StoredTurn], summary: str = ""
     ) -> str:
         """The question to search with: a follow-up made standalone from the earlier turns, or `question` itself (RAG-6.4, ADR-139).
 
@@ -67,7 +71,7 @@ class ChatService:
         with no fallback to the raw question, which would make a measured run measure something else (P2).
         """
         try:
-            return await self._rewriter.rewrite(question, turns)
+            return await self._rewriter.rewrite(question, turns, summary)
         except QueryRewriteUnavailable as error:
             raise ServiceUnavailableError from error
 
@@ -115,7 +119,10 @@ class ChatService:
         if not chunks:
             yield NOT_FOUND_TEXT
             return
-        stream = self._model.astream(self.prompt(question, chunks))
+        messages = self.prompt(question, chunks)
+        if self._budget is not None:
+            self._budget.check_answer(messages)
+        stream = self._model.astream(messages)
         answered = False
         try:
             async for piece in stream:

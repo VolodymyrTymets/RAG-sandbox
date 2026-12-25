@@ -7,7 +7,10 @@ built per request and the chat tests replace them with `dependency_overrides`.
 import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Protocol, TypedDict
+from typing import Annotated, Protocol, TypedDict
+
+from langchain_core.messages import BaseMessage
+from langgraph.graph.message import add_messages
 
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history import StoredTurn
@@ -22,6 +25,8 @@ class RAGState(TypedDict, total=False):
     # The user's question: what the prompt, the stored turn and the trace keep.
     question: str
     history: list[StoredTurn]
+    # The summary of the turns older than `history` (RAG-6.12), or empty: the rewrite reads it with them.
+    summary: str
     # The question made standalone by the rewrite (6.4), or `question`: what the grader judges against.
     standalone: str
     # What the next search reads: `standalone` at first, then a reformulation.
@@ -35,6 +40,26 @@ class RAGState(TypedDict, total=False):
     accepted: bool
     repeat: bool
     # The client left (`TurnContext.stop`): the steps that would call a model or the database skip it and the turn ends as "not found", unread.
+    abandoned: bool
+    # What the turn answered, written by `generate` or `not_found` and read by the conversation graph to remember the turn (RAG-6.12).
+    answer: str
+
+
+class ConversationState(TypedDict, total=False):
+    """What the chat keeps for one chat session, a thread of the checkpointer (RAG-6.12, ADR-150).
+
+    `messages`, `summary` and `turns` outlive the turn. `question`, `answer` and `abandoned` are checkpointed too but overwritten each run (`load` resets
+    them), so a turn that ends early never leaves the last turn's values to the next one. The inner turn graph's own keys (the chunks, the attempts) are
+    not here: they are rebuilt by its `rewrite` and never persisted.
+    """
+
+    # The last turns as a human and an AI message each, oldest first; `add_messages` merges by id and `RemoveMessage` drops one.
+    messages: Annotated[list[BaseMessage], add_messages]
+    summary: str
+    # How many stored turns of this chat the state accounts for: when it differs from the chat tables the state is rebuilt from them.
+    turns: int
+    question: str
+    answer: str
     abandoned: bool
 
 
@@ -66,6 +91,16 @@ class TurnObserver(Protocol):
         """The model is about to be asked, with these chunks."""
 
 
+class TurnMemory(Protocol):
+    """What the conversation graph reads from the chat tables when its state is missing or stale: one chat of one account (RAG-6.12)."""
+
+    async def count_turns(self) -> int:
+        """How many complete turns the chat holds; 0 for a chat that does not exist yet."""
+
+    async def recent_turns(self, n: int) -> list[StoredTurn]:
+        """The last `n` complete turns, oldest first."""
+
+
 class QuietObserver:
     """The observer that watches nothing: for a caller with no trace (the eval)."""
 
@@ -87,4 +122,6 @@ class TurnContext:
     grader: ChunkGrading
     reformulator: QueryReformulating
     observer: TurnObserver = field(default_factory=QuietObserver)
+    # `None` for a caller with no stored chat (the eval): its history then comes in with the input and `load` leaves it alone.
+    memory: TurnMemory | None = None
     stop: asyncio.Event = field(default_factory=asyncio.Event)

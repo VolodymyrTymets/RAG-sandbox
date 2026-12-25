@@ -62,7 +62,9 @@ class FakeRewriter:
     def history_turns(self) -> int:
         return self._history_turns
 
-    async def rewrite(self, question: str, turns: Sequence[StoredTurn]) -> str:
+    async def rewrite(
+        self, question: str, turns: Sequence[StoredTurn], summary: str = ""
+    ) -> str:
         self.calls.append((question, list(turns)))
         if self._error is not None:
             raise self._error

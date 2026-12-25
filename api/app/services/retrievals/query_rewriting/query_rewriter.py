@@ -23,6 +23,7 @@ from app.config import Settings
 from app.core.llm import create_chat_model
 from app.schemas.chat.chat import MAX_QUESTION_LENGTH
 from app.services.chat.chat_history import StoredTurn
+from app.services.chat.memory.token_budget import PromptBudget
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +53,9 @@ class QueryRewriting(Protocol):
     @property
     def history_turns(self) -> int: ...
 
-    async def rewrite(self, question: str, turns: Sequence[StoredTurn]) -> str: ...
+    async def rewrite(
+        self, question: str, turns: Sequence[StoredTurn], summary: str = ""
+    ) -> str: ...
 
 
 class QueryRewriteUnavailable(Exception):
@@ -65,10 +68,22 @@ class QueryRewriter:
         "to say what it refers to. Keep its meaning. If it already stands alone, return it unchanged.\n"
         "Conversation:\n{history}\nFollow-up question: {question}"
     )
+    # RAG-6.12: the same prompt with the summary of the turns that left the state in front of the conversation. Without a summary `PROMPT` is used as it was.
+    PROMPT_WITH_SUMMARY = PROMPT.replace(
+        "Conversation:\n{history}",
+        "Summary of earlier conversation:\n{summary}\nConversation:\n{history}",
+    )
 
-    def __init__(self, model: StructuredModel | None, history_turns: int) -> None:
+    def __init__(
+        self,
+        model: StructuredModel | None,
+        history_turns: int,
+        budget: PromptBudget | None = None,
+    ) -> None:
         self._model = model
         self._history_turns = history_turns
+        # RAG-6.12: with a budget the turns are trimmed to fit `num_ctx`; without one (tests, the multi-turn eval) every turn of the last N is given.
+        self._budget = budget
 
     @classmethod
     def from_settings(cls, settings: Settings) -> Self:
@@ -83,12 +98,18 @@ class QueryRewriter:
         return cls(
             chat.with_structured_output(RewriteReply),
             settings.chat_rewrite_history_turns,
+            PromptBudget.from_settings(settings),
         )
 
     @property
     def history_turns(self) -> int:
         """How many earlier turns the model reads: 0 while the technique is off, so the chat reads no history for it."""
         return 0 if self._model is None else self._history_turns
+
+    @property
+    def budget(self) -> PromptBudget | None:
+        """The budget the turns are trimmed to, or `None` when every turn of the last N is given."""
+        return self._budget
 
     @staticmethod
     def clean(reply: str) -> str:
@@ -109,17 +130,37 @@ class QueryRewriter:
             for turn in turns
         )
 
-    async def rewrite(self, question: str, turns: Sequence[StoredTurn]) -> str:
+    @classmethod
+    def build_prompt(
+        cls, question: str, turns: Sequence[StoredTurn], summary: str = ""
+    ) -> str:
+        """The prompt of one rewrite: the summary (when there is one), the turns and the question."""
+        if summary:
+            return cls.PROMPT_WITH_SUMMARY.format(
+                summary=summary, history=cls.conversation(turns), question=question
+            )
+        return cls.PROMPT.format(history=cls.conversation(turns), question=question)
+
+    async def rewrite(
+        self, question: str, turns: Sequence[StoredTurn], summary: str = ""
+    ) -> str:
         """The standalone form of `question`, or `question` itself when the technique is off or the chat has no earlier turn.
 
-        The log names the class of a failure, never the question, the history or the rewrite (D8).
+        The turns read are the last `history_turns`, each answer cut to `ANSWER_LIMIT` (ADR-139); with a budget they are trimmed further from the oldest, whole
+        turns only, until the prompt fits `num_ctx` (RAG-6.12). The log names the class of a failure, never the question, the history or the rewrite (D8).
         """
-        if self._model is None or not turns:
+        if self._model is None or not (turns or summary):
             return question
-        prompt = self.PROMPT.format(
-            history=self.conversation(turns[-self._history_turns :]),
-            question=question,
-        )
+        recent = list(turns[-self._history_turns :])
+        if self._budget is not None:
+            allowance = self._budget.history_allowance(
+                self.build_prompt(question, [], summary)
+            )
+            recent = self._budget.trim_turns(recent, allowance, ANSWER_LIMIT)
+        if not recent and not summary:
+            # Every turn was bigger than the budget: nothing to read, so nothing to ask the model.
+            return question
+        prompt = self.build_prompt(question, recent, summary)
         try:
             reply = await self._model.ainvoke(prompt)
         except _MODEL_DOWN as error:

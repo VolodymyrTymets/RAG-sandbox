@@ -1020,6 +1020,100 @@ def test_the_corrective_retry_limit_outside_one_to_three_is_rejected(
         Settings()
 
 
+def test_the_chat_context_defaults_to_run_0s_4096_and_the_memory_fits_it() -> None:
+    # 4096 is what Ollama gave every qwen3:8b caller before RAG-6.12, run 0's value (P2, ADR-150): a new default is a new baseline.
+    settings = Settings()
+
+    assert (
+        settings.chat_num_ctx,
+        settings.chat_answer_reserve,
+        settings.chat_history_budget,
+        settings.chat_summary_model,
+        settings.chat_summary_max_tokens,
+        settings.chat_summary_above,
+    ) == (4096, 1000, 1500, None, 300, 600)
+
+
+def test_the_memory_settings_are_read_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CHAT_NUM_CTX", "8192")
+    monkeypatch.setenv("CHAT_HISTORY_BUDGET", "3000")
+    monkeypatch.setenv("CHAT_SUMMARY_MODEL", "other-model")
+
+    settings = Settings()
+
+    assert (
+        settings.chat_num_ctx,
+        settings.chat_history_budget,
+        settings.chat_summary_model,
+    ) == (8192, 3000, "other-model")
+
+
+def test_a_blank_summary_model_means_the_chat_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CHAT_SUMMARY_MODEL", "  ")
+
+    assert Settings().chat_summary_model is None
+
+
+@pytest.mark.parametrize("value", ["2047", "32769", "0"])
+def test_the_chat_context_outside_2048_to_32768_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("CHAT_NUM_CTX", value)
+
+    with pytest.raises(ValidationError, match="chat_num_ctx"):
+        Settings()
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("CHAT_ANSWER_RESERVE", "99"),
+        ("CHAT_HISTORY_BUDGET", "99"),
+        ("CHAT_SUMMARY_MAX_TOKENS", "49"),
+        ("CHAT_SUMMARY_ABOVE", "99"),
+    ],
+)
+def test_a_memory_size_below_its_minimum_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError, match=name.lower()):
+        Settings()
+
+
+def test_a_history_budget_that_leaves_no_room_in_the_context_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 3300 + the 300 of the summary + 512 for the rest of the prompt is 4112, more than 4096.
+    monkeypatch.setenv("CHAT_HISTORY_BUDGET", "3300")
+
+    with pytest.raises(ValidationError, match="chat_history_budget"):
+        Settings()
+
+
+def test_the_largest_history_budget_that_fits_the_default_context_is_accepted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 3284 + 300 + 512 is exactly 4096.
+    monkeypatch.setenv("CHAT_HISTORY_BUDGET", "3284")
+
+    assert Settings().chat_history_budget == 3284
+
+
+def test_an_answer_reserve_above_half_the_context_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CHAT_ANSWER_RESERVE", "2049")
+
+    with pytest.raises(ValidationError, match="chat_answer_reserve"):
+        Settings()
+
+
 def test_self_query_is_off_by_default_so_the_baseline_search_is_unchanged() -> None:
     assert Settings().retrieval_self_query is False
 

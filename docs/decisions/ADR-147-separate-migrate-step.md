@@ -1,7 +1,7 @@
 # ADR-147 — Migrate and seed in a one-off step, not at container or app start
 
 - **Date:** 2026-12-23
-- **Status:** accepted
+- **Status:** accepted; the `migrate` command also runs `python -m app.cli --setup-checkpointer` since RAG-6.12 (ADR-150): the app still never migrates
 - **Deciders:** maintainer
 - **Ticket:** none (chore)
 

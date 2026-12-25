@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import Settings, get_settings
 from app.core.body_limit import BodyLimitMiddleware
+from app.core.checkpointer import create_checkpoint_pool, open_checkpointer
 from app.core.db import create_engine, create_session_factory
 from app.core.errors import ErrorResponse, register_error_handlers
 from app.core.graph_db import create_graph_driver
@@ -25,6 +26,7 @@ from app.core.rerank import RerankerClient, create_reranker
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.tracing import ChatTracer, create_tracer
 from app.graph.graph import GraphBuilder
+from app.graph.memory import ThreadSummarizer
 from app.routers import (
     account,
     account_profile,
@@ -35,6 +37,8 @@ from app.routers import (
     health,
     search,
 )
+from app.services.chat.memory.summary_tasks import SummaryTasks
+from app.services.chat.memory.thread_locks import ThreadLocks
 from app.services.retrievals.corrective.chunk_grader import ChunkGrader
 from app.services.retrievals.corrective.query_reformulator import QueryReformulator
 from app.services.retrievals.graph_rag.planning import GraphRag
@@ -87,10 +91,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     tracer: ChatTracer = app.state.tracer
     reranker: RerankerClient | None = app.state.reranker
     graph_driver: AsyncDriver | None = app.state.graph_driver
+    # RAG-6.12: the saver needs the running loop, so the pool opens here and not in create_app; it opens without waiting for Postgres.
+    checkpoint_pool = app.state.checkpoint_pool
+    app.state.checkpointer = await open_checkpointer(checkpoint_pool)
+    # The chat turn is always this graph. It holds no collaborator, so one is compiled here and each request brings its own.
+    app.state.turn_graph = GraphBuilder.build(app.state.checkpointer)
+    # None while CHAT_QUERY_REWRITE is off: nothing reads a summary then, so none is written.
+    app.state.summarizer = ThreadSummarizer.from_settings(
+        app.state.settings, app.state.turn_graph, app.state.thread_locks
+    )
+    summary_tasks: SummaryTasks = app.state.summary_tasks
     logger.info("application startup")
     try:
         yield
     finally:
+        # Before the pool: a summary task writes through the saver.
+        await summary_tasks.close()
+        if checkpoint_pool is not None:
+            await checkpoint_pool.close()
         await queue.close()
         if engine is not None:
             await engine.dispose()
@@ -123,6 +141,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     engine = create_engine(settings)
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine) if engine else None
+    # RAG-6.12: a closed pool of the checkpointer's own (psycopg); building it opens no connection.
+    app.state.checkpoint_pool = create_checkpoint_pool(settings)
     # RAG-4.2: building a client opens no connection, so the app boots with Ollama down (ADR-110).
     app.state.chat_model = create_chat_model(settings)
     app.state.embeddings = create_embeddings(settings)
@@ -148,8 +168,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # RAG-6.10: no model while CHAT_CORRECTIVE is off, so the grader accepts every search and the reformulator is never asked (ADR-148).
     app.state.chunk_grader = ChunkGrader.from_settings(settings)
     app.state.query_reformulator = QueryReformulator.from_settings(settings)
-    # The chat turn is always this graph. It holds no collaborator, so one is compiled here and each request brings its own.
-    app.state.turn_graph = GraphBuilder.build()
+    # RAG-6.12: one lock per chat session, so two turns of a chat never run at once. The conversation graph is compiled in the lifespan, with the saver.
+    app.state.thread_locks = ThreadLocks()
+    app.state.summary_tasks = SummaryTasks()
     # Added before CORS on purpose: the last middleware added is the outermost, and a 413
     # must still carry the CORS headers or a browser reports a CORS error instead.
     app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_request_body_bytes)
