@@ -42,18 +42,23 @@ def create_chat_model(
     temperature: float | None = None,
     seed: int | None = None,
     num_predict: int | None = None,
+    model: str | None = None,
 ) -> ChatOllama:
+    # `num_ctx` is always sent, from the settings (RAG-6.12, ADR-150): every caller of the chat model asks for the same context, so Ollama never
+    # reloads the model between two of them. 4096 is what it gave them by default, run 0's value. `model` is for a caller that names its own
+    # (the summary); unset it is the chat model.
     # reasoning=False: qwen3 would stream its thinking first, which delays the first visible token (ADR-117).
     # `temperature` is left to the model's default unless given: the chat is a frozen baseline (P2), and only the dataset
     # drafting (RAG-5.1) and the query expander (RAG-6.3) pass 0 so that their wording varies as little as possible. `seed` and `num_predict` are
     # unset for the chat; the graph extraction (RAG-6.11) caps its reply and, on a retry, fixes a seed.
     return ChatOllama(
-        model=settings.ollama_llm_model,
+        model=model or settings.ollama_llm_model,
         base_url=settings.ollama_llm,
         reasoning=False,
         temperature=temperature,
         seed=seed,
         num_predict=num_predict,
+        num_ctx=settings.chat_num_ctx,
     )
 
 
