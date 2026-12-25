@@ -246,9 +246,11 @@ class ThreadSummarizer:
         batch = [message for pair in older[:taken] for message in pair]
         async with self._locks.hold(thread_id):
             now = (await self._graph.aget_state(config)).values
+            present = {m.id for m in now.get("messages", [])}
             if (
                 now.get("turns") != values.get("turns")
                 or str(now.get("summary", "")) != old_summary
+                or not {m.id for m in batch if m.id} <= present
             ):
                 logger.info("summary: a turn landed during the call, so it is dropped")
                 return

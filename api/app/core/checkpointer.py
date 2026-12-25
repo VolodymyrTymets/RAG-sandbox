@@ -61,6 +61,11 @@ def create_checkpoint_pool(
         psycopg_url(settings.database_url),
         kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
         timeout=POOL_TIMEOUT_SECONDS,
+        # A restarted Postgres leaves dead connections in the pool: check on checkout, as the engine's `pool_pre_ping` does.
+        # `min_size=1` keeps few of them to replace, or the retry backoff outlasts the timeout above.
+        check=AsyncConnectionPool.check_connection,
+        min_size=1,
+        max_size=4,
         open=False,
     )
 

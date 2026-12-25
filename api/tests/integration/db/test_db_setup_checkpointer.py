@@ -1,5 +1,6 @@
 """`--setup-checkpointer` on a real Postgres (RAG-6.12, ADR-150): the four tables, a second run, and a saver that round-trips state."""
 
+import asyncio
 from collections.abc import AsyncIterator
 
 import pytest
@@ -84,3 +85,27 @@ def test_the_command_exits_zero_against_the_database_of_the_environment(
     status = main(["--setup-checkpointer"])
 
     assert (status, capsys.readouterr().out) == (0, "checkpoint tables are ready\n")
+
+
+async def test_a_pool_whose_connections_were_killed_serves_the_next_read(
+    db_engine: AsyncEngine, module_database_url: str
+) -> None:
+    pool = create_checkpoint_pool(
+        Settings(database_url=module_database_url, app_env="test")
+    )
+    assert pool is not None
+    saver = await open_checkpointer(pool)
+    config: RunnableConfig = {"configurable": {"thread_id": "t", "checkpoint_ns": ""}}
+    try:
+        await saver.aget_tuple(config)
+        async with db_engine.connect() as admin:
+            await admin.execute(
+                text(
+                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                    "WHERE pid <> pg_backend_pid() AND datname = current_database() "
+                    "AND application_name = ''"
+                )
+            )
+        await asyncio.wait_for(saver.aget_tuple(config), 10)
+    finally:
+        await pool.close()

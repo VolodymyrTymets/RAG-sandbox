@@ -194,7 +194,12 @@ async def test_two_overlapping_turns_of_one_chat_run_one_after_the_other() -> No
         second = asyncio.create_task(
             client.post(PATH, json=body, headers=auth_header())
         )
-        await asyncio.sleep(0.3)
+        # The second turn is queued on the chat's lock: both are counted there, so the check below is not a guess about timing.
+        for _ in range(500):
+            if app.state.thread_locks.waiting("chat-1") == 2:
+                break
+            await asyncio.sleep(0.01)
+        assert app.state.thread_locks.waiting("chat-1") == 2
         searched_while_the_first_ran = len(retriever.calls)
         gate.set()
         responses = await asyncio.wait_for(asyncio.gather(first, second), 10)

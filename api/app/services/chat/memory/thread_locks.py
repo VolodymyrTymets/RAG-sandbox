@@ -30,6 +30,10 @@ class ThreadLocks:
                 del self._waiting[thread_id]
                 del self._locks[thread_id]
 
+    def waiting(self, thread_id: str) -> int:
+        """How many turns hold or wait for the lock of `thread_id`."""
+        return self._waiting.get(thread_id, 0)
+
     def held(self) -> int:
         """How many chats hold or wait for a lock now."""
         return len(self._locks)
