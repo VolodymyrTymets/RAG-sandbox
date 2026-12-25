@@ -1,7 +1,7 @@
 # ADR-148 — The chat turn is a LangGraph graph with a corrective loop, in its own `app/graph/` package
 
 - **Date:** 2026-12-23
-- **Status:** accepted
+- **Status:** accepted; the checkpointer rejected below was built in RAG-6.12 (ADR-150), around this graph, which is unchanged
 - **Deciders:** maintainer (instructions of 2026-12-23; signed plan of RAG-6.10)
 - **Ticket:** RAG-6.10
 
