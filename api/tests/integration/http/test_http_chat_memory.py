@@ -210,6 +210,58 @@ async def test_two_overlapping_turns_of_one_chat_run_one_after_the_other() -> No
     assert len(history.turns) == 2
 
 
+async def lock_is_free(app: FastAPI) -> None:
+    """Waits, with a limit, until no turn holds or waits for a chat's lock: the server frees it after the client is gone."""
+    for _ in range(500):
+        if app.state.thread_locks.held() == 0:
+            break
+        await asyncio.sleep(0.01)
+    assert app.state.thread_locks.held() == 0
+
+
+async def test_a_client_that_leaves_mid_answer_frees_the_chat_for_its_next_turn() -> (
+    None
+):
+    gate = asyncio.Event()  # holds the first answer after its first piece
+    model = FakeModel(["first", "second"], gate=gate)
+    history = FakeHistory(sessions=("chat-1",))
+    app = make_app(FakeRetriever([CHUNK]), model, history)
+    body = {**FIRST, "session_id": "chat-1"}
+
+    async with (
+        serving(app) as base_url,
+        httpx.AsyncClient(base_url=base_url, timeout=5) as client,
+    ):
+        async with client.stream(
+            "POST", PATH, json=body, headers=auth_header()
+        ) as response:
+            await anext(response.aiter_lines())
+            assert app.state.thread_locks.held() == 1
+        await lock_is_free(app)
+        gate.set()
+        again = await client.post(PATH, json=body, headers=auth_header())
+
+    assert [name for name, _ in parse_events(again.text)][-1] == "done"
+    assert len(history.turns) == 1
+
+
+async def test_a_503_before_the_first_token_frees_the_chat_for_its_next_turn() -> None:
+    retriever = FakeRetriever([CHUNK], error=ServiceUnavailableError())
+    history = FakeHistory(sessions=("chat-1",))
+    app = make_app(retriever, FakeModel(["a"]), history)
+    body = {**FIRST, "session_id": "chat-1"}
+
+    async with running_client(app) as client:
+        failed = await client.post(PATH, json=body, headers=auth_header())
+        await lock_is_free(app)
+        retriever.error = None
+        async with asyncio.timeout(5):
+            again = await client.post(PATH, json=body, headers=auth_header())
+
+    assert (failed.status_code, again.status_code) == (503, 200)
+    assert len(history.turns) == 1
+
+
 async def test_a_checkpoint_store_that_is_down_before_the_answer_is_a_503(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

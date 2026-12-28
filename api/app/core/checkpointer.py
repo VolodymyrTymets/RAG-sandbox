@@ -42,10 +42,19 @@ class CheckpointerUnavailableError(RuntimeError):
     """The checkpoint store does not answer. The message holds the class of the cause, never its text (D8)."""
 
 
-def psycopg_url(database_url: str) -> str:
-    """The same database as a plain `postgresql://` URL: psycopg does not know the `+asyncpg` driver suffix."""
-    url = make_url(database_url).set(drivername="postgresql")
-    return url.render_as_string(hide_password=False)
+def connection_params(database_url: str) -> dict[str, str | int]:
+    """The database of `DATABASE_URL` as libpq's parameters, one by one, for psycopg to quote when it connects.
+
+    Never as a URL string: it leaves a space in the password bare, and libpq then quotes the password in the error the pool logs (D8).
+    """
+    url = make_url(database_url)
+    params = url.translate_connect_args(database="dbname", username="user")
+    # A query key given twice keeps its last value, as libpq does with a URL.
+    query = {
+        name: value if isinstance(value, str) else value[-1]
+        for name, value in url.query.items()
+    }
+    return params | query
 
 
 def create_checkpoint_pool(
@@ -58,8 +67,12 @@ def create_checkpoint_pool(
     if settings.database_url is None:
         return None
     return AsyncConnectionPool[AsyncConnection[DictRow]](
-        psycopg_url(settings.database_url),
-        kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+        kwargs={
+            **connection_params(settings.database_url),
+            "autocommit": True,
+            "prepare_threshold": 0,
+            "row_factory": dict_row,
+        },
         timeout=POOL_TIMEOUT_SECONDS,
         # A restarted Postgres leaves dead connections in the pool: check on checkout, as the engine's `pool_pre_ping` does.
         # `min_size=1` keeps few of them to replace, or the retry backoff outlasts the timeout above.

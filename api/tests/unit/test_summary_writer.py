@@ -14,6 +14,7 @@ from app.services.chat.memory.summary_writer import (
     SummaryUnavailable,
     SummaryWriter,
 )
+from app.services.retrievals.query_rewriting.query_rewriter import ANSWER_LIMIT
 
 TURNS = [StoredTurn("What is a guard?", "A class that decides access.")]
 PRIVATE_TEXT = "the user's own words"
@@ -41,6 +42,21 @@ async def test_the_prompt_holds_the_old_summary_and_the_new_turns() -> None:
         SummaryWriter.PROMPT.format(
             summary="Earlier: pipes.",
             conversation="User: What is a guard?\nAssistant: A class that decides access.",
+        )
+    ]
+
+
+async def test_a_long_answer_is_cut_in_the_prompt() -> None:
+    # The batch of one call is sized on cut answers (`PromptBudget.take_oldest`): a whole one would overflow `num_ctx`.
+    model = FakeStructuredModel(SummaryReply(summary="Guards decide access."))
+    answer = "a" * ANSWER_LIMIT + "past the limit"
+
+    await SummaryWriter(model).write("", [StoredTurn("What is a guard?", answer)])
+
+    assert model.prompts == [
+        SummaryWriter.PROMPT.format(
+            summary="(none yet)",
+            conversation="User: What is a guard?\nAssistant: " + "a" * ANSWER_LIMIT,
         )
     ]
 

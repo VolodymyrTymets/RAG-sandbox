@@ -20,7 +20,6 @@ from app.services.chat.chat_history import StoredTurn
 from app.services.chat.memory.summary_writer import SummaryUnavailable
 from app.services.chat.memory.thread_locks import ThreadLocks
 from app.services.chat.memory.token_budget import PromptBudget
-from app.services.retrievals.query_rewriting.query_rewriter import ANSWER_LIMIT
 
 THREAD = "chat-1"
 BUDGET = PromptBudget(
@@ -137,20 +136,6 @@ async def test_the_batch_is_the_oldest_whole_turns_that_fit_one_call() -> None:
     assert taken == [str(n) for n in range(len(taken))]
     state = await values(graph)
     assert questions(state) == [str(n) for n in range(len(taken), 8)]
-
-
-async def test_the_answers_are_cut_for_the_call_as_the_rewrite_cuts_them() -> None:
-    graph = GraphBuilder.build(InMemorySaver())
-    memory = FakeTurnMemory()
-    for number in range(5):
-        await ask(graph, memory, f"{number} {LONG}")
-    writer = FakeWriter()
-
-    await summarizer(graph, writer, keep=3).run(THREAD)
-
-    # `FakeModel` answers "an answer", short: the cut applies to the prompt the real writer builds, which the writer's own test pins.
-    assert ANSWER_LIMIT == 400
-    assert all(len(t.answer) <= ANSWER_LIMIT for t in writer.calls[0][1])
 
 
 async def test_the_second_summary_extends_the_first() -> None:
