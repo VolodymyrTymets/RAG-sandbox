@@ -12,18 +12,18 @@ Goal 1 (learn RAG): the second half of the memory chapter of the guide (section 
 - **out (explicit):** memories in the answering prompt; editing a memory (view and delete only); a profile document (collection only, guide 6.6); episodic and procedural memory; LangMem; consolidation or expiry jobs; a second model; a second API process; any score against run 0; the admin upload (7.1).
 
 ## Acceptance criteria
-- [ ] AC1 Given a user whose message says "I use NestJS 11 with Prisma", when the turn is stored, then within a short while the extractor has written one memory for that account and no other account sees it.
-- [ ] AC2 Given a memory exists and `CHAT_QUERY_REWRITE=true`, when the user asks a question in a **new** chat, then recall finds the memory, the rewrite gets it and the search query is rewritten with it; the answering prompt is byte-identical to today's.
-- [ ] AC3 Given no memory for the account, the whole turn (prompt, search, stored turn, trace shape) is as before 6.13, so run 0 and the eval are unchanged.
-- [ ] AC12 A recalled memory's text is written to no checkpoint table, so deleting a memory removes it everywhere but Langfuse.
-- [ ] AC4 Given two accounts, recall, the list route and the delete route never return or touch the other's memories (tested with real Postgres).
-- [ ] AC5 `GET /api/v1/memories` lists the signed-in account's memories; `DELETE /api/v1/memories/{key}` removes one (404 for another account's key); the client page `/memories` shows them and deletes one.
-- [ ] AC6 The extractor sees the turn and the existing memories nearest to it (at most 10, inside `num_ctx`) and returns add, update or delete operations; an operation naming a key the account does not hold is dropped and logged, never applied.
-- [ ] AC7 A turn that fails to store or whose client left sends no event; the send runs in the background, so a dead or slow Kafka neither delays `done` nor fails the turn nor stops the app booting (logged by error class).
-- [ ] AC8 `done` does not wait for the extractor; the extractor is a separate process (`memory` service) and a dead Ollama or Postgres leaves the event uncommitted.
-- [ ] AC9 Recall and remember each appear in Langfuse (recall inside the chat trace, remember as its own trace) with the memories found or written; with tracing off nothing changes.
-- [ ] AC10 The store tables are made by the one-off `migrate` step (`--setup-memory-store`), never by the app (ADR-147); Alembic ignores them.
-- [ ] AC11 No instruction, secret or sensitive personal data is written (prompt rule plus a check of the extractor on a hand-written set); the stored text is a short fact, at most 300 characters.
+- [x] AC1 Given a user whose message says "I use NestJS 11 with Prisma", when the turn is stored, then within a short while the extractor has written one memory for that account and no other account sees it.
+- [x] AC2 Given a memory exists and `CHAT_QUERY_REWRITE=true`, when the user asks a question in a **new** chat, then recall finds the memory, the rewrite gets it and the search query is rewritten with it; the answering prompt is byte-identical to today's.
+- [x] AC3 Given no memory for the account, the whole turn (prompt, search, stored turn, trace shape) is as before 6.13, so run 0 and the eval are unchanged.
+- [x] AC12 A recalled memory's text is written to no checkpoint table, so deleting a memory removes it everywhere but Langfuse.
+- [x] AC4 Given two accounts, recall, the list route and the delete route never return or touch the other's memories (tested with real Postgres).
+- [ ] AC5 (the routes are done in PR A; the page is PR B) `GET /api/v1/memories` lists the signed-in account's memories; `DELETE /api/v1/memories/{key}` removes one (404 for another account's key); the client page `/memories` shows them and deletes one.
+- [x] AC6 The extractor sees the turn and the existing memories nearest to it (at most 10, inside `num_ctx`) and returns add, update or delete operations; an operation naming a key the account does not hold is dropped and logged, never applied.
+- [x] AC7 A turn that fails to store or whose client left sends no event; the send runs in the background, so a dead or slow Kafka neither delays `done` nor fails the turn nor stops the app booting (logged by error class).
+- [x] AC8 `done` does not wait for the extractor; the extractor is a separate process (`memory` service) and a dead Ollama or Postgres leaves the event uncommitted.
+- [ ] AC9 (PR B) Recall and remember each appear in Langfuse (recall inside the chat trace, remember as its own trace) with the memories found or written; with tracing off nothing changes.
+- [x] AC10 The store tables are made by the one-off `migrate` step (`--setup-memory-store`), never by the app (ADR-147); Alembic ignores them.
+- [ ] AC11 (not met as written: ADR-151 accepts the health residual risk) No instruction, secret or sensitive personal data is written (prompt rule plus a check of the extractor on a hand-written set); the stored text is a short fact, at most 300 characters.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

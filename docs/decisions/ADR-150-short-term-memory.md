@@ -1,7 +1,7 @@
 # ADR-150 — Short-term memory: a conversation graph with a Postgres checkpointer, a token budget and a summary that only the rewrite reads
 
 - **Date:** 2026-12-25
-- **Status:** accepted
+- **Status:** accepted; the memory that outlives a chat is ADR-151 (RAG-6.13): it feeds the rewrite only, as this one does, and its recalled text stays out of the checkpoint tables
 - **Deciders:** maintainer (signed plan of RAG-6.12: the checkpointer replaces the history reads, the summary runs on `qwen3:8b`, everything at `num_ctx` 4096, memory feeds the query rewrite only)
 - **Ticket:** RAG-6.12
 

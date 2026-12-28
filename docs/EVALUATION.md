@@ -55,6 +55,9 @@ Read by hand from the local Langfuse (`docs/RUNBOOK.md` "Tracing the chat with L
 ## Short-term memory (RAG-6.12, ADR-150)
 Not measured against run 0, as the ticket says: the memory feeds the query rewrite only, and the rewrite is off in every full run. The eval answers each question as a single turn through the conversation graph without a checkpointer, at `num_ctx` 4096 (run 0's value, left out of `scores.json` while it is 4096), so the golden-dataset scores are unchanged by it. Answer quality with a summary is "Not verified".
 
+## Long-term memory (RAG-6.13, ADR-151)
+Not measured against run 0, as the ticket says: memories feed the query rewrite only, the rewrite is off in every full run, and the eval's `ChatAnswerer` runs with no account, so it does no recall and the golden-dataset scores are unchanged by it. What was measured is the extractor, by hand, on 15 dialogs (`docs/features/RAG-6.13/verification.md`, ADR-151). Answer quality with memories is "Not verified".
+
 ## Settings that make runs comparable
 Printed at the top of each report: k, `CHUNK_SIZE`/`CHUNK_OVERLAP`, embedding model and address, stored documents and chunks, corpus digest. The retrieval line of the header and `scores.json` also say the technique: `retrieval vector · no reranker`, or the hybrid fusion settings and the reranker file with its pool (ADR-136). The answer scores add: the chat model and its temperature, the judge model, `RETRIEVAL_TOP_K`, `RETRIEVAL_MAX_DISTANCE` and the Ragas version. Change one of these, the dataset, or the metric definitions, and the next row of the log is a new baseline, not a comparison (P2, ADR-127). The ones run 0 was measured with are frozen by a unit test (below).
 

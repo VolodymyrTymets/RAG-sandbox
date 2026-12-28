@@ -105,6 +105,14 @@
 | History budget | `CHAT_HISTORY_BUDGET` | the most tokens the earlier turns may take in the rewrite prompt (1500); older whole turns go first | `CHAT_REWRITE_HISTORY_TURNS`, the count of turns |
 | Answer reserve | `CHAT_ANSWER_RESERVE` | tokens kept free in `num_ctx` for the answer (1000): the answering prompt plus this must fit | `num_predict` |
 | Summary (memory) | `ThreadSummarizer`, `SummaryWriter`, `ConversationState.summary`, `CHAT_SUMMARY_*` | a running summary of the oldest turns, written by `qwen3:8b` after the answer, only while the rewrite is on, and read only by the rewrite; the turns it covers leave `messages` | a chunk context (RAG-6.9), or the answer |
+| Long-term memory | `app/services/chat/long_term_memory/`, ADR-151 | what the chat remembers about an account across chats: short facts in the store, recalled before the query rewrite and read by it only, never by the answering prompt (P3) | short-term memory (one chat's own turns, the checkpointer) |
+| Memory | `Memory`, `MemoryItem`, a row of `store` | one short fact about the user, one line of at most `MEMORY_TEXT_LIMIT` characters starting with "The user", with a key and an `updated_at`; written by the extractor, deleted by its owner | a stored turn, a chunk context or a summary |
+| Memory store | `AsyncPostgresStore`, `app/core/memory_store.py`, tables `store`, `store_vectors`, `store_migrations`, `vector_migrations` | LangGraph's key-value store in Postgres with a bge-m3 vector per memory (exact scan, kind `flat`); made by `--setup-memory-store`, not by Alembic; no soft delete | the checkpointer, which keeps a chat's state |
+| Memory namespace | `MEMORY_NAMESPACE`, `("memories", account_id)` | the store prefix that holds one account's memories; the account comes from the access token, never from the request | a Kafka topic or a chat session |
+| Recall | `MemoryRecall`, `RagNodes.recall` | the first step of the turn graph: the account's nearest `MEMORY_RECALL_LIMIT` memories to the question, handed to the rewrite | retrieval, which finds chunks of the docs |
+| Remember | `MemoryExtractor`, `MemoryWriter`, compose service `memory` | after a turn, in the background: the model proposes add, update and delete operations and the writer checks and applies them | `remember` of the conversation graph, which adds the turn to the chat's own state |
+| Memory extractor | `MemoryExtractor` | the service that asks `qwen3:8b` (temperature 0, structured reply) what a finished exchange tells about its user, shown the nearest existing memories under aliases `m1`, `m2` | the summary writer (ADR-150), or the chat model answering a user |
+| Turn event | `ChatTurnCompleted`, topic `chat.turn.completed` | the Kafka message that says a turn is stored: `account_id`, `session_id` and the answer's `seq`, ids only, key `session_id` | the document-added event, which names a corpus file |
 
 ## Status/enum vocabularies
 | Enum | Values | Meaning of each |

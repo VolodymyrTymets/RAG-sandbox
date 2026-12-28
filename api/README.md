@@ -20,6 +20,7 @@ uv sync                                # Python 3.14 is fetched if missing
 cp .env.example .env
 uv run alembic upgrade head
 uv run python -m app.cli --setup-checkpointer   # the chat's memory tables (RAG-6.12); the app does not create them
+uv run python -m app.cli --setup-memory-store   # the long-term memory tables (RAG-6.13); the app does not create them
 uv run python -m app.seeds            # the app does not seed on start
 uv run api                             # the API on PORT (default 3001)
 uv run arq app.worker.WorkerSettings   # the worker, in a second terminal
