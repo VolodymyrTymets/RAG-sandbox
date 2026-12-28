@@ -22,7 +22,7 @@ from langchain_core.messages import (
 from langchain_core.messages.utils import count_tokens_approximately
 
 from app.config import Settings
-from app.services.chat.chat_history import StoredTurn
+from app.services.chat.chat_history.chat_memory import StoredTurn
 
 logger = logging.getLogger(__name__)
 

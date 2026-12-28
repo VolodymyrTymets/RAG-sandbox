@@ -12,10 +12,10 @@ from langchain_core.messages import AIMessageChunk, BaseMessage
 
 from app.core.errors import ServiceUnavailableError
 from app.core.health import DEPENDENCY_ERRORS
-from app.services.chat.chat_history import StoredTurn
+from app.graph.memory.summarize.utils.token_budget import PromptBudget
+from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT, build_messages
 from app.services.chat.chat_sources import SourceEntry, list_sources
-from app.services.chat.memory.token_budget import PromptBudget
 from app.services.retrievals.chunks import RetrievedChunk
 from app.services.retrievals.query_rewriting.query_rewriter import (
     QueryRewriter,

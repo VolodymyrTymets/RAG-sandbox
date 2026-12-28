@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from app.services.chat.chat_history import StoredTurn
+from app.services.chat.chat_history.chat_memory import StoredTurn
 
 
 class FakeQueryRewriter:

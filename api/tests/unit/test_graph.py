@@ -20,7 +20,7 @@ from app.core.errors import ServiceUnavailableError
 from app.graph.graph import GraphBuilder, TurnEvent
 from app.graph.state import ChunksEvent, TokenEvent, TurnContext
 from app.services.chat.chat import ChatService
-from app.services.chat.chat_history import StoredTurn
+from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 from app.services.retrievals.chunks import RetrievedChunk
 from app.services.retrievals.corrective.chunk_grader import (

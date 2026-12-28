@@ -16,7 +16,7 @@ from langgraph.graph.state import CompiledStateGraph
 from psycopg_pool import PoolTimeout
 
 from app.core.errors import ServiceUnavailableError
-from app.graph.memory import MemoryNodes
+from app.graph.memory.nodes import MemoryNodes
 from app.graph.nodes import RagNodes
 from app.graph.state import (
     ChunksEvent,
@@ -25,7 +25,7 @@ from app.graph.state import (
     TokenEvent,
     TurnContext,
 )
-from app.services.chat.chat_history import StoredTurn
+from app.services.chat.chat_history.chat_memory import StoredTurn
 
 Conversation = CompiledStateGraph[
     ConversationState, TurnContext, ConversationState, ConversationState

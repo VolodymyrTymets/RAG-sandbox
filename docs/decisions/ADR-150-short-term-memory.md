@@ -6,7 +6,7 @@
 - **Ticket:** RAG-6.12
 
 ## Context
-Until now the chat turn graph (ADR-148) kept nothing between turns. The only memory was a read of the stored turns (`ChatHistoryService.recent_turns`) for the
+Until now the chat turn graph (ADR-148) kept nothing between turns. The only memory was a read of the stored turns (`ChatHistoryService.recent_turns`, today on `ChatTurnsService`) for the
 query rewrite (ADR-139), with a turn count and no limit on size, no summary, and no `num_ctx` set on the model, so a prompt that did not fit was cut from its
 start by Ollama, the rules first, without an error. The maintainer's guide asks for a token budget, trimmed recent messages, a summary of older turns, an explicit
 `num_ctx`, and a thread per conversation with a checkpointer.
@@ -39,6 +39,12 @@ start by Ollama, the rules first, without an error. The maintainer's guide asks 
 - **The checkpoint tables are made by `python -m app.cli --setup-checkpointer`**, which the compose `migrate` service runs after `alembic upgrade head` (ADR-147: the app never
   migrates). Alembic ignores the four tables (`include_name`). The pool and the saver are built in the app's lifespan, which opens the pool without waiting for Postgres, so the app
   boots with it down. With no `DATABASE_URL` the saver is in memory.
+- **Only safe types are read back from a checkpoint.** The library's serializer by default imports and calls any type a stored row names; the saver gets
+  `JsonPlusSerializer(allowed_msgpack_modules=None)`, so someone who can write the four tables cannot run code in the API. A new type in `ConversationState`
+  outside the library's safe list has to be named there.
+- **Where the code is** (maintainer review of PR #57): the graph's memory steps are `app/graph/memory/nodes.py`; the summary is `app/graph/memory/summarize/`,
+  with the token budget, the summary writer, the summary tasks and the per-chat locks in its `utils/`. So `ChatService` and `QueryRewriter` import the
+  budget from `app/graph/`. The stored chats are `app/services/chat/chat_history/`: `ChatHistoryService`, `ChatTurnsService` (which extends it) and `ChatMemory`.
 - **Failures.** A checkpoint store that is down before the first token is a 503 and no byte of the stream; after the last token it is an `error` event and the turn is not stored.
   The log names the class of the error, never the question, the answer or the connection string.
 - **Dependencies (approved under C2):** `langgraph-checkpoint-postgres` 3.3.0 (MIT) and `psycopg[binary,pool]` (psycopg 3.3.11, psycopg-binary, psycopg-pool 3.3.4), beside asyncpg, which
@@ -60,7 +66,8 @@ start by Ollama, the rules first, without an error. The maintainer's guide asks 
 - The default path now does `count_turns` and one checkpoint read and one write each turn, even with the rewrite off; the rewrite is off by default (ADR-140), so the visible effect of
   the memory needs `CHAT_QUERY_REWRITE=true`, and the summary is written only then. Flipping that default is a new baseline of its own.
 - The checkpoint tables hold a second copy of every question and answer, outside the soft delete of `chat_messages` and with no expiry, as Langfuse does (ADR-132). Nothing deletes
-  checkpoints: one per turn with `durability="exit"`. Deleting a chat leaves its checkpoints.
+  checkpoints: one per turn with `durability="exit"`. Deleting a chat leaves its checkpoints. A turn
+  that fails or is abandoned can still write a checkpoint: for a new chat it is a thread with the question and no `chat_sessions` row, so a clean-up by chat would miss it.
 - A turn older than `CHAT_REWRITE_HISTORY_TURNS` and under `CHAT_SUMMARY_ABOVE` tokens is in neither the rewrite nor the summary until a batch is written.
 - Locks and the task set are per process: a second API process would need a lock in Postgres.
 - Memory cost (P4): no model is added; the summary call is `qwen3:8b` already loaded, and `ollama ps` shows only `qwen3:8b` and `bge-m3` during it.

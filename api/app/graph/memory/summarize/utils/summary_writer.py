@@ -20,7 +20,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.config import Settings
 from app.core.llm import create_chat_model
-from app.services.chat.chat_history import StoredTurn
+from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.retrievals.query_rewriting.query_rewriter import QueryRewriter
 
 logger = logging.getLogger(__name__)

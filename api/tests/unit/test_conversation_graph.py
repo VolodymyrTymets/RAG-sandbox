@@ -16,10 +16,10 @@ from utils.turn_memory import FakeTurnMemory
 
 from app.core.errors import ServiceUnavailableError
 from app.graph.graph import Conversation, GraphBuilder
-from app.graph.memory import MEMORY_TURNS
+from app.graph.memory.nodes import MEMORY_TURNS
 from app.graph.state import TokenEvent, TurnContext
 from app.services.chat.chat import ChatService
-from app.services.chat.chat_history import StoredTurn
+from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 from app.services.retrievals.chunks import RetrievedChunk
 

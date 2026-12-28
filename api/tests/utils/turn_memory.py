@@ -1,6 +1,6 @@
 """A `TurnMemory` over a list, for the conversation graph. Task: RAG-6.12."""
 
-from app.services.chat.chat_history import StoredTurn
+from app.services.chat.chat_history.chat_memory import StoredTurn
 
 
 class FakeTurnMemory:

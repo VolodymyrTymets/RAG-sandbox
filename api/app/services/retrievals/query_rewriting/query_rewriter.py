@@ -21,9 +21,9 @@ from pydantic import BaseModel, ValidationError
 
 from app.config import Settings
 from app.core.llm import create_chat_model
+from app.graph.memory.summarize.utils.token_budget import PromptBudget
 from app.schemas.chat.chat import MAX_QUESTION_LENGTH
-from app.services.chat.chat_history import StoredTurn
-from app.services.chat.memory.token_budget import PromptBudget
+from app.services.chat.chat_history.chat_memory import StoredTurn
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +82,7 @@ class QueryRewriter:
     ) -> None:
         self._model = model
         self._history_turns = history_turns
-        # RAG-6.12: with a budget the turns are trimmed to fit `num_ctx`; without one (tests, the multi-turn eval) every turn of the last N is given.
+        # RAG-6.12: with a budget the turns are trimmed to fit `num_ctx`; without one (tests) every turn of the last N is given.
         self._budget = budget
 
     @classmethod

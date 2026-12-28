@@ -13,7 +13,7 @@ from utils.eval.reviewing import (
 )
 
 from app.schemas.eval.multi_turn_dataset import MultiTurnCase
-from app.services.chat.chat_history import StoredTurn
+from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.eval.multi_turn_scorer import (
     MultiTurnReporter,
     MultiTurnScorer,

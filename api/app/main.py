@@ -26,7 +26,9 @@ from app.core.rerank import RerankerClient, create_reranker
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.tracing import ChatTracer, create_tracer
 from app.graph.graph import GraphBuilder
-from app.graph.memory import ThreadSummarizer
+from app.graph.memory.summarize.summarizer import ThreadSummarizer
+from app.graph.memory.summarize.utils.summary_tasks import SummaryTasks
+from app.graph.memory.summarize.utils.thread_locks import ThreadLocks
 from app.routers import (
     account,
     account_profile,
@@ -37,8 +39,6 @@ from app.routers import (
     health,
     search,
 )
-from app.services.chat.memory.summary_tasks import SummaryTasks
-from app.services.chat.memory.thread_locks import ThreadLocks
 from app.services.retrievals.corrective.chunk_grader import ChunkGrader
 from app.services.retrievals.corrective.query_reformulator import QueryReformulator
 from app.services.retrievals.graph_rag.planning import GraphRag

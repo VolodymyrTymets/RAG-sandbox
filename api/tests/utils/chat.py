@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator, Sequence
 from langchain_core.messages import AIMessageChunk, BaseMessage
 
 from app.core.errors import NotFoundError
-from app.services.chat.chat_history import ChatMemory, StoredTurn
+from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.retrievals.chunks import RetrievedChunk
 
 NEW_SESSION_ID = "chat-1"
@@ -30,7 +30,7 @@ class FakeRetriever:
 
 
 class FakeHistory:
-    """`ChatHistoryService` as the stream uses it: remembers what was stored; `error` makes storing fail."""
+    """`ChatHistoryService` and `ChatTurnsService` as the chat routes use them: remembers what was stored; `error` makes storing fail."""
 
     def __init__(
         self, sessions: tuple[str, ...] = (), error: Exception | None = None
@@ -58,10 +58,6 @@ class FakeHistory:
     async def count_turns(self, account_id: str, session_id: str) -> int:
         self.count_calls.append((account_id, session_id))
         return len(self.earlier) + len(self.turns_of(session_id))
-
-    def memory(self, account_id: str, session_id: str) -> ChatMemory:
-        # The real adapter over this fake: only `count_turns` and `recent_turns` are used.
-        return ChatMemory(self, account_id, session_id)
 
     def turns_of(self, session_id: str) -> list[StoredTurn]:
         """The turns stored through `record_turn` for this chat, as the real service would read them back."""
