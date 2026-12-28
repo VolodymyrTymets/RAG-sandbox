@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from langgraph.store.base import SearchItem
+from langgraph.store.base import Item, SearchItem
 from langgraph.store.memory import InMemoryStore
 
 from app.core.memory_store import EMBEDDING_DIMENSIONS
@@ -37,4 +37,13 @@ class FailingStore(InMemoryStore):
         offset: int = 0,
         refresh_ttl: bool | None = None,
     ) -> list[SearchItem]:
+        raise self._error
+
+    async def aget(
+        self,
+        namespace: tuple[str, ...],
+        key: str,
+        *,
+        refresh_ttl: bool | None = None,
+    ) -> Item | None:
         raise self._error

@@ -37,6 +37,17 @@ class Memory:
     text: str
     updated_at: datetime
 
+    @staticmethod
+    def from_item(item: Item, text_limit: int) -> Memory | None:
+        """The item as a memory (one line, cut to `text_limit`), or `None` when it holds no text: a row another writer made is not trusted to have the shape."""
+        text = item.value.get("text")
+        if not isinstance(text, str):
+            return None
+        one_line = " ".join(text.split())[:text_limit]
+        if not one_line:
+            return None
+        return Memory(item.key, one_line, item.updated_at)
+
 
 class MemoryRecalling(Protocol):
     """What the turn graph needs of the recall; tests pass a fake with the same method."""
@@ -49,16 +60,6 @@ class MemoryRecall:
         self._store = store
         self._limit = limit
         self._text_limit = text_limit
-
-    def _memory(self, item: Item) -> Memory | None:
-        """The item as a memory, or `None` when it holds no text: a row another writer made is not trusted to have the shape."""
-        text = item.value.get("text")
-        if not isinstance(text, str):
-            return None
-        one_line = " ".join(text.split())[: self._text_limit]
-        if not one_line:
-            return None
-        return Memory(item.key, one_line, item.updated_at)
 
     async def recall(self, account_id: str, query: str) -> list[Memory]:
         """The `limit` memories of this account nearest to `query`, nearest first; none when it has none.
@@ -73,7 +74,7 @@ class MemoryRecall:
         except STORE_ERRORS as error:
             logger.warning("the memory store does not answer: %s", type(error).__name__)
             raise ServiceUnavailableError from error
-        found = (self._memory(item) for item in items)
+        found = (Memory.from_item(item, self._text_limit) for item in items)
         return [memory for memory in found if memory is not None]
 
 

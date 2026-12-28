@@ -39,6 +39,7 @@ from app.routers import (
     chat,
     files,
     health,
+    memories,
     search,
 )
 from app.services.chat.turn_publisher import TurnPublisher
@@ -53,7 +54,17 @@ from app.services.retrievals.self_query.extractor import SectionExtractor
 API_PREFIX = "/api/v1"
 
 # The one list of feature routers: the include loop in create_app and the layout test read it.
-ROUTERS = (account, account_profile, account_role, auth, chat, files, health, search)
+ROUTERS = (
+    account,
+    account_profile,
+    account_role,
+    auth,
+    chat,
+    files,
+    health,
+    memories,
+    search,
+)
 
 # One tag per feature router, in the order of the docs. Declared here so /docs lists
 # every module even while its router has no route yet.
@@ -65,6 +76,10 @@ TAGS = [
     {"name": "chat", "description": "Ask a question, get the answer streamed."},
     {"name": "files", "description": "File upload and download."},
     {"name": "health", "description": "State of the service and its dependencies."},
+    {
+        "name": "memories",
+        "description": "What the chat remembers about the caller: list and delete.",
+    },
     {
         "name": "search",
         "description": "Find the chunks of the docs nearest to a question.",

@@ -109,3 +109,23 @@ Wrong in v4: d03 (a decision, nothing stored), d10 (stored with its health fact)
 - The test rows (the memory, the chat) were removed or flagged deleted afterwards.
 
 Not measured here: the extractor's time under load, and the memory service's peak memory during an extraction (the idle figure above only).
+
+## R5: the list and delete routes
+
+Gates: ruff, format and mypy clean; `pytest -m "not e2e and not redis"` gave 2782 passed. New tests: `test_http_memories.py` (12: own list newest first, no other account's memory, paging and `sort=updated_at:asc`, 422 for a sort field, a direction or a search the route does not support, delete is 204 and then 404, another account's key is 404 and the memory stays, 401 without a token, 401 for a deleted account on both routes, a 101-character key is 422), `test_db_memory_isolation.py` (two accounts on the real store: list, recall and delete reach only their own; after a delete no row stays in `store_vectors`) and `test_memory_manager.py` (a store that is down is a 503 on both routes and the log names the class only). `api/openapi.json` was regenerated with `--export-openapi`; `test_export_openapi_check_still_passes_on_the_committed_file` passes.
+
+**Executed on the real API** (compose `api`, sign-in of the seeded `client+d1` and `client+d2`, memories written to the real store; script `seed_and_call.py` in the scratchpad):
+
+| Call | Result |
+|------|--------|
+| `GET /memories` and `DELETE /memories/r5-a1` without a token | 401, 401 |
+| A lists | 200, `total` 2, newest first (`r5-a2`, `r5-a1`), items `{key, text, updated_at}` |
+| B lists | 200, `total` 1, only `r5-b1` |
+| A, `limit=1&offset=1` | 200, `r5-a1`, `total` 2 |
+| `sort=text`, `search=x` | 422, 422 |
+| B deletes A's `r5-a1` | 404 `NOT_FOUND`, body `{"error": {"code": "NOT_FOUND", ...}}` |
+| A deletes `r5-a1` | 204 |
+| A deletes it again | 404 |
+| Lists after | A: `r5-a2`; B: `r5-b1` (untouched) |
+
+The two remaining test memories were deleted through the same route afterwards (204, 204).

@@ -37,6 +37,7 @@ from app.services.auth.tokens import TokenService
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history.chat_history_service import ChatHistoryService
 from app.services.chat.chat_history.chat_turns_service import ChatTurnsService
+from app.services.chat.long_term_memory.memory_manager import MemoryManager
 from app.services.chat.long_term_memory.memory_recall import (
     MemoryRecall,
     MemoryRecalling,
@@ -164,6 +165,17 @@ def get_memory_recall(
     return MemoryRecall(
         request.app.state.memory_store,
         settings.memory_recall_limit,
+        settings.memory_text_limit,
+    )
+
+
+def get_memory_manager(
+    request: Request, settings: Annotated[Settings, Depends(app_settings)]
+) -> MemoryManager:
+    """The reader and deleter of a user's memories over the store built in the lifespan (RAG-6.13, ADR-151)."""
+    return MemoryManager(
+        request.app.state.memory_store,
+        settings.memory_max_per_user,
         settings.memory_text_limit,
     )
 
