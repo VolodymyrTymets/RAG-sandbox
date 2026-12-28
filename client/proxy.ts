@@ -31,7 +31,7 @@ const refresh = createRefresher(async (refreshToken) => {
 function route(request: NextRequest, forwardCookies: boolean): NextResponse {
   const signedIn = request.cookies.has(ACCESS_COOKIE);
   const { pathname } = request.nextUrl;
-  if (pathname === "/" && !signedIn && request.method === "GET") {
+  if ((pathname === "/" || pathname === "/memories") && !signedIn && request.method === "GET") {
     return NextResponse.redirect(new URL("/sign-in", request.url));
   }
   if (pathname === "/sign-in" && signedIn) {
@@ -88,5 +88,5 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
 // /session/expired is left out on purpose: it must run while a bad cookie is still present.
 export const config = {
-  matcher: ["/", "/sign-in", "/api/chat/:path*"],
+  matcher: ["/", "/memories", "/sign-in", "/api/chat/:path*"],
 };

@@ -136,3 +136,23 @@ Blocking: one text the embedding model always refuses would have looped the cons
 Gates after the fixes: ruff, format and mypy clean; `pytest -m "not e2e and not redis"` 2811 passed before the OpenAPI file was regenerated for the key pattern, and the two OpenAPI tests pass after it. Real service rebuilt and run again: a seeded turn gave "1 memories added" (and the memory in `store`), an event with `seq` 9223372036854775808 was logged as invalid, skipped and committed. The test memory and chat were removed or flagged afterwards.
 
 Not run: the real refusal path of the embedding model (a text bge-m3 answers with an error); it is covered with fakes only.
+
+## R6: the client page (PR B)
+Read first: `client/AGENTS.md` and the Next docs "Mutating Data" and `revalidatePath` in `client/node_modules/next/dist/docs/` (a Server Function is reachable by a direct POST, so it checks the session itself; forms in a Server Component work without JavaScript).
+
+Gates: `pnpm --dir client lint` clean, `pnpm --dir client exec tsc --noEmit` clean, `pnpm --dir client test` 89 passed (`lib/memories.test.ts` is new: parsing, refusals, the key check, the UTC date), `pnpm --dir client build` succeeds and lists `/memories`.
+
+**Executed** (`next dev` on port 3100 against the real API on 3001, two seeded accounts, script `check_page.py` in the scratchpad; the page was fetched and its form posted as a browser without JavaScript does):
+
+| Request | Result |
+|---------|--------|
+| `GET /memories`, no cookies | 307 to `/sign-in` |
+| `GET /memories` with the access cookie, two memories seeded | 200, both listed; a memory holding `<b>bold</b> & [link](http://x.example)` is shown as that text (escaped in the HTML, no `<b>`) |
+| the form's own action (`$ACTION_ID_...` and `key`) posted | 200; the page then lists one memory, and the API lists one (the deleted key is gone) |
+| `GET /memories` with only a refresh cookie | 200, `Set-Cookie` for `rag_access` and `rag_refresh` (the proxy renewed the session) |
+| `GET /memories` with a garbage access cookie | the page streams a redirect to `/session/expired`, as the chat page does |
+| the action posted with no cookie | 303 redirect, nothing deleted |
+
+The two rows seeded by the script were deleted through the API route afterwards.
+
+**Not verified here:** the look of the page, the empty state and the delete button in a browser. The browser tool is not in `docs/AGENT_TOOLING.md` (G1) and the page shows recorded user data, so the maintainer opens `/memories` and attaches screenshots: the list, a delete, the empty state and the failure notice.
