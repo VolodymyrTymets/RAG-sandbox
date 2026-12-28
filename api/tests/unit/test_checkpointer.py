@@ -1,7 +1,10 @@
 """The checkpointer's pool and saver, and the Alembic filter that leaves its tables alone. No database. Task: RAG-6.12 (ADR-150)."""
 
+from dataclasses import dataclass
+
 import pytest
 from alembic.runtime.environment import NameFilterType
+from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
@@ -98,6 +101,30 @@ def test_the_pool_is_built_closed_so_nothing_connects_at_startup() -> None:
 
 async def test_with_no_pool_the_state_is_kept_in_memory() -> None:
     assert isinstance(await open_checkpointer(None), InMemorySaver)
+
+
+@dataclass
+class NotASafeType:
+    """A type a stored row could name; reading it back would import and call it."""
+
+    value: str
+
+
+async def test_the_postgres_saver_reads_back_messages_and_no_other_type() -> None:
+    pool = create_checkpoint_pool(
+        Settings(database_url="postgresql+asyncpg://u:p@nowhere.invalid/db")
+    )
+    assert pool is not None
+    saver = await open_checkpointer(pool)
+    try:
+        serde = saver.serde
+        messages = [HumanMessage("q"), AIMessage("a"), RemoveMessage(id="1")]
+
+        assert serde.loads_typed(serde.dumps_typed(messages)) == messages
+        read = serde.loads_typed(serde.dumps_typed(NotASafeType("x")))
+        assert not isinstance(read, NotASafeType)
+    finally:
+        await pool.close()
 
 
 async def test_a_pool_to_a_dead_host_opens_without_waiting_and_gives_a_postgres_saver() -> (

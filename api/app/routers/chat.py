@@ -6,7 +6,8 @@ failure it can report, the model being down, as an `error` event. A complete ans
 `done` (ADR-122): only the whole answer says whether it used any.
 
 The turn is stored before `sources` and `done` (ADR-124), so a stream that ends with `done` has been saved, and one
-that ends with `error` or is abandoned has stored nothing.
+that ends with `error` or is abandoned has stored nothing in the chat tables. Its checkpoint may still be written (RAG-6.12): `load` rebuilds a state
+that disagrees with the tables, and a failed new chat leaves a thread with no chat (ADR-150).
 
 Each turn is traced (RAG-5.5). The trace starts with retrieval, so a request refused before it (401, 404, 422) leaves
 none, and `get_turn_trace` ends it on every path: it is a dependency, whose exit runs after the last byte of the stream.

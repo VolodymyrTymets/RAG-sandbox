@@ -13,6 +13,7 @@ from alembic.runtime.environment import NameFilterParentNames, NameFilterType
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from psycopg import AsyncConnection
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import AsyncConnectionPool, PoolTimeout
@@ -93,7 +94,11 @@ async def open_checkpointer(
     if pool is None:
         return InMemorySaver()
     await pool.open(wait=False)
-    return AsyncPostgresSaver(pool)
+    # The library's default imports and calls whatever a stored row names, so a writer of these tables could run code here. `None` allows only its
+    # built-in safe types, which hold everything `ConversationState` keeps: strings, numbers, booleans and LangChain messages.
+    return AsyncPostgresSaver(
+        pool, serde=JsonPlusSerializer(allowed_msgpack_modules=None)
+    )
 
 
 async def setup_checkpoint_tables(settings: Settings) -> None:

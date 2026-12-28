@@ -82,7 +82,7 @@ class QueryRewriter:
     ) -> None:
         self._model = model
         self._history_turns = history_turns
-        # RAG-6.12: with a budget the turns are trimmed to fit `num_ctx`; without one (tests, the multi-turn eval) every turn of the last N is given.
+        # RAG-6.12: with a budget the turns are trimmed to fit `num_ctx`; without one (tests) every turn of the last N is given.
         self._budget = budget
 
     @classmethod
