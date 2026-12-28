@@ -156,3 +156,10 @@ Gates: `pnpm --dir client lint` clean, `pnpm --dir client exec tsc --noEmit` cle
 The two rows seeded by the script were deleted through the API route afterwards.
 
 **Not verified here:** the look of the page, the empty state and the delete button in a browser. The browser tool is not in `docs/AGENT_TOOLING.md` (G1) and the page shows recorded user data, so the maintainer opens `/memories` and attaches screenshots: the list, a delete, the empty state and the failure notice.
+
+## R7: recall and remember in Langfuse (PR B)
+Gates (from the repo root): `ruff check .` passed, `ruff format` left 495 files unchanged, `mypy` no issues in 491 files, `pytest -m "not e2e and not redis"` 2824 passed (before the last lint fix; the five affected files were rerun after it: 65 passed). New tests: `tests/unit/test_turn_trace.py` (recall held until the trace starts; none means a trace as before, AC3), four in `test_tracing.py` (the `recall` span, the `memory-extract` and `write` spans, an early end with a note, the no-op tracer) and four in `test_turn_consumer.py` (a handled turn, a garbled turn, a dead model, an invalid event not traced). Existing test fakes gained the new report (`FakeTrace`, the two observers of `test_graph.py`).
+
+**Executed:** the real `TraceObserver` and `LangfuseTracer` with the SDK's in-memory exporter (scratchpad `run_trace.py`), a recall reported, a 50 ms wait standing for the rewrite, then the first search. Spans: `chat`, `retrieval` (started after the wait, so its time still excludes the rewrite), `recall` (child of `chat`, output the memory, `duration_ms` 123 in its metadata).
+
+**Not verified:** the two traces in the Langfuse UI against a real chat and a real `memory` turn (needs the tracing profile, about 3 GiB, beside the stack): the maintainer reads one `chat` trace with a `recall` step and one `memory-extract` trace and attaches screenshots. The `recall` span is a child of `chat` that starts when the trace starts; the SDK cannot back-date it, so its real time is in `duration_ms`.

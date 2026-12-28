@@ -2,8 +2,9 @@
 
 from collections.abc import Sequence
 
-from app.core.tracing import ChatTrace, TracedChunk
+from app.core.tracing import ChatTrace, TracedChunk, TracedMemory
 from app.services.chat.chat import ChatService
+from app.services.chat.long_term_memory.memory_recall import Memory
 from app.services.chat.tracing.turn_trace import TurnTrace
 from app.services.retrievals.chunks import RetrievedChunk
 
@@ -20,6 +21,8 @@ class TraceObserver:
         self._session_id: str | None = None
         self._begun = False
         self._trace: ChatTrace | None = None
+        # Found before the trace starts (it starts with the first search, after the rewrite, ADR-139): held until it does.
+        self._recalled: tuple[tuple[TracedMemory, ...], float] | None = None
 
     def begin(self, question: str, account_id: str, session_id: str | None) -> None:
         """Says whose turn this is, once the request is read; nothing is traced before the first search."""
@@ -41,10 +44,18 @@ class TraceObserver:
             self._trace = self._traced.start(
                 self._question, self._account_id, self._session_id
             )
+            if self._recalled is not None:
+                self._trace.recalled(*self._recalled)
         return self._trace
 
     def searching(self) -> None:
         _ = self.trace
+
+    def recalled(self, memories: Sequence[Memory], seconds: float) -> None:
+        self._recalled = (
+            tuple(TracedMemory(memory.key, memory.text) for memory in memories),
+            seconds,
+        )
 
     def retrieved(self, chunks: Sequence[RetrievedChunk], attempts: int) -> None:
         self.trace.retrieved(

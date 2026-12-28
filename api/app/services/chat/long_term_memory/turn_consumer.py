@@ -19,6 +19,13 @@ from app.core.errors import ServiceUnavailableError
 from app.core.events import ConsumedEvent, EventConsumer
 from app.core.health import DEPENDENCY_ERRORS
 from app.core.memory_store import MemoryStoreUnavailableError
+from app.core.tracing import (
+    ChatTracer,
+    MemoryTrace,
+    NoopTracer,
+    TracedMemory,
+    TracedOperation,
+)
 from app.schemas.chat.turn_events import ChatTurnCompleted
 from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.chat.long_term_memory.memory_extractor import (
@@ -75,7 +82,9 @@ class TurnConsumerService:
         writer: MemoryWriter,
         *,
         poll_seconds: float,
+        tracer: ChatTracer | None = None,
     ) -> None:
+        self._tracer: ChatTracer = tracer or NoopTracer()
         self._consumer = consumer
         self._turns = turns
         self._recall = recall
@@ -145,6 +154,7 @@ class TurnConsumerService:
 
     async def _handle(self, event: ConsumedEvent) -> int | None:
         """The number of operations applied, or `None` for an event that was skipped (and logged)."""
+        # Nothing is traced for an event that is not a readable turn; the trace starts with the turn, so it always has its question.
         try:
             turn_event = ChatTurnCompleted.model_validate_json(event.value or b"")
         except ValidationError:
@@ -178,6 +188,22 @@ class TurnConsumerService:
                 turn_event.seq,
             )
             return None
+        trace = self._tracer.start_memory_extract(
+            turn.question,
+            account_id=turn_event.account_id,
+            session_id=turn_event.session_id,
+            seq=turn_event.seq,
+        )
+        try:
+            return await self._remember(turn_event, turn, trace)
+        except BaseException:
+            # A dead service stops the run before the commit: the trace says the turn was not finished. Only the first end counts.
+            trace.end("error")
+            raise
+
+    async def _remember(
+        self, turn_event: ChatTurnCompleted, turn: StoredTurn, trace: MemoryTrace
+    ) -> int | None:
         try:
             existing = await self._guarded(
                 lambda: self._recall.recall(turn_event.account_id, turn.question)
@@ -190,6 +216,7 @@ class TurnConsumerService:
                 logger.warning(
                     "skipped turn %d of a chat: no usable plan", turn_event.seq
                 )
+                trace.end("error", "no usable plan")
                 return None
             summary = await self._guarded(
                 lambda: self._writer.apply(
@@ -201,7 +228,15 @@ class TurnConsumerService:
                 "skipped turn %d of a chat: the store or the embedding model refuses its text",
                 turn_event.seq,
             )
+            trace.end("error", "the store or the embedding model refused the text")
             return None
+        trace.written(
+            [TracedMemory(memory.key, memory.text) for memory in existing],
+            [TracedOperation(op.action, op.key, op.text) for op in plan.ops],
+            summary.applied,
+            summary.dropped,
+        )
+        trace.end("ok")
         logger.info(
             "turn %d of a chat: %d memories added, %d updated, %d deleted, %d dropped",
             turn_event.seq,

@@ -33,5 +33,8 @@ A chat answer left no record of which chunks were found, at what distance, what 
 - With Langfuse down the chat answers as before; those traces are lost and the API logs export warnings.
 - The web container must publish a port, so it can reach the internet. Langfuse checks for updates when a signed-in user loads the UI, and no setting was found to turn that off.
 
+## Status note (RAG-6.13, ADR-151)
+Two steps were added without changing the rest: a `recall` observation in the `chat` trace when memories were found, and a `memory-extract` trace per turn handled by the `memory` service. Memory text is traced, as the maintainer decided: it is local (P1), without expiry, and a third copy of what the user said.
+
 ## Revisit when
 The machine cannot hold it beside an eval run, traces need to expire, or a second request type is worth tracing.

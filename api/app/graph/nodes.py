@@ -9,6 +9,7 @@ A step that cannot reach a model raises `ServiceUnavailableError`, with no fallb
 
 import asyncio
 import logging
+import time
 from contextlib import aclosing
 from typing import Literal
 
@@ -38,11 +39,11 @@ class RagNodes:
             or context.stop.is_set()
         ):
             return {"memories": []}
-        return {
-            "memories": await context.recall.recall(
-                context.account_id, state["question"]
-            )
-        }
+        started = time.perf_counter()
+        memories = await context.recall.recall(context.account_id, state["question"])
+        if memories:
+            context.observer.recalled(memories, time.perf_counter() - started)
+        return {"memories": memories}
 
     @staticmethod
     async def rewrite(state: RAGState, runtime: Runtime[TurnContext]) -> RAGState:

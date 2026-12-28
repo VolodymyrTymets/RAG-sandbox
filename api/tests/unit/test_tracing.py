@@ -19,6 +19,8 @@ from app.core.tracing import (
     NoopTracer,
     Outcome,
     TracedChunk,
+    TracedMemory,
+    TracedOperation,
     create_tracer,
 )
 
@@ -143,3 +145,80 @@ async def test_close_does_not_wait_for_a_server_that_does_not_answer(
         unblock.set()
 
     assert "unsent traces are lost" in caplog.text
+
+
+async def test_recalled_memories_are_a_step_with_their_own_text_and_time(
+    exporter: InMemorySpanExporter,
+) -> None:
+    tracer = create_tracer(traced_settings(), span_exporter=exporter)
+
+    trace = tracer.start_chat("Q?", account_id="a1", session_id="s1")
+    trace.recalled([TracedMemory("k1", "The user uses Prisma.")], 0.25)
+    trace.retrieved([CHUNK], 1)
+    trace.end("A.", "ok")
+    await tracer.close()
+
+    spans = by_name(exporter.get_finished_spans())
+    assert sorted(spans) == ["chat", "recall", "retrieval"]
+    recall = spans["recall"]
+    assert recall.parent is not None
+    assert spans["chat"].context is not None
+    assert recall.parent.span_id == spans["chat"].context.span_id
+    assert json.loads(str(attribute(recall, "output"))) == [
+        {"key": "k1", "text": "The user uses Prisma."}
+    ]
+    assert json.loads(str(attribute(recall, "metadata.count"))) == 1
+    assert json.loads(str(attribute(recall, "metadata.duration_ms"))) == 250
+
+
+async def test_a_memory_extract_is_one_trace_with_a_write_step(
+    exporter: InMemorySpanExporter,
+) -> None:
+    tracer = create_tracer(traced_settings(), span_exporter=exporter)
+
+    trace = tracer.start_memory_extract("Q?", account_id="a1", session_id="s1", seq=4)
+    trace.written(
+        [TracedMemory("k1", "The user uses Prisma.")],
+        [TracedOperation("add", None, "The user prefers short answers.")],
+        1,
+        0,
+    )
+    trace.end("ok")
+    trace.end("error")
+    await tracer.close()
+
+    spans = by_name(exporter.get_finished_spans())
+    assert sorted(spans) == ["memory-extract", "write"]
+    root, write = spans["memory-extract"], spans["write"]
+    assert root.context is not None and write.parent is not None
+    assert write.parent.span_id == root.context.span_id
+    assert attribute(root, "input") == "Q?"
+    assert json.loads(str(attribute(root, "metadata.seq"))) == 4
+    assert attribute(root, "level") is None
+    assert json.loads(str(attribute(write, "output"))) == [
+        {"action": "add", "key": None, "text": "The user prefers short answers."}
+    ]
+    assert json.loads(str(attribute(write, "metadata.applied"))) == 1
+
+
+async def test_a_memory_extract_that_ends_early_says_why(
+    exporter: InMemorySpanExporter,
+) -> None:
+    tracer = create_tracer(traced_settings(), span_exporter=exporter)
+
+    trace = tracer.start_memory_extract("Q?", account_id="a1", session_id="s1", seq=2)
+    trace.end("error", "no usable plan")
+    await tracer.close()
+
+    (root,) = exporter.get_finished_spans()
+    assert attribute(root, "level") == "ERROR"
+    assert json.loads(str(attribute(root, "metadata.note"))) == "no usable plan"
+
+
+async def test_without_settings_the_memory_trace_does_nothing() -> None:
+    trace = NoopTracer().start_memory_extract(
+        "Q?", account_id="a1", session_id="s1", seq=1
+    )
+
+    trace.written([], [], 0, 0)
+    trace.end("ok")

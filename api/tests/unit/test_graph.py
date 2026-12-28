@@ -22,6 +22,7 @@ from app.graph.state import ChunksEvent, TokenEvent, TurnContext
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
+from app.services.chat.long_term_memory.memory_recall import Memory
 from app.services.retrievals.chunks import RetrievedChunk
 from app.services.retrievals.corrective.chunk_grader import (
     ChunkGrader,
@@ -47,6 +48,9 @@ class SignalObserver:
     def searching(self) -> None:
         return None
 
+    def recalled(self, memories: Sequence[Memory], seconds: float) -> None:
+        return None
+
     def retrieved(self, chunks: Sequence[RetrievedChunk], attempts: int) -> None:
         return None
 
@@ -60,6 +64,9 @@ class RecordingObserver:
 
     def searching(self) -> None:
         self.calls.append("searching")
+
+    def recalled(self, memories: Sequence[Memory], seconds: float) -> None:
+        self.calls.append(f"recalled:{len(memories)}")
 
     def retrieved(self, chunks: Sequence[RetrievedChunk], attempts: int) -> None:
         self.calls.append(f"retrieved:{len(chunks)}:{attempts}")

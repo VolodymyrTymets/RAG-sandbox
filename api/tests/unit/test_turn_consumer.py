@@ -11,6 +11,7 @@ from ollama import ResponseError
 from utils.events import FakeEventConsumer
 from utils.memory_recall import FakeMemoryRecall, memory_of
 from utils.memory_store import FailingStore, new_store
+from utils.tracing import FakeTracer
 
 from app.core.errors import ServiceUnavailableError
 from app.core.events import ConsumedEvent
@@ -98,6 +99,7 @@ class Harness:
         extractor: FakeExtractor | None = None,
         recall: FakeMemoryRecall | None = None,
         writer_store: BaseStore | None = None,
+        tracer: FakeTracer | None = None,
     ) -> None:
         self.bus = FakeEventConsumer(events)
         self.turns = turns or FakeTurns()
@@ -111,6 +113,7 @@ class Harness:
             self.extractor,
             MemoryWriter(writer_store or self.store, 100, 300),
             poll_seconds=0,
+            tracer=tracer,
         )
 
     async def run(self) -> TurnSummary:
@@ -366,3 +369,63 @@ async def test_the_writer_refused_by_the_model_is_retried_and_a_probe_decides() 
 
     # The store refuses every call, but the probe goes through the recall (a fake that works): the turn is skipped, not the run stopped.
     assert (summary.skipped, len(harness.bus.commits)) == (1, 1)
+
+
+async def test_a_handled_turn_is_traced_with_what_was_found_and_proposed() -> None:
+    tracer = FakeTracer()
+    near = [memory_of("The user uses Prisma.")]
+    harness = Harness([event_of()], recall=FakeMemoryRecall(near), tracer=tracer)
+
+    await harness.run()
+
+    (trace,) = tracer.memory_traces
+    assert (trace.question, trace.session_id, trace.seq) == (TURN.question, CHAT, 2)
+    assert [memory.text for memory in trace.found or []] == ["The user uses Prisma."]
+    assert [(op.action, op.text) for op in trace.operations or []] == [
+        ("add", "The user uses NestJS 11.")
+    ]
+    assert (trace.applied, trace.dropped, trace.outcome) == (1, 0, "ok")
+
+
+async def test_a_turn_the_model_garbles_is_traced_as_ended_with_a_note() -> None:
+    tracer = FakeTracer()
+    harness = Harness(
+        [event_of()],
+        extractor=FakeExtractor(error=MemoryExtractionSkipped()),
+        tracer=tracer,
+    )
+
+    await harness.run()
+
+    (trace,) = tracer.memory_traces
+    assert (trace.outcome, trace.note, trace.operations) == (
+        "error",
+        "no usable plan",
+        None,
+    )
+
+
+async def test_a_model_that_is_down_ends_the_trace_before_the_run_stops() -> None:
+    tracer = FakeTracer()
+    harness = Harness(
+        [event_of()],
+        extractor=FakeExtractor(error=MemoryExtractionUnavailable("ConnectError")),
+        tracer=tracer,
+    )
+
+    with pytest.raises(MemoryExtractionUnavailable):
+        await harness.run()
+
+    (trace,) = tracer.memory_traces
+    assert trace.outcome == "error"
+
+
+async def test_an_event_that_is_not_a_turn_is_not_traced() -> None:
+    tracer = FakeTracer()
+    harness = Harness(
+        [ConsumedEvent("chat.turn.completed", 0, 0, b"k", b"not json")], tracer=tracer
+    )
+
+    await harness.run()
+
+    assert tracer.memory_traces == []

@@ -88,6 +88,9 @@ class TurnObserver(Protocol):
     def searching(self) -> None:
         """The first search is about to start: after the rewrite, so the `retrieval` step excludes it (ADR-139)."""
 
+    def recalled(self, memories: Sequence[Memory], seconds: float) -> None:
+        """The user's memories found before the rewrite (RAG-6.13), and how long it took: reported only when there are some, so a turn with none is traced as before."""
+
     def retrieved(self, chunks: Sequence[RetrievedChunk], attempts: int) -> None:
         """The searches are over: these chunks go to the answer, after this many searches."""
 
@@ -109,6 +112,9 @@ class QuietObserver:
     """The observer that watches nothing: for a caller with no trace (the eval)."""
 
     def searching(self) -> None:
+        return None
+
+    def recalled(self, memories: Sequence[Memory], seconds: float) -> None:
         return None
 
     def retrieved(self, chunks: Sequence[RetrievedChunk], attempts: int) -> None:
