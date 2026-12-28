@@ -83,6 +83,14 @@ Pattern followed: the checkpointer of 6.12 for the store (`api/app/core/checkpoi
 - [ ] docs/ARCHITECTURE.md ("Where data truth lives", boot flow, chat flow, boundary rows for the store, the topic, the extractor; layout), docs/DOMAIN_GLOSSARY.md (Long-term memory, Memory, Recall, Remember, Memory extractor, Memory namespace, Turn event), docs/RUNBOOK.md (`--setup-memory-store`, the `memory` service, deleting memories), docs/EVALUATION.md (not measured; the eval has no memories), `api/README.md`, `.claude/rules/api-project-structure.md`, status notes in ADR-150 and ADR-115/118 if the consumer pattern changes
 - [ ] `api/openapi.json` regenerated
 
+## Gate notes (analyze PASS, 2026-12-28), to be done in the named requirement
+- R1: `alembic_include_name` lives in `api/app/core/checkpointer.py` (change it there; `tests/unit/test_checkpointer.py` follows); a unit test per new CLI command, as `test_cli_setup_checkpointer.py`.
+- R3: the `record_turn` return type also changes `tests/integration/db/test_db_chat_history_service.py` and `test_db_conversation_graph.py`; the send task set gets a label for its log line, waits a bounded time for sends before cancelling at shutdown, and ADR-151 states that a cut send loses that turn's extraction.
+- R4: the retry, probe, then skip-or-exit-1 rule also covers bge-m3 inside the store (the nearest-memories search and every write), each with a test.
+- R5: the list reads the namespace with a limit of at least `MEMORY_MAX_PER_USER`, takes `total` from that and slices in the service; an unknown `sort` is a 422, `search` is not supported (422); tests for `total`, `offset` and `sort`.
+- R6: the Server Action goes in `client/app/actions/memories.ts`, beside `auth.ts`.
+- The maintainer re-confirms the plan text (the setup path, add keys) at the R0 checkpoint, with the index kind.
+
 ## Risks
 | Risk | Impact | Cheapest way to find out early |
 |------|--------|-------------------------------|
