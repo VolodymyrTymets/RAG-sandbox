@@ -40,7 +40,7 @@ def test_every_module_in_these_packages_imports(module: str) -> None:
     assert importlib.import_module(module).__name__ == module
 
 
-def test_the_graph_package_holds_exactly_its_four_modules_and_each_imports() -> None:
+def test_the_graph_package_holds_exactly_its_four_entries_and_each_imports() -> None:
     """`app.graph` is not split by feature, so `TOP_LEVEL_MODULES` does not describe it (ADR-148)."""
     graph = importlib.import_module("app.graph")
     names = {entry.name for entry in pkgutil.iter_modules(graph.__path__)}
@@ -54,3 +54,24 @@ def test_the_graph_package_holds_exactly_its_four_modules_and_each_imports() -> 
         "app.graph.nodes",
         "app.graph.state",
     ]
+
+
+def test_the_memory_package_holds_its_nodes_and_the_summary() -> None:
+    names = [
+        info.name
+        for info in pkgutil.walk_packages(
+            importlib.import_module("app.graph.memory").__path__, "app.graph.memory."
+        )
+    ]
+
+    assert sorted(names) == [
+        "app.graph.memory.nodes",
+        "app.graph.memory.summarize",
+        "app.graph.memory.summarize.summarizer",
+        "app.graph.memory.summarize.utils",
+        "app.graph.memory.summarize.utils.summary_tasks",
+        "app.graph.memory.summarize.utils.summary_writer",
+        "app.graph.memory.summarize.utils.thread_locks",
+        "app.graph.memory.summarize.utils.token_budget",
+    ]
+    assert [importlib.import_module(name).__name__ for name in names] == names

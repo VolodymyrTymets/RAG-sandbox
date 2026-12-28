@@ -13,13 +13,13 @@ from utils.turn_memory import FakeTurnMemory
 
 from app.config import Settings
 from app.graph.graph import Conversation, GraphBuilder
-from app.graph.memory import ThreadSummarizer
+from app.graph.memory.summarize.summarizer import ThreadSummarizer
+from app.graph.memory.summarize.utils.summary_writer import SummaryUnavailable
+from app.graph.memory.summarize.utils.thread_locks import ThreadLocks
+from app.graph.memory.summarize.utils.token_budget import PromptBudget
 from app.graph.state import TokenEvent, TurnContext
 from app.services.chat.chat import ChatService
-from app.services.chat.chat_history import StoredTurn
-from app.services.chat.memory.summary_writer import SummaryUnavailable
-from app.services.chat.memory.thread_locks import ThreadLocks
-from app.services.chat.memory.token_budget import PromptBudget
+from app.services.chat.chat_history.chat_memory import StoredTurn
 
 THREAD = "chat-1"
 BUDGET = PromptBudget(

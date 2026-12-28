@@ -24,7 +24,10 @@ from app.core.queue import QueueClient
 from app.core.security import TokenClaims, TokenType, verify_token
 from app.core.tracing import ChatTracer
 from app.graph.graph import Conversation
-from app.graph.memory import ThreadSummarizer
+from app.graph.memory.summarize.summarizer import ThreadSummarizer
+from app.graph.memory.summarize.utils.summary_tasks import SummaryTasks
+from app.graph.memory.summarize.utils.thread_locks import ThreadLocks
+from app.graph.memory.summarize.utils.token_budget import PromptBudget
 from app.models import AccountRoleType
 from app.services.auth.account import AccountService
 from app.services.auth.account_profile import AccountProfileService
@@ -32,10 +35,8 @@ from app.services.auth.account_role import AccountRoleService
 from app.services.auth.password_auth import PasswordAuthService
 from app.services.auth.tokens import TokenService
 from app.services.chat.chat import ChatService
-from app.services.chat.chat_history import ChatHistoryService
-from app.services.chat.memory.summary_tasks import SummaryTasks
-from app.services.chat.memory.thread_locks import ThreadLocks
-from app.services.chat.memory.token_budget import PromptBudget
+from app.services.chat.chat_history.chat_history_service import ChatHistoryService
+from app.services.chat.chat_history.chat_turns_service import ChatTurnsService
 from app.services.chat.tracing.trace_observer import TraceObserver
 from app.services.chat.tracing.turn_trace import TurnTrace
 from app.services.files.file_assert import FileAssertService
@@ -181,6 +182,14 @@ def get_chat_history_service(request: Request) -> ChatHistoryService:
     if factory is None:
         raise RuntimeError("DATABASE_URL is not set, so there is no chat history")
     return ChatHistoryService(factory)
+
+
+def get_chat_turns_service(request: Request) -> ChatTurnsService:
+    """The `ChatTurnsService` (RAG-6.12): it stores a turn and reads turns back; built as `get_chat_history_service` is."""
+    factory = request.app.state.session_factory
+    if factory is None:
+        raise RuntimeError("DATABASE_URL is not set, so there is no chat history")
+    return ChatTurnsService(factory)
 
 
 def get_account_service(

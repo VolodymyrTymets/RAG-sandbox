@@ -8,12 +8,12 @@ from langchain_core.exceptions import OutputParserException
 from pydantic import BaseModel
 
 from app.config import Settings
-from app.services.chat.chat_history import StoredTurn
-from app.services.chat.memory.summary_writer import (
+from app.graph.memory.summarize.utils.summary_writer import (
     SummaryReply,
     SummaryUnavailable,
     SummaryWriter,
 )
+from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.retrievals.query_rewriting.query_rewriter import ANSWER_LIMIT
 
 TURNS = [StoredTurn("What is a guard?", "A class that decides access.")]

@@ -41,6 +41,7 @@ from app.core.tracing import ChatTrace
 from app.dependencies import (
     get_chat_history_service,
     get_chat_service,
+    get_chat_turns_service,
     get_chunk_grader,
     get_query_reformulator,
     get_summarizer,
@@ -51,7 +52,9 @@ from app.dependencies import (
     live_account,
 )
 from app.graph.graph import Conversation, GraphBuilder, TurnEvent
-from app.graph.memory import ThreadSummarizer
+from app.graph.memory.summarize.summarizer import ThreadSummarizer
+from app.graph.memory.summarize.utils.summary_tasks import SummaryTasks
+from app.graph.memory.summarize.utils.thread_locks import ThreadLocks
 from app.graph.state import ChunksEvent, TurnContext
 from app.graph.state import TokenEvent as GraphTokenEvent
 from app.schemas.chat.chat import (
@@ -65,9 +68,9 @@ from app.schemas.chat.chat import (
 )
 from app.schemas.chat.history import ChatMessageItem, ChatSessionItem
 from app.services.chat.chat import ChatService
-from app.services.chat.chat_history import ChatHistoryService
-from app.services.chat.memory.summary_tasks import SummaryTasks
-from app.services.chat.memory.thread_locks import ThreadLocks
+from app.services.chat.chat_history.chat_history_service import ChatHistoryService
+from app.services.chat.chat_history.chat_memory import ChatMemory
+from app.services.chat.chat_history.chat_turns_service import ChatTurnsService
 from app.services.chat.tracing.trace_observer import TraceObserver
 from app.services.chat.tracing.turn_trace import TurnTrace
 from app.services.retrievals.chunks import RetrievedChunk
@@ -112,7 +115,7 @@ async def chat_turn(
     grader: Annotated[ChunkGrading, Depends(get_chunk_grader)],
     reformulator: Annotated[QueryReformulating, Depends(get_query_reformulator)],
     graph: Annotated[Conversation, Depends(get_turn_graph)],
-    history: Annotated[ChatHistoryService, Depends(get_chat_history_service)],
+    turns: Annotated[ChatTurnsService, Depends(get_chat_turns_service)],
     observer: Annotated[TraceObserver, Depends(get_trace_observer)],
     locks: Annotated[ThreadLocks, Depends(get_thread_locks)],
 ) -> AsyncIterator[ChatTurn]:
@@ -123,12 +126,12 @@ async def chat_turn(
     """
     # Before the question is embedded: a chat that is not the caller's is a 404 and no work is done.
     if body.session_id is not None:
-        await history.require_session(claims.account_id, body.session_id)
+        await turns.require_session(claims.account_id, body.session_id)
     # A new chat gets its id now: it is the thread of the conversation graph, and `record_turn` makes the chat with it.
     thread_id = body.session_id or new_id()
     async with locks.hold(thread_id):
         observer.begin(body.question, claims.account_id, body.session_id)
-        memory = history.memory(claims.account_id, thread_id)
+        memory = ChatMemory(turns, claims.account_id, thread_id)
         context = TurnContext(service, grader, reformulator, observer, memory)
         run = GraphBuilder.run(graph, body.question, [], context, thread_id)
         try:
@@ -173,7 +176,7 @@ async def chat_turn(
 async def stream_chat(
     turn: Annotated[ChatTurn, Depends(chat_turn)],
     service: Annotated[ChatService, Depends(get_chat_service)],
-    history: Annotated[ChatHistoryService, Depends(get_chat_history_service)],
+    turns: Annotated[ChatTurnsService, Depends(get_chat_turns_service)],
     summarizer: Annotated[ThreadSummarizer | None, Depends(get_summarizer)],
     summary_tasks: Annotated[SummaryTasks, Depends(get_summary_tasks)],
 ) -> AsyncIterable[ServerSentEvent]:
@@ -199,7 +202,7 @@ async def stream_chat(
     turn.trace.generation_ended(answer_text)
     entries = service.sources(answer_text, turn.chunks)
     try:
-        session_id = await history.record_turn(
+        session_id = await turns.record_turn(
             turn.account_id,
             turn.session_id,
             turn.question,

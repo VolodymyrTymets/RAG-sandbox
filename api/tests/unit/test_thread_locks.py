@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from app.services.chat.memory.thread_locks import ThreadLocks
+from app.graph.memory.summarize.utils.thread_locks import ThreadLocks
 
 
 async def test_a_second_turn_of_the_same_chat_waits_for_the_first() -> None:

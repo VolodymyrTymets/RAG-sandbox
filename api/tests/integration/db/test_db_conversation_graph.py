@@ -1,4 +1,4 @@
-"""The conversation graph on a real Postgres: the Postgres saver and the real `ChatHistoryService`. Task: RAG-6.12 (ADR-150).
+"""The conversation graph on a real Postgres: the Postgres saver and the real `ChatTurnsService`. Task: RAG-6.12 (ADR-150).
 
 Each test has its own database (`unseeded_database_url`): the service commits, and the saver writes through its own pool.
 """
@@ -24,12 +24,14 @@ from app.core.checkpointer import (
 )
 from app.core.db import create_engine, create_session_factory, new_id, utc_now
 from app.graph.graph import Conversation, GraphBuilder
-from app.graph.memory import MEMORY_TURNS, ThreadSummarizer
+from app.graph.memory.nodes import MEMORY_TURNS
+from app.graph.memory.summarize.summarizer import ThreadSummarizer
+from app.graph.memory.summarize.utils.thread_locks import ThreadLocks
+from app.graph.memory.summarize.utils.token_budget import PromptBudget
 from app.graph.state import TokenEvent, TurnContext
 from app.services.chat.chat import ChatService
-from app.services.chat.chat_history import ChatHistoryService, StoredTurn
-from app.services.chat.memory.thread_locks import ThreadLocks
-from app.services.chat.memory.token_budget import PromptBudget
+from app.services.chat.chat_history.chat_memory import ChatMemory, StoredTurn
+from app.services.chat.chat_history.chat_turns_service import ChatTurnsService
 
 pytestmark = pytest.mark.db
 
@@ -42,7 +44,7 @@ class Chats:
         engine = create_engine(self.settings)
         assert engine is not None
         self.engine: AsyncEngine = engine
-        self.history = ChatHistoryService(create_session_factory(engine))
+        self.history = ChatTurnsService(create_session_factory(engine))
         self.account_id = ""
         self._pools: list[AsyncConnectionPool[AsyncConnection[DictRow]]] = []
 
@@ -81,7 +83,7 @@ class Chats:
             chat,
             FakeGrader([True], max_retries=0),
             FakeReformulator([]),
-            memory=self.history.memory(self.account_id, thread),
+            memory=ChatMemory(self.history, self.account_id, thread),
         )
 
     async def turn(

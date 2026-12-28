@@ -32,11 +32,12 @@ from app.core.security import TokenType, issue_token
 from app.dependencies import (
     get_chat_history_service,
     get_chat_service,
+    get_chat_turns_service,
     get_summarizer,
 )
 from app.main import create_app
 from app.services.chat.chat import ChatService
-from app.services.chat.chat_history import StoredTurn
+from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.retrievals.chunks import RetrievedChunk
 
 PATH = "/api/v1/chat/stream"
@@ -63,6 +64,7 @@ def make_app(
 ) -> FastAPI:
     app = create_app(settings())
     app.dependency_overrides[get_chat_history_service] = lambda: history
+    app.dependency_overrides[get_chat_turns_service] = lambda: history
     chat = ChatService(retriever, model, top_k=5, max_distance=0.55, rewriter=rewriter)
     app.dependency_overrides[get_chat_service] = lambda: chat
     return app

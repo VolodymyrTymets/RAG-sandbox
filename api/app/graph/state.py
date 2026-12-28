@@ -13,7 +13,7 @@ from langchain_core.messages import BaseMessage
 from langgraph.graph.message import add_messages
 
 from app.services.chat.chat import ChatService
-from app.services.chat.chat_history import StoredTurn
+from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.retrievals.chunks import RetrievedChunk
 from app.services.retrievals.corrective.chunk_grader import ChunkGrading
 from app.services.retrievals.corrective.query_reformulator import QueryReformulating

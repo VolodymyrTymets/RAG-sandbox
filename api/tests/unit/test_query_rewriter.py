@@ -8,9 +8,9 @@ from langchain_core.exceptions import OutputParserException
 from ollama import ResponseError
 
 from app.config import Settings
+from app.graph.memory.summarize.utils.token_budget import PromptBudget
 from app.schemas.chat.chat import MAX_QUESTION_LENGTH
-from app.services.chat.chat_history import StoredTurn
-from app.services.chat.memory.token_budget import PromptBudget
+from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.retrievals.query_rewriting.query_rewriter import (
     ANSWER_LIMIT,
     QueryRewriter,

@@ -5,7 +5,7 @@ import logging
 
 import pytest
 
-from app.services.chat.memory.summary_tasks import SummaryTasks
+from app.graph.memory.summarize.utils.summary_tasks import SummaryTasks
 
 
 async def test_a_spawned_task_runs_and_idle_waits_for_it() -> None:

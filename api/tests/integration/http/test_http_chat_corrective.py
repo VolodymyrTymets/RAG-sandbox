@@ -26,6 +26,7 @@ from app.core.security import TokenType, issue_token
 from app.dependencies import (
     get_chat_history_service,
     get_chat_service,
+    get_chat_turns_service,
     get_chunk_grader,
     get_query_reformulator,
     get_tracer,
@@ -70,6 +71,7 @@ class Rig:
         chat = ChatService(retriever, model, top_k=5, max_distance=0.55)
         self.app.dependency_overrides[get_chat_service] = lambda: chat
         self.app.dependency_overrides[get_chat_history_service] = lambda: self.history
+        self.app.dependency_overrides[get_chat_turns_service] = lambda: self.history
         self.app.dependency_overrides[get_chunk_grader] = lambda: self.grader
         self.app.dependency_overrides[get_query_reformulator] = lambda: (
             self.reformulator

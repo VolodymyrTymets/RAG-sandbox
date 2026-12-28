@@ -6,12 +6,12 @@ import pytest
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.config import Settings
-from app.services.chat.chat_history import StoredTurn
-from app.services.chat.chat_prompt import build_messages
-from app.services.chat.memory.token_budget import (
+from app.graph.memory.summarize.utils.token_budget import (
     REWRITE_REPLY_TOKENS,
     PromptBudget,
 )
+from app.services.chat.chat_history.chat_memory import StoredTurn
+from app.services.chat.chat_prompt import build_messages
 from app.services.retrievals.chunks import RetrievedChunk
 
 BUDGET = PromptBudget(
