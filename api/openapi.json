@@ -1995,6 +1995,7 @@
             "schema": {
               "maxLength": 100,
               "minLength": 1,
+              "pattern": "^[^\\x00]*$",
               "title": "Key",
               "type": "string"
             }

@@ -18,7 +18,7 @@ from langgraph.runtime import Runtime
 from app.core.errors import ServiceUnavailableError
 from app.graph.state import ChunksEvent, RAGState, TokenEvent, TurnContext
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
-from app.services.chat.long_term_memory.memory_recall import texts
+from app.services.chat.long_term_memory.memory_recall import Memory
 from app.services.retrievals.corrective.chunk_grader import ChunkGradeUnavailable
 from app.services.retrievals.corrective.query_reformulator import (
     QueryReformulationUnavailable,
@@ -52,7 +52,7 @@ class RagNodes:
             state["question"],
             state.get("history", []),
             state.get("summary", ""),
-            texts(state.get("memories", [])),
+            Memory.texts(state.get("memories", [])),
         )
         return {
             "standalone": standalone,

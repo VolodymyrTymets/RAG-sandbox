@@ -129,3 +129,10 @@ Gates: ruff, format and mypy clean; `pytest -m "not e2e and not redis"` gave 278
 | Lists after | A: `r5-a2`; B: `r5-b1` (untouched) |
 
 The two remaining test memories were deleted through the same route afterwards (204, 204).
+
+## Self-review fixes (`/review-pr`, 2026-12-28)
+Blocking: one text the embedding model always refuses would have looped the consumer for ever (exit 1 before the commit, restart, the same event). Now the recall and the write retry once, probe with a harmless text, and skip only that turn when the probe works; `DataError` skips at once; `seq` is bounded to a bigint. Should-fix: add keys come from the text (a shorter plan on redelivery no longer loses a fact; reproduced and now a test), `SENSITIVE_PATTERNS` no longer refuse dates, IP addresses, "skateboarding" or a path and now catch "database password for staging is hunter2", `--consume-turns` has its own tests, the turn events get a 2 s grace at shutdown and the cut ones are logged, `texts()` is a static method. Nits: a NUL in a memory key is a 422, `read_turn` pairs the answer only with the message right before it, one constant for the plan's token reserve, stale docstring and RUNBOOK sentence.
+
+Gates after the fixes: ruff, format and mypy clean; `pytest -m "not e2e and not redis"` 2811 passed before the OpenAPI file was regenerated for the key pattern, and the two OpenAPI tests pass after it. Real service rebuilt and run again: a seeded turn gave "1 memories added" (and the memory in `store`), an event with `seq` 9223372036854775808 was logged as invalid, skipped and committed. The test memory and chat were removed or flagged afterwards.
+
+Not run: the real refusal path of the embedding model (a text bge-m3 answers with an error); it is covered with fakes only.

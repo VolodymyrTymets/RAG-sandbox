@@ -52,6 +52,8 @@ from app.services.retrievals.query_rewriting.query_rewriter import QueryRewriter
 from app.services.retrievals.self_query.extractor import SectionExtractor
 
 API_PREFIX = "/api/v1"
+# How long a finished turn's event may still be on its way when the app stops (RAG-6.13): a send cut short loses that turn's memories.
+TURN_EVENT_GRACE_SECONDS = 2.0
 
 # The one list of feature routers: the include loop in create_app and the layout test read it.
 ROUTERS = (
@@ -197,7 +199,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.thread_locks = ThreadLocks()
     app.state.summary_tasks = SummaryTasks()
     # RAG-6.13: building the producer opens no connection, so the app boots with Kafka down.
-    app.state.turn_tasks = SummaryTasks("turn event")
+    app.state.turn_tasks = SummaryTasks("turn event", TURN_EVENT_GRACE_SECONDS)
     app.state.turn_publisher = TurnPublisher(
         KafkaEventPublisher(settings), settings.kafka_turn_completed_topic
     )

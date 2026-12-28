@@ -17,7 +17,8 @@ from app.services.chat.long_term_memory.memory_manager import MemoryManager
 
 router = APIRouter(prefix="/memories", tags=["memories"])
 
-MemoryKey = Annotated[str, Path(min_length=1, max_length=100)]
+# No NUL: Postgres text cannot hold one, so it would reach the store as a `DataError` and look like a store that is down.
+MemoryKey = Annotated[str, Path(min_length=1, max_length=100, pattern=r"^[^\x00]*$")]
 
 _ERRORS: dict[int | str, dict[str, object]] = {
     401: {"model": ErrorResponse, "description": "No valid access token"},

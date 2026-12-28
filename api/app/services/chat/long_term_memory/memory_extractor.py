@@ -22,7 +22,10 @@ from pydantic import BaseModel, ValidationError
 
 from app.config import Settings
 from app.core.llm import create_chat_model
-from app.graph.memory.summarize.utils.token_budget import PromptBudget
+from app.graph.memory.summarize.utils.token_budget import (
+    EXTRACT_PLAN_TOKENS,
+    PromptBudget,
+)
 from app.services.chat.long_term_memory.memory_recall import Memory
 
 logger = logging.getLogger(__name__)
@@ -32,7 +35,7 @@ _MODEL_DOWN = (OSError, httpx.HTTPError)
 # Asked of the model when it has refused a turn twice: if it answers this, the fault is in the turn.
 _PROBE_TEXT = "ping"
 # Tokens the model may write: a plan of a few short sentences.
-EXTRACT_REPLY_TOKENS = 400
+EXTRACT_REPLY_TOKENS = EXTRACT_PLAN_TOKENS
 # What of the assistant's answer the model reads: it says what the exchange was about, and the user's own words are the source of every fact.
 ANSWER_LIMIT = 600
 # More operations than this from one exchange is a model that lost the thread.

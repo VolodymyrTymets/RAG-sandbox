@@ -7,7 +7,7 @@ import asyncio
 import logging
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from utils.locks import lock_waiters
@@ -407,3 +407,27 @@ async def test_read_turn_finds_nothing_for_another_account_a_deleted_account_cha
         "a deleted message": None,
     }
     assert after_account is None
+
+
+async def test_read_turn_finds_nothing_when_only_the_question_was_deleted(
+    unseeded_session_factory: Factory,
+) -> None:
+    service = ChatTurnsService(unseeded_session_factory)
+    owner = await add_account(unseeded_session_factory)
+    first = await service.record_turn(owner, None, "q1", "a1", [])
+    second = await service.record_turn(owner, first.session_id, "q2", "a2", [])
+    async with unseeded_session_factory() as session, session.begin():
+        await session.execute(
+            update(ChatMessage)
+            .where(
+                ChatMessage.session_id == second.session_id,
+                ChatMessage.role == ChatMessageRole.USER,
+                ChatMessage.content == "q2",
+            )
+            .values(deleted=True)
+        )
+
+    turn = await service.read_turn(owner, second.session_id, second.answer_seq)
+
+    # Not the first turn's question paired with the second answer.
+    assert turn is None

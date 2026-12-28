@@ -207,3 +207,13 @@ async def test_a_key_longer_than_the_limit_is_a_422(
     response = await client.delete(f"{PATH}/{'k' * 101}", headers=headers)
 
     assert response.status_code == 422
+
+
+async def test_a_key_with_a_nul_byte_is_a_422_and_not_a_store_error(
+    client: httpx.AsyncClient, db_engine: AsyncEngine
+) -> None:
+    headers, _me = await sign_in_new(client, db_engine)
+
+    response = await client.delete(f"{PATH}/a%00b", headers=headers)
+
+    assert response.status_code == 422

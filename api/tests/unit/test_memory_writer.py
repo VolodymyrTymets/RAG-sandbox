@@ -1,8 +1,14 @@
 """`MemoryWriter` over an in-memory store: derived keys, a second delivery, a key the user deleted, the limits. Task: RAG-6.13 (ADR-151)."""
 
+from collections.abc import Mapping
+from typing import Any, Literal
+
 import httpx
+import psycopg
 import pytest
-from langgraph.store.base import BaseStore
+from langgraph.store.base import NOT_PROVIDED, BaseStore, NotProvided
+from langgraph.store.memory import InMemoryStore
+from ollama import ResponseError
 from utils.memory_store import FailingStore, new_store
 
 from app.core.memory_store import MEMORY_NAMESPACE, MemoryStoreUnavailableError
@@ -12,6 +18,27 @@ from app.services.chat.long_term_memory.memory_writer import MemoryWriter
 ME = "acct-me"
 OTHER = "acct-other"
 CHAT = "chat-1"
+
+
+class DataErrorStore(InMemoryStore):
+    """A store whose `aput` refuses one text as Postgres does a value it cannot hold."""
+
+    def __init__(self, refused: str) -> None:
+        super().__init__()
+        self._refused = refused
+
+    async def aput(
+        self,
+        namespace: tuple[str, ...],
+        key: str,
+        value: Mapping[str, Any],
+        index: Literal[False] | list[str] | None = None,
+        *,
+        ttl: float | None | NotProvided = NOT_PROVIDED,
+    ) -> None:
+        if value.get("text") == self._refused:
+            raise psycopg.errors.DataError("invalid value")
+        await super().aput(namespace, key, value, index, ttl=ttl)
 
 
 def add(text: str) -> MemoryOp:
@@ -38,7 +65,7 @@ async def test_an_add_is_stored_under_the_key_derived_from_the_turn() -> None:
         ME, CHAT, 2, plan_of(add("The user likes Jest."))
     )
 
-    key = MemoryWriter.add_key(CHAT, 2, 0)
+    key = MemoryWriter.add_key(CHAT, 2, "The user likes Jest.")
     item = await store.aget((MEMORY_NAMESPACE, ME), key)
     assert (summary.added, item.value if item else None) == (
         1,
@@ -61,12 +88,12 @@ async def test_the_same_plan_applied_twice_adds_one_memory() -> None:
     ]
 
 
-async def test_two_turns_never_derive_the_same_key() -> None:
+async def test_two_turns_or_two_facts_never_derive_the_same_key() -> None:
     keys = {
-        MemoryWriter.add_key(chat, seq, index)
+        MemoryWriter.add_key(chat, seq, text)
         for chat in ("c1", "c2")
         for seq in (2, 4)
-        for index in (0, 1)
+        for text in ("The user likes Jest.", "The user uses Prisma.")
     }
 
     assert len(keys) == 8
@@ -193,6 +220,94 @@ async def test_an_ordinary_fact_with_numbers_or_long_names_is_kept(text: str) ->
     assert (summary.added, await texts_of(store, ME)) == (1, [text])
 
 
+async def test_a_shorter_plan_on_redelivery_still_adds_the_fact_that_was_not_written() -> (
+    None
+):
+    # The first delivery wrote Prisma and the store failed before Jest; the second is planned from what is stored, so it holds Jest alone.
+    store = new_store()
+    writer = writer_over(store)
+    await writer.apply(ME, CHAT, 2, plan_of(add("The user uses Prisma.")))
+
+    second = await writer.apply(ME, CHAT, 2, plan_of(add("The user likes Jest.")))
+
+    assert second.added == 1
+    assert await texts_of(store, ME) == [
+        "The user likes Jest.",
+        "The user uses Prisma.",
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The user started the project on 2026-12-28.",
+        "The user's server is at 192.168.10.12.",
+        "The user likes skateboarding and ghostwriter plots.",
+        "The user keeps guards in src/modules/oauth2-provider/guards.",
+        "The user decided the refresh token is kept in a cookie.",
+        "The user wants answers in 3 steps.",
+    ],
+)
+async def test_an_ordinary_fact_that_resembles_a_secret_is_kept(text: str) -> None:
+    store = new_store()
+
+    summary = await writer_over(store).apply(ME, CHAT, 2, plan_of(add(text)))
+
+    assert (summary.added, await texts_of(store, ME)) == (1, [text])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The user's database password for staging is hunter2.",
+        "The user's password hunter2 is shared with the team.",
+        "The user's api key = abc123def456.",
+        "The user can be reached at 555-123-4567.",
+    ],
+)
+async def test_a_password_or_number_stated_in_a_sentence_is_refused(text: str) -> None:
+    store = new_store()
+
+    summary = await writer_over(store).apply(ME, CHAT, 2, plan_of(add(text)))
+
+    assert (summary.dropped, await texts_of(store, ME)) == (1, [])
+
+
+async def test_a_text_postgres_refuses_is_dropped_and_the_rest_is_kept() -> None:
+    store = DataErrorStore("The user likes bad.")
+
+    summary = await writer_over(store).apply(
+        ME, CHAT, 2, plan_of(add("The user likes bad."), add("The user likes Jest."))
+    )
+
+    assert (summary.added, summary.dropped) == (1, 1)
+    assert await texts_of(store, ME) == ["The user likes Jest."]
+
+
+async def test_an_embedding_model_that_answers_with_an_error_is_flagged_as_refusing() -> (
+    None
+):
+    store = FailingStore(ResponseError("busy", 500))
+
+    with pytest.raises(MemoryStoreUnavailableError) as raised:
+        await writer_over(store).apply(
+            ME, CHAT, 2, plan_of(add("The user likes Jest."))
+        )
+
+    assert (str(raised.value), raised.value.model_refused) == ("ResponseError", True)
+
+
+async def test_a_store_that_is_unreachable_is_not_flagged_as_refusing() -> None:
+    store = FailingStore(httpx.ConnectError("refused"))
+
+    with pytest.raises(MemoryStoreUnavailableError) as raised:
+        await writer_over(store).apply(
+            ME, CHAT, 2, plan_of(add("The user likes Jest."))
+        )
+
+    assert raised.value.model_refused is False
+
+
 async def test_a_text_on_several_lines_is_stored_as_one() -> None:
     store = new_store()
 
@@ -210,7 +325,7 @@ async def test_an_add_beyond_the_cap_is_dropped_and_a_delete_makes_room() -> Non
 
     full = await writer.apply(ME, CHAT, 4, plan_of(add("The user uses c.")))
     kept = await texts_of(store, ME)
-    first_key = MemoryWriter.add_key(CHAT, 2, 0)
+    first_key = MemoryWriter.add_key(CHAT, 2, "The user uses a.")
     made_room = await writer.apply(
         ME,
         CHAT,

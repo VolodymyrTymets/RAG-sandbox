@@ -7,14 +7,18 @@ the commit. The event holds ids only: the turn is read from the chat tables, whi
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Protocol
 
+import psycopg
+from ollama import ResponseError
 from pydantic import ValidationError
 
 from app.core.errors import ServiceUnavailableError
 from app.core.events import ConsumedEvent, EventConsumer
 from app.core.health import DEPENDENCY_ERRORS
+from app.core.memory_store import MemoryStoreUnavailableError
 from app.schemas.chat.turn_events import ChatTurnCompleted
 from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.chat.long_term_memory.memory_extractor import (
@@ -26,12 +30,20 @@ from app.services.chat.long_term_memory.memory_writer import MemoryWriter
 
 logger = logging.getLogger(__name__)
 
+# A harmless account and question for the probe: the embedding model is asked for a vector, and the store has nothing under that namespace.
+PROBE_ACCOUNT = "probe"
+PROBE_QUERY = "ping"
+
 # An unparseable event is logged by its key, which should be a chat id; this bounds what a malformed one can put in the log.
 MAX_LOGGED_KEY_CHARS = 100
 
 
 class TurnConsumerUnavailable(RuntimeError):
     """The chat tables do not answer. The message is the class of the cause, never its text (D8)."""
+
+
+class TurnRefused(Exception):
+    """The embedding model or Postgres refuses this turn's text although they answer a harmless one: the turn is skipped. The message is empty (D8)."""
 
 
 class TurnReading(Protocol):
@@ -92,6 +104,45 @@ class TurnConsumerService:
             await self._consumer.commit(event)
         return TurnSummary(handled, remembered, skipped)
 
+    async def _guarded[T](self, step: Callable[[], Awaitable[T]]) -> T:
+        """Run a step that reads or writes the store, as the ingest consumer treats an embedding call (ADR-118).
+
+        An error answer of the embedding model is asked once more, then a harmless text is embedded: if that works, only this turn is refused (`TurnRefused`);
+        if it fails, the model is down and the run stops before the commit. Postgres refusing a text (`DataError`) is the turn's fault at once. Anything else
+        that means "not answering" stops the run. Without this, one text the model always refuses would be read again after every restart, for every user.
+        """
+        for attempt in (1, 2):
+            try:
+                return await step()
+            except ServiceUnavailableError as error:
+                cause: BaseException | None = error.__cause__
+                refused = isinstance(cause, ResponseError)
+                bad_text = isinstance(cause, psycopg.errors.DataError)
+                name = type(cause).__name__ if cause else "ServiceUnavailableError"
+            except MemoryStoreUnavailableError as error:
+                refused = error.model_refused
+                bad_text = False
+                name = str(error)
+            if bad_text:
+                raise TurnRefused
+            if not refused:
+                raise TurnConsumerUnavailable(name)
+            if attempt == 1:
+                logger.warning("the embedding model refused a turn, trying once more")
+                continue
+            await self._probe_or_raise()
+            raise TurnRefused
+        raise TurnRefused
+
+    async def _probe_or_raise(self) -> None:
+        try:
+            await self._recall.recall(PROBE_ACCOUNT, PROBE_QUERY)
+        except ServiceUnavailableError as error:
+            cause = error.__cause__
+            raise TurnConsumerUnavailable(
+                type(cause).__name__ if cause else "ServiceUnavailableError"
+            ) from None
+
     async def _handle(self, event: ConsumedEvent) -> int | None:
         """The number of operations applied, or `None` for an event that was skipped (and logged)."""
         try:
@@ -128,17 +179,29 @@ class TurnConsumerService:
             )
             return None
         try:
-            existing = await self._recall.recall(turn_event.account_id, turn.question)
-        except ServiceUnavailableError:
-            raise TurnConsumerUnavailable("ServiceUnavailableError") from None
-        try:
-            plan = await self._extractor.extract(turn.question, turn.answer, existing)
-        except MemoryExtractionSkipped:
-            logger.warning("skipped turn %d of a chat: no usable plan", turn_event.seq)
+            existing = await self._guarded(
+                lambda: self._recall.recall(turn_event.account_id, turn.question)
+            )
+            try:
+                plan = await self._extractor.extract(
+                    turn.question, turn.answer, existing
+                )
+            except MemoryExtractionSkipped:
+                logger.warning(
+                    "skipped turn %d of a chat: no usable plan", turn_event.seq
+                )
+                return None
+            summary = await self._guarded(
+                lambda: self._writer.apply(
+                    turn_event.account_id, turn_event.session_id, turn_event.seq, plan
+                )
+            )
+        except TurnRefused:
+            logger.warning(
+                "skipped turn %d of a chat: the store or the embedding model refuses its text",
+                turn_event.seq,
+            )
             return None
-        summary = await self._writer.apply(
-            turn_event.account_id, turn_event.session_id, turn_event.seq, plan
-        )
         logger.info(
             "turn %d of a chat: %d memories added, %d updated, %d deleted, %d dropped",
             turn_event.seq,

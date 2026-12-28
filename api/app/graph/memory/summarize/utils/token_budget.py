@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 # Tokens kept free for the model's reply to the rewrite: one line, a question.
 REWRITE_REPLY_TOKENS = 200
-# Tokens kept free for the plan the memory extractor writes (RAG-6.13): `memory_extractor.EXTRACT_REPLY_TOKENS`.
+# Tokens the memory extractor may write and `num_ctx` keeps free for them (RAG-6.13): one number for the model's cap and the budget.
 EXTRACT_PLAN_TOKENS = 400
 
 

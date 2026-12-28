@@ -38,6 +38,11 @@ class Memory:
     updated_at: datetime
 
     @staticmethod
+    def texts(memories: Sequence[Memory]) -> list[str]:
+        """The texts of `memories`, in order."""
+        return [memory.text for memory in memories]
+
+    @staticmethod
     def from_item(item: Item, text_limit: int) -> Memory | None:
         """The item as a memory (one line, cut to `text_limit`), or `None` when it holds no text: a row another writer made is not trusted to have the shape."""
         text = item.value.get("text")
@@ -76,8 +81,3 @@ class MemoryRecall:
             raise ServiceUnavailableError from error
         found = (Memory.from_item(item, self._text_limit) for item in items)
         return [memory for memory in found if memory is not None]
-
-
-def texts(memories: Sequence[Memory]) -> list[str]:
-    """The texts of `memories`, in order."""
-    return [memory.text for memory in memories]

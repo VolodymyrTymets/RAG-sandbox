@@ -185,7 +185,7 @@ See the command map in `CLAUDE.md`. The full backend suite is `uv --directory ap
 - The client dev server can miss a source change on the mounted folder (for example "... is not a function" for a function that is there): `docker compose restart client`.
 
 ## Migrations and seeds
-The one-off `migrate` service does both, and since RAG-6.12 makes the four checkpoint tables of the chat's memory in between (`python -m app.cli --setup-checkpointer`, ADR-150; safe to run again), and since RAG-6.13 the four tables of the long-term memory store (`python -m app.cli --setup-memory-store`, ADR-151; safe to run again) (ADR-147); `docker compose up` runs it before `api` and `ingest`. To run it alone, for example after adding a revision: `docker compose up --build migrate`. `docker compose restart api` does not migrate. A failed run keeps `api` and `ingest` from starting: `docker compose logs migrate` says why.
+The one-off `migrate` service does both, and since RAG-6.12 makes the four checkpoint tables of the chat's memory in between (`python -m app.cli --setup-checkpointer`, ADR-150; safe to run again), and since RAG-6.13 the four tables of the long-term memory store (`python -m app.cli --setup-memory-store`, ADR-151; safe to run again) (ADR-147); `docker compose up` runs it before `api` and `ingest`. To run it alone, for example after adding a revision: `docker compose up --build migrate`. `docker compose restart api` does not migrate. A failed run keeps `api`, `ingest` and `memory` from starting: `docker compose logs migrate` says why.
 
 ## Resetting the database
 `docker compose down -v` deletes the database and the queue; the next start migrates and seeds again. A database seeded before RAG-1.1 needs this: its sample users have no password.

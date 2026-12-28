@@ -136,14 +136,10 @@ class ChatTurnsService(ChatHistoryService):
                 ChatMessage.deleted.is_(False),
             )
         )
+        # The message right before the answer, whatever it is: if it is not a live question the turn is gone, and an earlier question must not stand in for it.
         question_statement = (
-            select(ChatMessage.content)
-            .where(
-                ChatMessage.session_id == session_id,
-                ChatMessage.role == ChatMessageRole.USER,
-                ChatMessage.deleted.is_(False),
-                ChatMessage.seq < seq,
-            )
+            select(ChatMessage.role, ChatMessage.deleted, ChatMessage.content)
+            .where(ChatMessage.session_id == session_id, ChatMessage.seq < seq)
             .order_by(ChatMessage.seq.desc())
             .limit(1)
         )
@@ -151,8 +147,10 @@ class ChatTurnsService(ChatHistoryService):
             answer = await session.scalar(answer_statement)
             if answer is None:
                 return None
-            question = await session.scalar(question_statement)
-        return None if question is None else StoredTurn(question, answer)
+            before = (await session.execute(question_statement)).first()
+        if before is None or before.deleted or before.role != ChatMessageRole.USER:
+            return None
+        return StoredTurn(before.content, answer)
 
     async def recent_turns(
         self, account_id: str, session_id: str, n: int

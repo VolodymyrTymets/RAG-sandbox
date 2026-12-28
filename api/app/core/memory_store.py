@@ -53,7 +53,15 @@ def alembic_include_name(
 
 
 class MemoryStoreUnavailableError(RuntimeError):
-    """The memory store does not answer. The message holds the class of the cause, never its text (D8)."""
+    """The memory store does not answer. The message holds the class of the cause, never its text (D8).
+
+    `model_refused` is set when the cause is the embedding model answering with an error (HTTP 4xx or 5xx): that can be this one text, and a caller that
+    reads events may retry once and probe, as the ingest consumer does, before it decides the store is down.
+    """
+
+    def __init__(self, message: str, *, model_refused: bool = False) -> None:
+        super().__init__(message)
+        self.model_refused = model_refused
 
 
 def memory_index(settings: Settings) -> PostgresIndexConfig:
