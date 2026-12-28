@@ -36,6 +36,8 @@ test("a key from a form is kept, a missing or odd one is refused", () => {
   assert.equal(memoryKeyFrom(null), null);
   assert.equal(memoryKeyFrom(""), null);
   assert.equal(memoryKeyFrom("a\u0000b"), null);
+  assert.equal(memoryKeyFrom(".."), null);
+  assert.equal(memoryKeyFrom("a/b"), null);
   assert.equal(memoryKeyFrom("k".repeat(101)), null);
   assert.equal(memoryKeyFrom(new File([], "x")), null);
 });

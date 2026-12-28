@@ -30,7 +30,7 @@ function Problem({ message }: { message: string }) {
 
 async function Notice({ searchParams }: { searchParams: SearchParams }) {
   const value = (await searchParams).notice;
-  const notice = typeof value === "string" ? NOTICES[value] : undefined;
+  const notice = typeof value === "string" && Object.hasOwn(NOTICES, value) ? NOTICES[value] : undefined;
   return notice === undefined ? null : (
     <p role="alert" className="text-sm text-[#f4b4b4]">
       {notice}

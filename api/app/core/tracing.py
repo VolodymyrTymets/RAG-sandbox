@@ -49,7 +49,7 @@ class TracedMemory:
 
 @dataclass(frozen=True)
 class TracedOperation:
-    """What the memory extractor did to the store for one turn, as a trace shows it."""
+    """One operation the memory extractor proposed for one turn, as a trace shows it; the writer may have refused it."""
 
     action: str
     key: str | None

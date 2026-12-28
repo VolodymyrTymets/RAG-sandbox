@@ -5,13 +5,14 @@ import { redirect } from "next/navigation";
 
 import { apiFetch, ApiUnreachableError } from "@/lib/api";
 import { memoryKeyFrom } from "@/lib/memories";
-import { getAccessToken } from "@/lib/session";
+import { getAccessToken, hasRefreshToken } from "@/lib/session";
 
 // Deletes one of the signed-in user's memories for good (ADR-151). A Server Function is reachable by a direct POST, so it checks the session itself.
 export async function deleteMemory(formData: FormData): Promise<void> {
   const token = await getAccessToken();
   if (token === null) {
-    redirect("/session/expired");
+    // A refresh token with no access token means the proxy could not reach the API to renew it: keep the session (ADR-126).
+    redirect((await hasRefreshToken()) ? "/memories?notice=delete-failed" : "/session/expired");
   }
   const key = memoryKeyFrom(formData.get("key"));
   if (key === null) {
@@ -42,4 +43,6 @@ export async function deleteMemory(formData: FormData): Promise<void> {
     redirect("/memories?notice=delete-failed");
   }
   revalidatePath("/memories");
+  // Drops a failure notice left in the address by an earlier try.
+  redirect("/memories");
 }

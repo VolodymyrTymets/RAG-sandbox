@@ -14,6 +14,7 @@ from utils.corrective import (
     FakeStructuredModel,
     ScriptedRetriever,
 )
+from utils.memory_recall import FakeMemoryRecall, memory_of
 from utils.query_rewriter import FakeQueryRewriter
 
 from app.core.errors import ServiceUnavailableError
@@ -424,3 +425,31 @@ async def test_a_turn_abandoned_while_the_grader_works_searches_and_reformulates
 
 def test_the_recursion_limit_grows_with_the_retries_allowed() -> None:
     assert [GraphBuilder.recursion_limit(n) for n in (0, 1, 3)] == [8, 11, 17]
+
+
+async def test_the_observer_hears_the_recalled_memories_before_the_search() -> None:
+    observer = RecordingObserver()
+    ctx = context(
+        ScriptedRetriever({QUESTION: [FIRST]}), FakeModel(["ok"]), FakeGrader([True])
+    )
+    ctx.observer = observer
+    ctx.account_id = "acct"
+    ctx.recall = FakeMemoryRecall([memory_of("The user uses Prisma.")])
+
+    await collect(ctx)
+
+    assert observer.calls == ["recalled:1", "searching", "retrieved:1:1", "generating"]
+
+
+async def test_a_turn_that_recalls_nothing_reports_no_recall() -> None:
+    observer = RecordingObserver()
+    ctx = context(
+        ScriptedRetriever({QUESTION: [FIRST]}), FakeModel(["ok"]), FakeGrader([True])
+    )
+    ctx.observer = observer
+    ctx.account_id = "acct"
+    ctx.recall = FakeMemoryRecall([])
+
+    await collect(ctx)
+
+    assert observer.calls == ["searching", "retrieved:1:1", "generating"]

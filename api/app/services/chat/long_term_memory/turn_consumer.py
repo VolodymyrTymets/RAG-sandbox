@@ -198,7 +198,7 @@ class TurnConsumerService:
             return await self._remember(turn_event, turn, trace)
         except BaseException:
             # A dead service stops the run before the commit: the trace says the turn was not finished. Only the first end counts.
-            trace.end("error")
+            trace.end("error", "stopped before the turn was finished")
             raise
 
     async def _remember(

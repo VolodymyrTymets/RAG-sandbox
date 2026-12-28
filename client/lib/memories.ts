@@ -4,10 +4,11 @@ export type Memory = { readonly key: string; readonly text: string; readonly upd
 
 export type MemoryPage = { readonly items: readonly Memory[]; readonly total: number };
 
-// The API's largest page, and more than a user can hold (`MEMORY_MAX_PER_USER` is 100).
+// The API's largest page. With the default `MEMORY_MAX_PER_USER` of 100 it holds every memory; above that the page says how many are shown.
 export const MEMORY_PAGE_SIZE = 100;
-// What the API accepts as a key in the path (`DELETE /memories/{key}`); the same limit is checked again there.
-const MAX_KEY_LENGTH = 100;
+
+// Keys are uuid5 strings; a strict pattern also keeps "." and ".." (which a URL path would normalise away) out of the request path.
+const KEY_PATTERN = /^[A-Za-z0-9-]{1,100}$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -29,10 +30,7 @@ export function parseMemoryPage(body: unknown): MemoryPage | null {
 
 // A key as a form field gives it, or null: it goes into a URL path, so an empty, too long or NUL-holding one never reaches the API.
 export function memoryKeyFrom(value: FormDataEntryValue | null): string | null {
-  if (typeof value !== "string" || value === "" || value.length > MAX_KEY_LENGTH || value.includes("\u0000")) {
-    return null;
-  }
-  return value;
+  return typeof value === "string" && KEY_PATTERN.test(value) ? value : null;
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
