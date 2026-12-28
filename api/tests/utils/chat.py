@@ -7,6 +7,7 @@ from langchain_core.messages import AIMessageChunk, BaseMessage
 
 from app.core.errors import NotFoundError
 from app.services.chat.chat_history.chat_memory import StoredTurn
+from app.services.chat.chat_history.chat_turns_service import RecordedTurn
 from app.services.retrievals.chunks import RetrievedChunk
 
 NEW_SESSION_ID = "chat-1"
@@ -81,12 +82,13 @@ class FakeHistory:
         answer: str,
         chunk_ids: Sequence[str],
         new_session_id: str | None = None,
-    ) -> str:
+    ) -> RecordedTurn:
         if self.error is not None:
             raise self.error
         self.new_session_ids.append(new_session_id)
         self.turns.append((account_id, session_id, question, answer, list(chunk_ids)))
-        return session_id or NEW_SESSION_ID
+        # The answer's `seq`: two messages a turn, so the second of the nth turn is 2n.
+        return RecordedTurn(session_id or NEW_SESSION_ID, 2 * len(self.turns))
 
 
 class FakeModel:

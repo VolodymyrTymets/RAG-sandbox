@@ -17,6 +17,7 @@ from app.core.body_limit import BodyLimitMiddleware
 from app.core.checkpointer import create_checkpoint_pool, open_checkpointer
 from app.core.db import create_engine, create_session_factory
 from app.core.errors import ErrorResponse, register_error_handlers
+from app.core.events import KafkaEventPublisher
 from app.core.graph_db import create_graph_driver
 from app.core.llm import create_chat_model, create_embeddings, forbid_cloud_tracing
 from app.core.logging import configure_logging
@@ -40,6 +41,7 @@ from app.routers import (
     health,
     search,
 )
+from app.services.chat.turn_publisher import TurnPublisher
 from app.services.retrievals.corrective.chunk_grader import ChunkGrader
 from app.services.retrievals.corrective.query_reformulator import QueryReformulator
 from app.services.retrievals.graph_rag.planning import GraphRag
@@ -104,12 +106,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.settings, app.state.turn_graph, app.state.thread_locks
     )
     summary_tasks: SummaryTasks = app.state.summary_tasks
+    turn_tasks: SummaryTasks = app.state.turn_tasks
+    turn_sender: TurnPublisher = app.state.turn_publisher
     logger.info("application startup")
     try:
         yield
     finally:
         # Before the pool: a summary task writes through the saver.
         await summary_tasks.close()
+        # RAG-6.13: before the bus closes; a send that is blocked on a dead broker is cut here and not waited for.
+        await turn_tasks.close()
+        await turn_sender.close()
         if checkpoint_pool is not None:
             await checkpoint_pool.close()
         await queue.close()
@@ -174,6 +181,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # RAG-6.12: one lock per chat session, so two turns of a chat never run at once. The conversation graph is compiled in the lifespan, with the saver.
     app.state.thread_locks = ThreadLocks()
     app.state.summary_tasks = SummaryTasks()
+    # RAG-6.13: building the producer opens no connection, so the app boots with Kafka down.
+    app.state.turn_tasks = SummaryTasks("turn event")
+    app.state.turn_publisher = TurnPublisher(
+        KafkaEventPublisher(settings), settings.kafka_turn_completed_topic
+    )
     # Added before CORS on purpose: the last middleware added is the outermost, and a 413
     # must still carry the CORS headers or a browser reports a CORS error instead.
     app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_request_body_bytes)

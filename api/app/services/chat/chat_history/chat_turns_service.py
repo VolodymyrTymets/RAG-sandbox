@@ -4,6 +4,7 @@ It extends `ChatHistoryService` for its own short session per call, and so has i
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from sqlalchemy import func, select, update
 
@@ -22,6 +23,14 @@ from app.services.chat.chat_history.chat_memory import StoredTurn
 TITLE_LENGTH = 80
 
 
+@dataclass(frozen=True)
+class RecordedTurn:
+    """What `record_turn` stored: the chat's id and the `seq` of the answer message, which names the turn inside the chat (RAG-6.13)."""
+
+    session_id: str
+    answer_seq: int
+
+
 class ChatTurnsService(ChatHistoryService):
     async def record_turn(
         self,
@@ -31,8 +40,8 @@ class ChatTurnsService(ChatHistoryService):
         answer: str,
         chunk_ids: Sequence[str],
         new_session_id: str | None = None,
-    ) -> str:
-        """Store the question, the answer and its chunks (nearest first) in one transaction; return the chat's id.
+    ) -> RecordedTurn:
+        """Store the question, the answer and its chunks (nearest first) in one transaction; return the chat's id and the answer's `seq`.
 
         With no `session_id` a new chat is made, named after the question, with id `new_session_id` when the caller chose it first (RAG-6.12:
         the route needs the id before the turn starts, as the thread of the conversation graph) and a fresh one otherwise.
@@ -76,11 +85,13 @@ class ChatTurnsService(ChatHistoryService):
             )
             session.add(reply)
             await session.flush()
+            # The identity column is filled by the database; read it back, the flush does not return it.
+            await session.refresh(reply, ["seq"])
             session.add_all(
                 ChatMessageSource(message_id=reply.id, chunk_id=chunk_id, rank=rank)
                 for rank, chunk_id in enumerate(chunk_ids, start=1)
             )
-        return session_id
+        return RecordedTurn(session_id, reply.seq)
 
     async def count_turns(self, account_id: str, session_id: str) -> int:
         """How many complete turns a live chat of this account holds: its answers, since ADR-124 stores a question and its answer together.

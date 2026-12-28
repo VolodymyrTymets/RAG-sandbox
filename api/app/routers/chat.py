@@ -50,6 +50,8 @@ from app.dependencies import (
     get_thread_locks,
     get_trace_observer,
     get_turn_graph,
+    get_turn_publisher,
+    get_turn_tasks,
     live_account,
 )
 from app.graph.graph import Conversation, GraphBuilder, TurnEvent
@@ -68,6 +70,7 @@ from app.schemas.chat.chat import (
     TokenEvent,
 )
 from app.schemas.chat.history import ChatMessageItem, ChatSessionItem
+from app.schemas.chat.turn_events import ChatTurnCompleted
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history.chat_history_service import ChatHistoryService
 from app.services.chat.chat_history.chat_memory import ChatMemory
@@ -75,6 +78,7 @@ from app.services.chat.chat_history.chat_turns_service import ChatTurnsService
 from app.services.chat.long_term_memory.memory_recall import MemoryRecalling
 from app.services.chat.tracing.trace_observer import TraceObserver
 from app.services.chat.tracing.turn_trace import TurnTrace
+from app.services.chat.turn_publisher import TurnPublisher
 from app.services.retrievals.chunks import RetrievedChunk
 from app.services.retrievals.corrective.chunk_grader import ChunkGrading
 from app.services.retrievals.corrective.query_reformulator import QueryReformulating
@@ -190,6 +194,8 @@ async def stream_chat(
     turns: Annotated[ChatTurnsService, Depends(get_chat_turns_service)],
     summarizer: Annotated[ThreadSummarizer | None, Depends(get_summarizer)],
     summary_tasks: Annotated[SummaryTasks, Depends(get_summary_tasks)],
+    publisher: Annotated[TurnPublisher, Depends(get_turn_publisher)],
+    turn_tasks: Annotated[SummaryTasks, Depends(get_turn_tasks)],
 ) -> AsyncIterable[ServerSentEvent]:
     """Answer a question from the docs. Events: `token` (many), `sources`, `done`; or `token`s and one `error`."""
     pieces = turn.traced.answer
@@ -213,7 +219,7 @@ async def stream_chat(
     turn.trace.generation_ended(answer_text)
     entries = service.sources(answer_text, turn.chunks)
     try:
-        session_id = await turns.record_turn(
+        recorded = await turns.record_turn(
             turn.account_id,
             turn.session_id,
             turn.question,
@@ -236,11 +242,22 @@ async def stream_chat(
             event="error", data=ErrorEvent(code=ErrorCode.INTERNAL_SERVER_ERROR)
         )
         return
+    session_id = recorded.session_id
     turn.trace.stored(session_id)
     turn.traced.outcome = "ok"
     if summarizer is not None:
         # In the background: `done` does not wait for the model (AC4). The summary is written after the turn is stored, so a failure of it loses nothing.
         summary_tasks.spawn(summarizer.run(turn.thread_id))
+    # RAG-6.13: the memory extractor reads this event. Tracked and never awaited, so `sources`, `done` and the chat's lock do not wait for Kafka.
+    turn_tasks.spawn(
+        publisher.publish(
+            ChatTurnCompleted(
+                account_id=turn.account_id,
+                session_id=session_id,
+                seq=recorded.answer_seq,
+            )
+        )
+    )
     sources = [SourceItem.model_validate(entry) for entry in entries]
     yield ServerSentEvent(event="sources", data=SourcesEvent(sources=sources))
     yield ServerSentEvent(event="done", data=DoneEvent(session_id=session_id))

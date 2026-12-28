@@ -72,3 +72,15 @@ The real conversation graph on a real pgvector Postgres, real `bge-m3` and `qwen
 - The fact reached the search only for the question that needed it; the other account's search is the user's question unchanged.
 - The answering prompt (type and text of every message) is identical across the three runs of each question, and the word `Prisma` is in none (P3).
 - Seen, not planned: with a memory present the rewrite also ran on a question that stands alone, and the model added "in the NestJS framework" to it. No fact was carried, but the question changed; this is the reversal of ADR-139's "a first question is already standalone" that the maintainer accepted. With the rewrite off (the default) nothing of this happens.
+
+## R3 executed (the event and its background producer)
+The real chat route (`create_app`, its real lifespan and the real `KafkaEventPublisher`) on the compose Kafka (`localhost:9092`); only the chat model, the search and the chat tables were fakes, and the state was in memory (`database_url=None`).
+
+| Broker | Status | `done` after | Last events |
+|--------|--------|--------------|-------------|
+| `localhost:9092` (up) | 200 | 83 ms | `sources`, `done` |
+| `localhost:1` (nothing there) | 200 | 58 ms | `sources`, `done` |
+
+- `kafka-console-consumer` on `chat.turn.completed` showed `chat-1	{"account_id":"33333333-3333-4333-8333-333333333333","session_id":"chat-1","seq":2}`: key the chat, ids only, and none of the question's text (the question carried a marker that is nowhere in it).
+- `kafka-topics --describe`: the topic was made by the first send (1 partition, replication 1), not at boot; the app started with the broker unreachable and answered normally.
+- `done` does not wait for Kafka: with the broker unreachable it came as fast as with it up (the two readings differ by the noise of one run each, not a measurement).

@@ -20,8 +20,10 @@ from langgraph.checkpoint.base import (
     CheckpointTuple,
 )
 from langgraph.checkpoint.memory import InMemorySaver
+from pydantic import BaseModel
 from utils.chat import CHUNK, FakeHistory, FakeModel, FakeRetriever
 from utils.client import running_client
+from utils.events import FakeEventPublisher
 from utils.jwt import ACCESS_KEY, REFRESH_KEY
 from utils.memory_recall import FakeMemoryRecall, memory_of
 from utils.query_rewriter import FakeQueryRewriter
@@ -29,6 +31,7 @@ from utils.server import serving
 
 from app.config import Settings
 from app.core.errors import ServiceUnavailableError
+from app.core.events import EventPublisher
 from app.core.security import TokenType, issue_token
 from app.dependencies import (
     get_chat_history_service,
@@ -36,10 +39,13 @@ from app.dependencies import (
     get_chat_turns_service,
     get_memory_recall,
     get_summarizer,
+    get_turn_publisher,
 )
 from app.main import create_app
+from app.schemas.chat.turn_events import ChatTurnCompleted
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history.chat_memory import StoredTurn
+from app.services.chat.turn_publisher import TurnPublisher
 from app.services.retrievals.chunks import RetrievedChunk
 
 PATH = "/api/v1/chat/stream"
@@ -473,3 +479,105 @@ async def test_a_memory_store_that_is_down_is_a_503_and_no_stream_is_sent() -> N
     response = await post(app, FIRST)
 
     assert (response.status_code, "event:" in response.text) == (503, False)
+
+
+def with_bus(app: FastAPI, bus: EventPublisher) -> None:
+    """Replace the app's sender of turn events with one over `bus`."""
+    sender = TurnPublisher(bus, "chat.turn.completed")
+    app.dependency_overrides[get_turn_publisher] = lambda: sender
+
+
+class BlockedBus:
+    """A bus whose send never ends, as one on a broker that does not answer: it says when it started and when it was cut."""
+
+    def __init__(self) -> None:
+        self.started = asyncio.Event()
+        self.cut = False
+
+    async def ensure_topic(self, topic: str) -> None:
+        return None
+
+    async def publish(self, topic: str, key: str, event: BaseModel) -> None:
+        self.started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            self.cut = True
+            raise
+
+    async def close(self) -> None:
+        return None
+
+
+def done_of(events: list[Event]) -> dict[str, object]:
+    return next(data for name, data in events if name == "done")
+
+
+async def test_a_stored_turn_sends_one_event_with_ids_only() -> None:
+    bus = FakeEventPublisher()
+    app = make_app(FakeRetriever([CHUNK]), FakeModel(["a"]), FakeHistory())
+    with_bus(app, bus)
+
+    response = await post(app, FIRST)
+
+    session_id = str(done_of(parse_events(response.text))["session_id"])
+    (sent,) = bus.events
+    assert (sent.topic, sent.key, sent.event) == (
+        "chat.turn.completed",
+        session_id,
+        ChatTurnCompleted(account_id=ACCOUNT_ID, session_id=session_id, seq=2),
+    )
+    assert "guard" not in sent.event.model_dump_json()
+
+
+async def test_a_turn_that_could_not_be_stored_sends_no_event() -> None:
+    bus = FakeEventPublisher()
+    history = FakeHistory(error=ServiceUnavailableError())
+    app = make_app(FakeRetriever([CHUNK]), FakeModel(["a"]), history)
+    with_bus(app, bus)
+
+    await post(app, FIRST)
+
+    assert bus.events == []
+
+
+async def test_a_turn_whose_model_failed_sends_no_event() -> None:
+    bus = FakeEventPublisher()
+    app = make_app(
+        FakeRetriever([CHUNK]), FakeModel(["a"], error=OSError("down")), FakeHistory()
+    )
+    with_bus(app, bus)
+
+    response = await post(app, FIRST)
+
+    assert ([name for name, _ in parse_events(response.text)][-1], bus.events) == (
+        "error",
+        [],
+    )
+
+
+async def test_a_bus_that_is_down_changes_nothing_the_client_sees() -> None:
+    plain = await post(
+        make_app(FakeRetriever([CHUNK]), FakeModel(["a"]), FakeHistory()), FIRST
+    )
+    app = make_app(FakeRetriever([CHUNK]), FakeModel(["a"]), FakeHistory())
+    with_bus(app, FakeEventPublisher(unreachable=True))
+
+    response = await post(app, FIRST)
+
+    assert response.status_code == 200
+    assert [name for name, _ in parse_events(response.text)] == [
+        name for name, _ in parse_events(plain.text)
+    ]
+
+
+async def test_done_arrives_while_the_send_is_blocked_and_shutdown_cuts_it() -> None:
+    bus = BlockedBus()
+    app = make_app(FakeRetriever([CHUNK]), FakeModel(["a"]), FakeHistory())
+    with_bus(app, bus)
+
+    # `post` returns after the lifespan has ended: it would never return if shutdown waited for the blocked send.
+    response = await asyncio.wait_for(post(app, FIRST), 5)
+
+    assert [name for name, _ in parse_events(response.text)][-1] == "done"
+    assert (bus.started.is_set(), bus.cut) == (True, True)

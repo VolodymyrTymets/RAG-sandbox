@@ -107,7 +107,7 @@ class Chats:
         context = self.context(chat_id, rewriter or FakeQueryRewriter(), recall)
         events = GraphBuilder.run(graph, question, [], context, chat_id)
         answer = "".join([e.text async for e in events if isinstance(e, TokenEvent)])
-        return await self.history.record_turn(
+        recorded = await self.history.record_turn(
             self.account_id,
             thread,
             question,
@@ -115,6 +115,7 @@ class Chats:
             [],
             new_session_id=None if thread else chat_id,
         )
+        return recorded.session_id
 
     async def checkpoints(self, thread: str) -> int:
         async with self.engine.connect() as connection:

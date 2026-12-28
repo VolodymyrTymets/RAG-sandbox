@@ -61,3 +61,18 @@ async def test_close_cancels_a_task_that_is_still_running_and_waits_for_it() -> 
 
 async def test_close_with_nothing_running_returns() -> None:
     await asyncio.wait_for(SummaryTasks().close(), 1)
+
+
+async def test_a_failing_task_is_logged_under_the_name_it_was_given(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    tasks = SummaryTasks("turn event")
+
+    async def fails() -> None:
+        raise RuntimeError("secret text")
+
+    tasks.spawn(fails())
+    await tasks.idle()
+
+    assert "a turn event task failed: RuntimeError" in caplog.text
+    assert "secret text" not in caplog.text

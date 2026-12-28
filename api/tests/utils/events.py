@@ -57,6 +57,10 @@ class FakeEventPublisher:
             raise EventBusUnavailableError(UNAVAILABLE_MESSAGE)
         self._events.append(PublishedEvent(topic, key, event))
 
+    def recover(self) -> None:
+        """The broker is back: sends work again."""
+        self._unreachable = False
+
     async def close(self) -> None:
         self._closed = True
 

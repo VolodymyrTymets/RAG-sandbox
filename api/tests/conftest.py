@@ -23,6 +23,7 @@ from utils.db import (
     new_postgres,
     resolve_server_url,
 )
+from utils.events import FakeEventPublisher
 from utils.markers import (
     UnplacedTestError,
     eval_requested,
@@ -310,6 +311,14 @@ async def client(asgi_app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
     """
     async with running_client(asgi_app) as http_client:
         yield http_client
+
+
+@pytest.fixture(autouse=True)
+def offline_turn_events(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app's sender of finished-turn events talks to a fake bus in every test (RAG-6.13): a chat test must never reach Kafka."""
+    monkeypatch.setattr(
+        "app.main.KafkaEventPublisher", lambda _settings: FakeEventPublisher()
+    )
 
 
 @pytest.fixture(autouse=True)
