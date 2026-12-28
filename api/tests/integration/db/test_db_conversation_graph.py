@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from utils.chat import CHUNK, FakeModel, FakeRetriever
 from utils.corrective import FakeGrader, FakeReformulator
+from utils.memory_recall import FakeMemoryRecall, memory_of
 from utils.query_rewriter import FakeQueryRewriter
 
 from app.config import Settings
@@ -71,7 +72,12 @@ class Chats:
             await pool.close()
         await self.engine.dispose()
 
-    def context(self, thread: str, rewriter: FakeQueryRewriter) -> TurnContext:
+    def context(
+        self,
+        thread: str,
+        rewriter: FakeQueryRewriter,
+        recall: FakeMemoryRecall | None = None,
+    ) -> TurnContext:
         chat = ChatService(
             FakeRetriever([CHUNK]),
             FakeModel(["an answer"]),
@@ -84,6 +90,8 @@ class Chats:
             FakeGrader([True], max_retries=0),
             FakeReformulator([]),
             memory=ChatMemory(self.history, self.account_id, thread),
+            account_id=self.account_id if recall else None,
+            recall=recall,
         )
 
     async def turn(
@@ -92,10 +100,11 @@ class Chats:
         thread: str | None,
         question: str,
         rewriter: FakeQueryRewriter | None = None,
+        recall: FakeMemoryRecall | None = None,
     ) -> str:
         """One turn as the route does it: the graph, then `record_turn`; a new chat gets its id first. Returns the chat's id."""
         chat_id = thread or new_id()
-        context = self.context(chat_id, rewriter or FakeQueryRewriter())
+        context = self.context(chat_id, rewriter or FakeQueryRewriter(), recall)
         events = GraphBuilder.run(graph, question, [], context, chat_id)
         answer = "".join([e.text async for e in events if isinstance(e, TokenEvent)])
         return await self.history.record_turn(
@@ -308,3 +317,25 @@ async def test_the_summary_reaches_the_rewrite_of_the_next_turn(chats: Chats) ->
         "q4",
         "q5",
     ]
+
+
+async def test_a_recalled_memory_is_in_no_checkpoint_table(chats: Chats) -> None:
+    # RAG-6.13: a memory the user deletes must leave no copy behind, and the checkpoints are never deleted (ADR-150), so none may hold one.
+    graph = await chats.fresh_graph()
+    recall = FakeMemoryRecall([memory_of("The user is called Zaphod Beeblebrox.")])
+    rewriter = FakeQueryRewriter()
+
+    await chats.turn(graph, None, "What is a guard?", rewriter, recall)
+
+    assert rewriter.memories == [["The user is called Zaphod Beeblebrox."]]
+    async with chats.engine.connect() as connection:
+        found = (
+            await connection.execute(
+                text(
+                    "SELECT (SELECT count(*) FROM checkpoints WHERE checkpoint::text LIKE '%Zaphod%' OR metadata::text LIKE '%Zaphod%')"
+                    " + (SELECT count(*) FROM checkpoint_blobs WHERE position(convert_to('Zaphod', 'UTF8') IN blob) > 0)"
+                    " + (SELECT count(*) FROM checkpoint_writes WHERE position(convert_to('Zaphod', 'UTF8') IN blob) > 0)"
+                )
+            )
+        ).scalar_one()
+    assert found == 0

@@ -14,6 +14,7 @@ from langgraph.graph.message import add_messages
 
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history.chat_memory import StoredTurn
+from app.services.chat.long_term_memory.memory_recall import Memory, MemoryRecalling
 from app.services.retrievals.chunks import RetrievedChunk
 from app.services.retrievals.corrective.chunk_grader import ChunkGrading
 from app.services.retrievals.corrective.query_reformulator import QueryReformulating
@@ -27,6 +28,9 @@ class RAGState(TypedDict, total=False):
     history: list[StoredTurn]
     # The summary of the turns older than `history` (RAG-6.12), or empty: the rewrite reads it with them.
     summary: str
+    # What the user's long-term memory holds that is near the question (RAG-6.13): read by the rewrite only. Here and never in `ConversationState`,
+    # so no recalled text reaches a checkpoint, which no delete of a memory would reach.
+    memories: list[Memory]
     # The question made standalone by the rewrite (6.4), or `question`: what the grader judges against.
     standalone: str
     # What the next search reads: `standalone` at first, then a reformulation.
@@ -124,4 +128,7 @@ class TurnContext:
     observer: TurnObserver = field(default_factory=QuietObserver)
     # `None` for a caller with no stored chat (the eval): its history then comes in with the input and `load` leaves it alone.
     memory: TurnMemory | None = None
+    # RAG-6.13: whose memories the `recall` step reads. `None` for a caller with no account (the eval): no embedding and no store read.
+    account_id: str | None = None
+    recall: MemoryRecalling | None = None
     stop: asyncio.Event = field(default_factory=asyncio.Event)

@@ -421,6 +421,21 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _require_recalled_memories_to_fit_the_context(self) -> Self:
+        # At 4 characters a token. The turns of the rewrite prompt are trimmed to what the memories leave (`PromptBudget.history_allowance`), so only
+        # the memories themselves must fit, with the margin for the instructions, the question and the reply.
+        if (
+            self.memory_recall_limit * self.memory_text_limit // 4
+            + REWRITE_PROMPT_MARGIN
+            > self.chat_num_ctx
+        ):
+            raise ValueError(
+                "memory_recall_limit and memory_text_limit must leave "
+                f"{REWRITE_PROMPT_MARGIN} tokens of chat_num_ctx for the rest of the rewrite prompt"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _require_recall_within_the_cap(self) -> Self:
         if self.memory_recall_limit > self.memory_max_per_user:
             raise ValueError("memory_recall_limit must be at most memory_max_per_user")

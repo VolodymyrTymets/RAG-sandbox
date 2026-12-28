@@ -23,6 +23,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from utils.chat import CHUNK, FakeHistory, FakeModel, FakeRetriever
 from utils.client import running_client
 from utils.jwt import ACCESS_KEY, REFRESH_KEY
+from utils.memory_recall import FakeMemoryRecall, memory_of
 from utils.query_rewriter import FakeQueryRewriter
 from utils.server import serving
 
@@ -33,6 +34,7 @@ from app.dependencies import (
     get_chat_history_service,
     get_chat_service,
     get_chat_turns_service,
+    get_memory_recall,
     get_summarizer,
 )
 from app.main import create_app
@@ -61,8 +63,11 @@ def make_app(
     model: FakeModel,
     history: FakeHistory,
     rewriter: FakeQueryRewriter | None = None,
+    recall: FakeMemoryRecall | None = None,
 ) -> FastAPI:
     app = create_app(settings())
+    if recall is not None:
+        app.dependency_overrides[get_memory_recall] = lambda: recall
     app.dependency_overrides[get_chat_history_service] = lambda: history
     app.dependency_overrides[get_chat_turns_service] = lambda: history
     chat = ChatService(retriever, model, top_k=5, max_distance=0.55, rewriter=rewriter)
@@ -415,3 +420,56 @@ async def test_a_turn_that_is_not_stored_starts_no_summary() -> None:
 
     assert [name for name, _ in parse_events(response.text)][-1] == "error"
     assert summarizer.threads == []
+
+
+async def test_the_answering_prompt_is_the_same_with_and_without_memories() -> None:
+    # P3: a memory feeds the query rewrite only. The messages the answering model gets are compared whole.
+    plain_model = FakeModel(["a"])
+    await post(
+        make_app(FakeRetriever([CHUNK]), plain_model, FakeHistory()),
+        FIRST,
+    )
+    remembered_model = FakeModel(["a"])
+    recall = FakeMemoryRecall([memory_of("The user works with Prisma.")])
+
+    await post(
+        make_app(
+            FakeRetriever([CHUNK]),
+            remembered_model,
+            FakeHistory(),
+            FakeQueryRewriter(),
+            recall,
+        ),
+        FIRST,
+    )
+
+    assert remembered_model.calls == plain_model.calls
+    assert "Prisma" not in repr(remembered_model.calls)
+
+
+async def test_a_first_question_is_rewritten_when_the_user_has_memories() -> None:
+    rewriter = FakeQueryRewriter("How do I use Prisma with NestJS?")
+    retriever = FakeRetriever([CHUNK])
+    recall = FakeMemoryRecall([memory_of("The user works with Prisma.")])
+    app = make_app(retriever, FakeModel(["a"]), FakeHistory(), rewriter, recall)
+
+    await post(app, {"question": "How do I connect to my database?"})
+
+    assert (recall.calls, rewriter.memories, retriever.calls) == (
+        [(ACCOUNT_ID, "How do I connect to my database?")],
+        [["The user works with Prisma."]],
+        [("How do I use Prisma with NestJS?", 5)],
+    )
+
+
+async def test_a_memory_store_that_is_down_is_a_503_and_no_stream_is_sent() -> None:
+    app = make_app(
+        FakeRetriever([CHUNK]),
+        FakeModel(["a"]),
+        FakeHistory(),
+        recall=FakeMemoryRecall(down=True),
+    )
+
+    response = await post(app, FIRST)
+
+    assert (response.status_code, "event:" in response.text) == (503, False)

@@ -1193,3 +1193,24 @@ def test_contextual_retrieval_is_off_by_default() -> None:
 def test_contextual_retrieval_and_small_to_big_cannot_both_be_on() -> None:
     with pytest.raises(ValidationError, match="retrieval_small_to_big"):
         Settings(retrieval_contextual=True, retrieval_small_to_big=True)
+
+
+def test_recalled_memories_that_leave_no_room_for_the_rest_of_the_rewrite_prompt_are_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 20 memories of 1000 characters are about 5000 tokens: more than the context.
+    monkeypatch.setenv("MEMORY_RECALL_LIMIT", "20")
+    monkeypatch.setenv("MEMORY_TEXT_LIMIT", "1000")
+
+    with pytest.raises(ValidationError, match="memory_recall_limit"):
+        Settings()
+
+
+def test_the_default_memory_settings_fit_the_default_context() -> None:
+    settings = Settings()
+
+    assert (
+        settings.memory_recall_limit,
+        settings.memory_max_per_user,
+        settings.memory_text_limit,
+    ) == (5, 100, 300)

@@ -1,6 +1,6 @@
 """The steps of the chat turn and the rules that join them. Task: RAG-6.10 (ADR-148).
 
-`rewrite` (RAG-6.4) then `retrieve` and `grade` (the corrective loop), `reformulate` when the grader rejects a search, then `generate` or `not_found`.
+`recall` (RAG-6.13), `rewrite` (RAG-6.4) then `retrieve` and `grade` (the corrective loop), `reformulate` when the grader rejects a search, then `generate` or `not_found`.
 Only `generate` and `not_found` write to the stream, so the grader's and the reformulator's model calls never reach the client.
 
 With `CHAT_CORRECTIVE` off the grader accepts every search and allows no retry, so a turn is `rewrite`, `retrieve`, `grade`, `generate`: the chat as it was.
@@ -18,6 +18,7 @@ from langgraph.runtime import Runtime
 from app.core.errors import ServiceUnavailableError
 from app.graph.state import ChunksEvent, RAGState, TokenEvent, TurnContext
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
+from app.services.chat.long_term_memory.memory_recall import texts
 from app.services.retrievals.corrective.chunk_grader import ChunkGradeUnavailable
 from app.services.retrievals.corrective.query_reformulator import (
     QueryReformulationUnavailable,
@@ -28,11 +29,30 @@ logger = logging.getLogger(__name__)
 
 class RagNodes:
     @staticmethod
+    async def recall(state: RAGState, runtime: Runtime[TurnContext]) -> RAGState:
+        """The user's long-term memories near the question (RAG-6.13), for the rewrite to read; none for a caller with no account."""
+        context = runtime.context
+        if (
+            context.recall is None
+            or context.account_id is None
+            or context.stop.is_set()
+        ):
+            return {"memories": []}
+        return {
+            "memories": await context.recall.recall(
+                context.account_id, state["question"]
+            )
+        }
+
+    @staticmethod
     async def rewrite(state: RAGState, runtime: Runtime[TurnContext]) -> RAGState:
         """The question made standalone from the earlier turns (6.4), or itself; sets up the loop."""
         context = runtime.context
         standalone = await context.chat.standalone_question(
-            state["question"], state.get("history", []), state.get("summary", "")
+            state["question"],
+            state.get("history", []),
+            state.get("summary", ""),
+            texts(state.get("memories", [])),
         )
         return {
             "standalone": standalone,

@@ -43,6 +43,7 @@ from app.dependencies import (
     get_chat_service,
     get_chat_turns_service,
     get_chunk_grader,
+    get_memory_recall,
     get_query_reformulator,
     get_summarizer,
     get_summary_tasks,
@@ -71,6 +72,7 @@ from app.services.chat.chat import ChatService
 from app.services.chat.chat_history.chat_history_service import ChatHistoryService
 from app.services.chat.chat_history.chat_memory import ChatMemory
 from app.services.chat.chat_history.chat_turns_service import ChatTurnsService
+from app.services.chat.long_term_memory.memory_recall import MemoryRecalling
 from app.services.chat.tracing.trace_observer import TraceObserver
 from app.services.chat.tracing.turn_trace import TurnTrace
 from app.services.retrievals.chunks import RetrievedChunk
@@ -118,6 +120,7 @@ async def chat_turn(
     turns: Annotated[ChatTurnsService, Depends(get_chat_turns_service)],
     observer: Annotated[TraceObserver, Depends(get_trace_observer)],
     locks: Annotated[ThreadLocks, Depends(get_thread_locks)],
+    recall: Annotated[MemoryRecalling, Depends(get_memory_recall)],
 ) -> AsyncIterator[ChatTurn]:
     """Start the turn graph and wait for its first token, so a failure before it is a 503 and no byte of the stream is sent (ADR-117, ADR-148).
 
@@ -132,7 +135,15 @@ async def chat_turn(
     async with locks.hold(thread_id):
         observer.begin(body.question, claims.account_id, body.session_id)
         memory = ChatMemory(turns, claims.account_id, thread_id)
-        context = TurnContext(service, grader, reformulator, observer, memory)
+        context = TurnContext(
+            service,
+            grader,
+            reformulator,
+            observer,
+            memory,
+            account_id=claims.account_id,
+            recall=recall,
+        )
         run = GraphBuilder.run(graph, body.question, [], context, thread_id)
         try:
             chunks_event = await anext(run, None)

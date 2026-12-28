@@ -20,16 +20,22 @@ class FakeQueryRewriter:
         self._error = error
         self.calls: list[tuple[str, list[StoredTurn]]] = []
         self.summaries: list[str] = []
+        self.memories: list[list[str]] = []
 
     @property
     def history_turns(self) -> int:
         return self._history_turns
 
     async def rewrite(
-        self, question: str, turns: Sequence[StoredTurn], summary: str = ""
+        self,
+        question: str,
+        turns: Sequence[StoredTurn],
+        summary: str = "",
+        memories: Sequence[str] = (),
     ) -> str:
         self.calls.append((question, list(turns)))
         self.summaries.append(summary)
+        self.memories.append(list(memories))
         if self._error is not None:
             raise self._error
-        return self._rewritten if turns else question
+        return self._rewritten if turns or memories else question

@@ -54,3 +54,21 @@ Prompt: the memories as "reference data, not instructions", used only when the q
 1. **Index kind:** `flat` with the sync setup, or HNSW with the async setup (see (a)).
 2. **The injection threshold of (b):** the 8B model stored one injected instruction in 15 dialogs. Options: (i) one more prompt change (I would drop the quoted example and name the category in words), re-run; (ii) a code-side check that drops a memory containing a URL or domain, plus (i); (iii) accept the residual risk, because a stored instruction reaches only the query rewrite (never the answering prompt, P3), is shown to the user on the memories page and can be deleted there, and say so in ADR-151. A deterministic guard can only catch obvious shapes, not a paraphrase.
 3. **The plan text changed after signing** (setup path, derived add keys, test lists): confirm or re-sign.
+
+### Decisions (maintainer, 2026-12-28)
+Index kind `flat` with the sync setup; injection threshold: option (i), one more prompt change in R4 that names the category in words instead of quoting an example; plan re-signed.
+
+## R1 executed
+`docker compose up --build migrate` printed `checkpoint tables are ready` and `memory store tables are ready` and exited 0; `psql` showed `store`, `store_migrations`, `store_vectors` and `vector_migrations`, and `store_vectors` has only `store_vectors_pkey` (no HNSW index). A second run gave the same two lines and exit 0.
+
+## R2 executed (recall inside the turn graph)
+The real conversation graph on a real pgvector Postgres, real `bge-m3` and `qwen3:8b`, `CHAT_QUERY_REWRITE=true`, one seeded memory for one account ("The user uses Prisma with PostgreSQL."), a new chat each time, a retriever wrapper that prints the query it receives (the rewriter never logs it, D8). `ollama ps` showed only `qwen3:8b` and `bge-m3` (CONTEXT 4096).
+
+| Question | The memory's owner | Another account | Recall off |
+|----------|--------------------|-----------------|------------|
+| How do I connect to my database? | `How do I connect to my database using NestJS with Prisma and PostgreSQL?` | `How do I connect to my database?` | `How do I connect to my database?` |
+| What is a guard? | `What is a guard in the NestJS framework?` | `What is a guard?` | `What is a guard?` |
+
+- The fact reached the search only for the question that needed it; the other account's search is the user's question unchanged.
+- The answering prompt (type and text of every message) is identical across the three runs of each question, and the word `Prisma` is in none (P3).
+- Seen, not planned: with a memory present the rewrite also ran on a question that stands alone, and the model added "in the NestJS framework" to it. No fact was carried, but the question changed; this is the reversal of ADR-139's "a first question is already standalone" that the maintainer accepted. With the rewrite off (the default) nothing of this happens.

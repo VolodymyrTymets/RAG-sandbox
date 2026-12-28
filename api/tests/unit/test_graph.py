@@ -416,4 +416,4 @@ async def test_a_turn_abandoned_while_the_grader_works_searches_and_reformulates
 
 
 def test_the_recursion_limit_grows_with_the_retries_allowed() -> None:
-    assert [GraphBuilder.recursion_limit(n) for n in (0, 1, 3)] == [7, 10, 16]
+    assert [GraphBuilder.recursion_limit(n) for n in (0, 1, 3)] == [8, 11, 17]

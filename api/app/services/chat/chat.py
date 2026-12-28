@@ -63,15 +63,19 @@ class ChatService:
         return self._rewriter.history_turns
 
     async def standalone_question(
-        self, question: str, turns: Sequence[StoredTurn], summary: str = ""
+        self,
+        question: str,
+        turns: Sequence[StoredTurn],
+        summary: str = "",
+        memories: Sequence[str] = (),
     ) -> str:
-        """The question to search with: a follow-up made standalone from the earlier turns, or `question` itself (RAG-6.4, ADR-139).
+        """The question to search with: a follow-up made standalone from the earlier turns and the user's memories, or `question` itself (RAG-6.4, ADR-139).
 
         Only the search reads it: the prompt, the stored turn and the trace keep the user's question. A rewriter that cannot answer is a 503,
         with no fallback to the raw question, which would make a measured run measure something else (P2).
         """
         try:
-            return await self._rewriter.rewrite(question, turns, summary)
+            return await self._rewriter.rewrite(question, turns, summary, memories)
         except QueryRewriteUnavailable as error:
             raise ServiceUnavailableError from error
 

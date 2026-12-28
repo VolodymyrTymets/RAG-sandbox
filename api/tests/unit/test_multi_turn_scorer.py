@@ -63,7 +63,11 @@ class FakeRewriter:
         return self._history_turns
 
     async def rewrite(
-        self, question: str, turns: Sequence[StoredTurn], summary: str = ""
+        self,
+        question: str,
+        turns: Sequence[StoredTurn],
+        summary: str = "",
+        memories: Sequence[str] = (),
     ) -> str:
         self.calls.append((question, list(turns)))
         if self._error is not None:
