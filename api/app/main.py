@@ -20,6 +20,7 @@ from app.core.errors import ErrorResponse, register_error_handlers
 from app.core.graph_db import create_graph_driver
 from app.core.llm import create_chat_model, create_embeddings, forbid_cloud_tracing
 from app.core.logging import configure_logging
+from app.core.memory_store import open_memory_store
 from app.core.queue import ArqQueueClient
 from app.core.request_id import RequestIdMiddleware
 from app.core.rerank import RerankerClient, create_reranker
@@ -94,6 +95,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # RAG-6.12: the saver needs the running loop, so the pool opens here and not in create_app; it opens without waiting for Postgres.
     checkpoint_pool = app.state.checkpoint_pool
     app.state.checkpointer = await open_checkpointer(checkpoint_pool)
+    # RAG-6.13: the memory store shares that pool, so it is built after the pool opens and closes with it.
+    app.state.memory_store = open_memory_store(checkpoint_pool, app.state.settings)
     # The chat turn is always this graph. It holds no collaborator, so one is compiled here and each request brings its own.
     app.state.turn_graph = GraphBuilder.build(app.state.checkpointer)
     # None while CHAT_QUERY_REWRITE is off: nothing reads a summary then, so none is written.

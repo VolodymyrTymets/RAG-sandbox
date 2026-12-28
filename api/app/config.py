@@ -259,6 +259,16 @@ class Settings(BaseSettings):
     chat_summary_max_tokens: int = Field(default=300, ge=50)
     chat_summary_above: int = Field(default=600, ge=100)
 
+    # RAG-6.13 (ADR-151), long-term memory: facts about a user kept across chats, always on, never measured against run 0 (P2: they feed the query
+    # rewrite only, and the eval has no account). `memory_recall_limit` memories are read per turn; a user holds at most `memory_max_per_user`, each
+    # at most `memory_text_limit` characters. The extractor shows the model the `memory_extract_context` existing memories nearest to the turn.
+    # Blank `memory_extract_model` is the chat model: a second model would evict it from memory (P4).
+    memory_recall_limit: int = Field(default=5, ge=1, le=20)
+    memory_max_per_user: int = Field(default=100, ge=1, le=1000)
+    memory_extract_context: int = Field(default=10, ge=0, le=50)
+    memory_text_limit: int = Field(default=300, ge=20, le=1000)
+    memory_extract_model: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+
     # Kafka. Every value the app gives to its Kafka clients is here (ADR-115, ADR-118); the broker's own settings are in
     # docker-compose.yml, and the health probe uses the timeout all probes share (app/core/health.py).
     kafka_bootstrap_servers: str = Field(
@@ -271,6 +281,17 @@ class Settings(BaseSettings):
         default="document.added",
         min_length=1,
         description="Topic that carries one event per file to ingest.",
+    )
+    kafka_turn_completed_topic: str = Field(
+        default="chat.turn.completed",
+        min_length=1,
+        description="Topic that carries one event per finished chat turn, read by the memory extractor (RAG-6.13).",
+    )
+    kafka_memory_group_id: str = Field(
+        default="memory-extraction",
+        min_length=1,
+        description="Consumer group of the memory extractor. Its committed offsets are kept under this name, so a new "
+        "name reads the topic again.",
     )
     kafka_ingest_group_id: str = Field(
         default="document-ingestion",
@@ -397,6 +418,12 @@ class Settings(BaseSettings):
             )
         if self.chat_answer_reserve > self.chat_num_ctx // 2:
             raise ValueError("chat_answer_reserve must be at most half of chat_num_ctx")
+        return self
+
+    @model_validator(mode="after")
+    def _require_recall_within_the_cap(self) -> Self:
+        if self.memory_recall_limit > self.memory_max_per_user:
+            raise ValueError("memory_recall_limit must be at most memory_max_per_user")
         return self
 
     @model_validator(mode="after")

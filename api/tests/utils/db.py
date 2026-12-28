@@ -22,6 +22,7 @@ from testcontainers.community.postgres import PostgresContainer
 
 from app.config import Settings, get_settings
 from app.core.checkpointer import setup_checkpoint_tables
+from app.core.memory_store import setup_memory_store_tables
 from app.seeds.registry import seed_items
 from app.seeds.runner import seed_database
 
@@ -145,6 +146,12 @@ def build_template(server_url: str, workdir: Path, *, seed: bool = True) -> str:
                             database_url=database_url_for(server_url, name),
                             app_env="test",
                         )
+                    )
+                )
+                # RAG-6.13: the same for the four tables of the long-term memory store.
+                setup_memory_store_tables(
+                    Settings(
+                        database_url=database_url_for(server_url, name), app_env="test"
                     )
                 )
                 if seed:

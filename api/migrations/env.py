@@ -9,8 +9,8 @@ from alembic.util import CommandError
 from sqlalchemy.engine import Connection
 
 from app.config import get_settings
-from app.core.checkpointer import alembic_include_name
 from app.core.db import Base, create_engine
+from app.core.memory_store import alembic_include_name
 
 # Importing the package is what registers the tables on Base.metadata, which `alembic check`
 # compares with the database.
