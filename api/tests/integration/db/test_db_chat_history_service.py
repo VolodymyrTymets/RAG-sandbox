@@ -342,3 +342,68 @@ async def test_the_recorded_turn_names_the_seq_of_its_answer_and_nothing_else(
     answers = {content: seq for seq, role, content in stored if role == "assistant"}
     assert (first.answer_seq, second.answer_seq) == (answers["a1"], answers["a2"])
     assert first.answer_seq < second.answer_seq
+
+
+async def test_read_turn_finds_the_turn_by_the_seq_record_turn_returned(
+    unseeded_session_factory: Factory,
+) -> None:
+    service = ChatTurnsService(unseeded_session_factory)
+    owner = await add_account(unseeded_session_factory)
+    first = await service.record_turn(owner, None, "q1", "a1", [])
+    second = await service.record_turn(owner, first.session_id, "q2", "a2", [])
+
+    turns = [
+        await service.read_turn(owner, recorded.session_id, recorded.answer_seq)
+        for recorded in (first, second)
+    ]
+
+    assert turns == [StoredTurn("q1", "a1"), StoredTurn("q2", "a2")]
+
+
+async def test_read_turn_finds_nothing_for_another_account_a_deleted_account_chat_or_message(
+    unseeded_session_factory: Factory,
+) -> None:
+    service = ChatTurnsService(unseeded_session_factory)
+    owner = await add_account(unseeded_session_factory)
+    other = await add_account(unseeded_session_factory)
+    live = await service.record_turn(owner, None, "q", "a", [])
+    chat_gone = await service.record_turn(owner, None, "q", "a", [])
+    message_gone = await service.record_turn(owner, None, "q", "a", [])
+    async with unseeded_session_factory() as session, session.begin():
+        (await session.get_one(ChatSession, chat_gone.session_id)).deleted = True
+        reply = await session.scalar(
+            select(ChatMessage).where(
+                ChatMessage.session_id == message_gone.session_id,
+                ChatMessage.seq == message_gone.answer_seq,
+            )
+        )
+        assert reply is not None
+        reply.deleted = True
+
+    found = {
+        "owner": await service.read_turn(owner, live.session_id, live.answer_seq),
+        "another account": await service.read_turn(
+            other, live.session_id, live.answer_seq
+        ),
+        "a seq that is the question's": await service.read_turn(
+            owner, live.session_id, live.answer_seq - 1
+        ),
+        "a deleted chat": await service.read_turn(
+            owner, chat_gone.session_id, chat_gone.answer_seq
+        ),
+        "a deleted message": await service.read_turn(
+            owner, message_gone.session_id, message_gone.answer_seq
+        ),
+    }
+    async with unseeded_session_factory() as session, session.begin():
+        (await session.get_one(Account, owner)).deleted = True
+    after_account = await service.read_turn(owner, live.session_id, live.answer_seq)
+
+    assert found == {
+        "owner": StoredTurn("q", "a"),
+        "another account": None,
+        "a seq that is the question's": None,
+        "a deleted chat": None,
+        "a deleted message": None,
+    }
+    assert after_account is None

@@ -1,0 +1,150 @@
+"""Reads `chat.turn.completed` events and updates the user's long-term memories from each turn. Task: RAG-6.13 (ADR-151).
+
+The consumer pattern of `DocumentConsumerService` (ADR-118): one event at a time, committed after it is handled, so a crash in between reads it again
+(at-least-once); a bad event is skipped and committed, because no dead-letter topic exists, and only a dead Kafka, Postgres or Ollama stops the run before
+the commit. The event holds ids only: the turn is read from the chat tables, which is where a soft-deleted account, chat or message stops being read.
+"""
+
+import asyncio
+import logging
+from dataclasses import dataclass
+from typing import Protocol
+
+from pydantic import ValidationError
+
+from app.core.errors import ServiceUnavailableError
+from app.core.events import ConsumedEvent, EventConsumer
+from app.core.health import DEPENDENCY_ERRORS
+from app.schemas.chat.turn_events import ChatTurnCompleted
+from app.services.chat.chat_history.chat_memory import StoredTurn
+from app.services.chat.long_term_memory.memory_extractor import (
+    MemoryExtracting,
+    MemoryExtractionSkipped,
+)
+from app.services.chat.long_term_memory.memory_recall import MemoryRecalling
+from app.services.chat.long_term_memory.memory_writer import MemoryWriter
+
+logger = logging.getLogger(__name__)
+
+# An unparseable event is logged by its key, which should be a chat id; this bounds what a malformed one can put in the log.
+MAX_LOGGED_KEY_CHARS = 100
+
+
+class TurnConsumerUnavailable(RuntimeError):
+    """The chat tables do not answer. The message is the class of the cause, never its text (D8)."""
+
+
+class TurnReading(Protocol):
+    """What the consumer reads the turn of an event with."""
+
+    async def read_turn(
+        self, account_id: str, session_id: str, seq: int
+    ) -> StoredTurn | None: ...
+
+
+@dataclass(frozen=True)
+class TurnSummary:
+    handled: int
+    remembered: int
+    skipped: int
+
+    @property
+    def events(self) -> int:
+        return self.handled + self.skipped
+
+
+class TurnConsumerService:
+    def __init__(
+        self,
+        consumer: EventConsumer,
+        turns: TurnReading,
+        recall: MemoryRecalling,
+        extractor: MemoryExtracting,
+        writer: MemoryWriter,
+        *,
+        poll_seconds: float,
+    ) -> None:
+        self._consumer = consumer
+        self._turns = turns
+        self._recall = recall
+        self._extractor = extractor
+        self._writer = writer
+        self._poll_seconds = poll_seconds
+
+    async def run(self, stop: asyncio.Event) -> TurnSummary:
+        """Handle events until `stop` is set; the event in hand is finished first.
+
+        A broker, Ollama or database error ends the run before the commit, so the event is read again at the next start.
+        """
+        handled = remembered = skipped = 0
+        while not stop.is_set():
+            event = await self._consumer.poll(self._poll_seconds)
+            if event is None:
+                continue
+            outcome = await self._handle(event)
+            if outcome is None:
+                skipped += 1
+            else:
+                handled += 1
+                remembered += outcome
+            # Committed after the event is handled, so a crash in between reads it again. A skipped event is committed too: one bad turn must not
+            # block the partition.
+            await self._consumer.commit(event)
+        return TurnSummary(handled, remembered, skipped)
+
+    async def _handle(self, event: ConsumedEvent) -> int | None:
+        """The number of operations applied, or `None` for an event that was skipped (and logged)."""
+        try:
+            turn_event = ChatTurnCompleted.model_validate_json(event.value or b"")
+        except ValidationError:
+            # Neither the error nor the value is logged: both repeat what was in the event. Its key is a chat id.
+            key = (
+                "none"
+                if event.key is None
+                else event.key.decode("utf-8", errors="replace")[:MAX_LOGGED_KEY_CHARS]
+            )
+            logger.warning(
+                "skipped an invalid turn event at offset %d (key %s)",
+                event.offset,
+                key,
+            )
+            return None
+        # Postgres refuses a NUL byte in a query; uncaught, the lookup would end the process before the commit and a restart would read the event again for ever.
+        if "\x00" in turn_event.account_id or "\x00" in turn_event.session_id:
+            logger.warning(
+                "skipped a turn event at offset %d: an id is not valid", event.offset
+            )
+            return None
+        try:
+            turn = await self._turns.read_turn(
+                turn_event.account_id, turn_event.session_id, turn_event.seq
+            )
+        except DEPENDENCY_ERRORS as error:
+            raise TurnConsumerUnavailable(type(error).__name__) from None
+        if turn is None:
+            logger.info(
+                "skipped turn %d of a chat: it is gone, or its account or chat was deleted",
+                turn_event.seq,
+            )
+            return None
+        try:
+            existing = await self._recall.recall(turn_event.account_id, turn.question)
+        except ServiceUnavailableError:
+            raise TurnConsumerUnavailable("ServiceUnavailableError") from None
+        try:
+            plan = await self._extractor.extract(turn.question, turn.answer, existing)
+        except MemoryExtractionSkipped:
+            logger.warning("skipped turn %d of a chat: no usable plan", turn_event.seq)
+            return None
+        summary = await self._writer.apply(
+            turn_event.account_id, turn_event.session_id, turn_event.seq, plan
+        )
+        logger.info(
+            "turn %d of a chat: %d memories added, %d updated, %d deleted, %d dropped",
+            turn_event.seq,
+            summary.added,
+            summary.updated,
+            summary.deleted,
+            summary.dropped,
+        )
+        return summary.applied

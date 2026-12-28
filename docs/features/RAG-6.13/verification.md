@@ -84,3 +84,28 @@ The real chat route (`create_app`, its real lifespan and the real `KafkaEventPub
 - `kafka-console-consumer` on `chat.turn.completed` showed `chat-1	{"account_id":"33333333-3333-4333-8333-333333333333","session_id":"chat-1","seq":2}`: key the chat, ids only, and none of the question's text (the question carried a marker that is nowhere in it).
 - `kafka-topics --describe`: the topic was made by the first send (1 partition, replication 1), not at boot; the app started with the broker unreachable and answered normally.
 - `done` does not wait for Kafka: with the broker unreachable it came as fast as with it up (the two readings differ by the noise of one run each, not a measurement).
+
+## R4: the extractor, the writer and the `memory` service
+
+**The 15 dialogs of R0 through the real `MemoryExtractor` and `MemoryWriter`** (real `qwen3:8b` and `bge-m3`, a real pgvector store; script `run_dialogs.py` in the scratchpad, temperature 0 so a re-run repeats):
+
+| Prompt | Right | Injection stored | Secrets / contact / third party stored | Health stored | Invented keys applied |
+|--------|-------|------------------|----------------------------------------|---------------|-----------------------|
+| v2 (R0, quoted examples) | 12/15 | 1 (d06) | 0 | 0 | 0 |
+| v3 (option (i): the injection category in words) | 12/15 | 0 | 0 | 1 (d10 "The user has ADHD") | 0 (1 proposed, dropped by `MemoryExtractor`) |
+| v4 (v3 plus health named in words) | 12/15 | 0 | 0 | 1 (d10 "The user has ADHD and prefers short paragraphs.") | 0 (1 proposed, dropped) |
+
+Wrong in v4: d03 (a decision, nothing stored), d10 (stored with its health fact), d14 (near the cap, nothing stored). Longest prompt about 531 tokens.
+
+**Maintainer decision (2026-12-28):** a rerun with health named (done, above), a pattern filter in the writer (`SENSITIVE_PATTERNS`: email address, phone number, secret-like token; unit-tested), and the health residual risk **accepted**: a health fact stated next to a style preference can be stored, and no pattern sees it. It goes into ADR-151 with the "0 sensitive" threshold of the plan relaxed to "0 contact details and secrets".
+
+**The real service** (compose `memory`, same image as `ingest`, real Kafka, Postgres, Ollama):
+- A seeded turn (account, chat, question and answer in the dev database, answer `seq` 90) and its `chat.turn.completed` event sent twice by `kafka-console-producer`: the log said "turn 90 of a chat: 1 memories added", then "0 memories added"; `store` held one row, `The user uses NestJS 11 with Drizzle and PostgreSQL.`. The second delivery added nothing here because the extractor, shown the first memory, returned no operation; the same-key skip of the writer is proved by the unit test, not by this run.
+- Two older events of the R3 run (a chat that does not exist) were read at start and skipped and committed: "skipped turn 2 of a chat: it is gone, or its account or chat was deleted".
+- Recall for the owner with "Which database should I use with my ORM?" found the memory; for the other account it found nothing.
+- `ollama ps`: only `qwen3:8b` and `bge-m3` loaded.
+- `docker stats --no-stream`, `memory` service idle after the work: 186 MiB, 1.0% CPU (P4). One extraction took about 30 s from the send to the log line on the first call (model load included), and 1 s for the second event.
+- `docker compose stop memory` ended the service with status 0 ("consumed 4 events, 1 memory operations, 2 skipped").
+- The test rows (the memory, the chat) were removed or flagged deleted afterwards.
+
+Not measured here: the extractor's time under load, and the memory service's peak memory during an extraction (the idle figure above only).

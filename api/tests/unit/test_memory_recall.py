@@ -1,32 +1,19 @@
 """`MemoryRecall` over an in-memory store with word embeddings: the namespace, the order, the cut of a text, a store that fails. RAG-6.13 (ADR-151)."""
 
 import logging
-from typing import Any
 
 import httpx
 import psycopg
 import pytest
-from langgraph.store.base import SearchItem
-from langgraph.store.memory import InMemoryStore
 from psycopg_pool import PoolTimeout
-from utils.word_embeddings import WordEmbeddings
+from utils.memory_store import FailingStore, new_store
 
 from app.core.errors import ServiceUnavailableError
-from app.core.memory_store import EMBEDDING_DIMENSIONS, MEMORY_NAMESPACE
+from app.core.memory_store import MEMORY_NAMESPACE
 from app.services.chat.long_term_memory.memory_recall import MemoryRecall
 
 ME = "11111111-1111-4111-8111-111111111111"
 OTHER = "22222222-2222-4222-8222-222222222222"
-
-
-def new_store() -> InMemoryStore:
-    return InMemoryStore(
-        index={
-            "dims": EMBEDDING_DIMENSIONS,
-            "embed": WordEmbeddings(),
-            "fields": ["text"],
-        }
-    )
 
 
 async def test_the_nearest_memory_comes_first() -> None:
@@ -93,25 +80,6 @@ async def test_a_row_that_holds_no_usable_text_is_left_out(
     found = await MemoryRecall(store, 5, 300).recall(ME, "The user likes Jest")
 
     assert [memory.key for memory in found] == ["good"]
-
-
-class FailingStore(InMemoryStore):
-    def __init__(self, error: Exception) -> None:
-        super().__init__()
-        self._error = error
-
-    async def asearch(
-        self,
-        namespace_prefix: tuple[str, ...],
-        /,
-        *,
-        query: str | None = None,
-        filter: dict[str, Any] | None = None,
-        limit: int = 10,
-        offset: int = 0,
-        refresh_ttl: bool | None = None,
-    ) -> list[SearchItem]:
-        raise self._error
 
 
 @pytest.mark.parametrize(

@@ -139,6 +139,13 @@ docker volume rm <project>_langfuse_pgdata <project>_langfuse_clickhousedata <pr
 | API exits: `must be an http:// or https:// URL of a local Langfuse` | the address is not one of the allowed local hosts (P1) | use a local one |
 | API exits: `tracing needs all three Langfuse settings or none` | one or two are set | set all or none |
 
+## Long-term memory (RAG-6.13)
+The compose service `memory` (`python -m app.cli --consume-turns`) reads `chat.turn.completed`, asks the local `qwen3:8b` what a finished turn tells about its user and writes the user's memories to the store (`store`, `store_vectors`). It needs Ollama with `qwen3:8b` and `bge-m3`, like `ingest`. The tables come from `--setup-memory-store` (part of `migrate`).
+- Is it running: `docker compose ps memory`; what it did: `docker compose logs memory` (one line per turn with counts, never a text).
+- A stop (SIGTERM) ends it with status 0; a dead Kafka, Postgres or Ollama ends it with status 1 and `restart: on-failure` brings it back, the event uncommitted, so it is read again.
+- A turn it cannot read, or whose chat, message or account was deleted, is logged and skipped. A model that refuses one turn but answers a harmless text skips that turn only.
+- The chat does not wait for it: with the service stopped the chat answers as usual and the events wait in Kafka.
+
 ## Scoring retrieval and answers
 Needs Docker, Ollama on the host with `bge-m3` and `qwen3:8b` pulled, the corpus folder (`./fetch-corpus.sh`) and the `eval` dependency group; no compose stack and not the development database. About 1 hour 3 minutes (1h02m46s measured): about 9 minutes to embed the 6489 chunks and score the retrieval, then about 52 minutes for 40 answers and their judging (about 80 to 100 seconds a case). `qwen3:8b` and `bge-m3` are loaded together, as for the chat, plus one Postgres container.
 

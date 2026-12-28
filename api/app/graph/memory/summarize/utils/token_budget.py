@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 
 # Tokens kept free for the model's reply to the rewrite: one line, a question.
 REWRITE_REPLY_TOKENS = 200
+# Tokens kept free for the plan the memory extractor writes (RAG-6.13): `memory_extractor.EXTRACT_REPLY_TOKENS`.
+EXTRACT_PLAN_TOKENS = 400
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,14 @@ class PromptBudget:
             + self.summary_max_tokens
         )
         return max(0, self.num_ctx - used)
+
+    def extractor_allowance(self, fixed_prompt: str) -> int:
+        """Tokens the existing memories of the extractor's prompt may take: what is left of the context after the prompt without them and the plan it writes.
+
+        `fixed_prompt` holds the instructions, the exchange and the empty list; the rules are never cut, so what does not fit is left out here (RAG-6.13).
+        """
+        left = self.num_ctx - self.count_text(fixed_prompt) - EXTRACT_PLAN_TOKENS
+        return max(0, left)
 
     @staticmethod
     def trim_turns(

@@ -166,6 +166,31 @@ services:
     networks:
       - my_network
 
+  # The memory extractor (RAG-6.13, ADR-151): reads `chat.turn.completed`, asks the local chat model what a finished turn tells about its user and
+  # updates that user's long-term memories. The same image as `ingest`; it needs Ollama on the host (`qwen3:8b`, `bge-m3`). `on-failure` brings it back
+  # when Kafka, Ollama or Postgres was down; a stop (SIGTERM) ends it with status 0 and does not.
+  memory:
+    build:
+      context: ./api
+      target: worker
+    command: ["python", "-m", "app.cli", "--consume-turns"]
+    restart: on-failure
+    stop_grace_period: 30s
+    env_file:
+      - api/.env.development
+    environment:
+      # The containers' listener, whatever the host-side value in api/.env.development says (ADR-110).
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+    depends_on:
+      db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - my_network
+
   # The Next.js dev server (never a production image). Source is mounted for live reload; dependencies and build
   # output stay in container volumes, so the host's macOS binaries never reach the Linux container.
   client:

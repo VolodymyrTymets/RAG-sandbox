@@ -11,6 +11,7 @@ from sqlalchemy import func, select, update
 from app.core.db import utc_now
 from app.core.errors import NotFoundError
 from app.models import (
+    Account,
     ChatMessage,
     ChatMessageRole,
     ChatMessageSource,
@@ -112,6 +113,46 @@ class ChatTurnsService(ChatHistoryService):
         )
         async with self._database() as session:
             return await session.scalar(statement) or 0
+
+    async def read_turn(
+        self, account_id: str, session_id: str, seq: int
+    ) -> StoredTurn | None:
+        """The turn whose answer has this `seq`, or `None` when it is gone: a deleted account, chat or message, or a chat of another account (RAG-6.13).
+
+        The memory extractor reads the turn of an event with this, so a turn the user has deleted is never read, and an event holds ids only. The question
+        is the user message right before the answer.
+        """
+        answer_statement = (
+            select(ChatMessage.content)
+            .join(ChatSession, ChatMessage.session_id == ChatSession.id)
+            .join(Account, ChatSession.account_id == Account.id)
+            .where(
+                ChatSession.id == session_id,
+                ChatSession.account_id == account_id,
+                ChatSession.deleted.is_(False),
+                Account.deleted.is_(False),
+                ChatMessage.seq == seq,
+                ChatMessage.role == ChatMessageRole.ASSISTANT,
+                ChatMessage.deleted.is_(False),
+            )
+        )
+        question_statement = (
+            select(ChatMessage.content)
+            .where(
+                ChatMessage.session_id == session_id,
+                ChatMessage.role == ChatMessageRole.USER,
+                ChatMessage.deleted.is_(False),
+                ChatMessage.seq < seq,
+            )
+            .order_by(ChatMessage.seq.desc())
+            .limit(1)
+        )
+        async with self._database() as session:
+            answer = await session.scalar(answer_statement)
+            if answer is None:
+                return None
+            question = await session.scalar(question_statement)
+        return None if question is None else StoredTurn(question, answer)
 
     async def recent_turns(
         self, account_id: str, session_id: str, n: int
