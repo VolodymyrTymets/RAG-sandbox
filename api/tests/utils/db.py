@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from testcontainers.community.postgres import PostgresContainer
 
 from app.config import Settings, get_settings
+from app.core.checkpointer import setup_checkpoint_tables
 from app.seeds.registry import seed_items
 from app.seeds.runner import seed_database
 
@@ -137,6 +138,15 @@ def build_template(server_url: str, workdir: Path, *, seed: bool = True) -> str:
             get_settings.cache_clear()
             try:
                 command.upgrade(Config(str(REPO_ROOT / "alembic.ini")), "head")
+                # RAG-6.12: the checkpoint tables are made by the setup command, not by a revision, as in the compose `migrate` service.
+                asyncio.run(
+                    setup_checkpoint_tables(
+                        Settings(
+                            database_url=database_url_for(server_url, name),
+                            app_env="test",
+                        )
+                    )
+                )
                 if seed:
                     settings = Settings(
                         database_url=database_url_for(server_url, name), app_env="test"

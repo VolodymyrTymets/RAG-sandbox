@@ -11,6 +11,9 @@ from app.config import Settings
 from app.main import create_app
 
 ROUTERS = Path(__file__).parents[2] / "app" / "routers"
+# WHY: RAG-6.12, maintainer review of PR #57: the chat route creates `ChatMemory` itself. It is no service but the reader of one chat of one
+# request, over a `ChatTurnsService` that still comes from its provider. Only a direct call is allowed, never `Depends(ChatMemory)`.
+BUILT_BY_A_ROUTE = {"ChatMemory"}
 
 
 def service_names(tree: ast.AST) -> set[str]:
@@ -46,7 +49,9 @@ def misuses(source: str) -> list[str]:
             if isinstance(func, ast.Attribute)
             else ""
         )
-        if callee in imported or callee.endswith("Service"):
+        if callee not in BUILT_BY_A_ROUTE and (
+            callee in imported or callee.endswith("Service")
+        ):
             found.append(callee)
         if callee == "Depends":
             found.extend(
@@ -74,6 +79,16 @@ def test_the_detector_finds_an_aliased_import_and_a_class_given_to_depends() -> 
 
     assert misuses(aliased) == ["Svc"]
     assert misuses(as_dependency) == ["AccountService"]
+
+
+def test_the_detector_lets_a_route_build_the_chat_memory_and_nothing_else_of_it() -> (
+    None
+):
+    imported = "from app.services.chat.chat_history.chat_memory import ChatMemory\n"
+
+    assert misuses(imported + "x = ChatMemory(turns, a, b)") == []
+    assert misuses(imported + "def r(m=Depends(ChatMemory)): ...") == ["ChatMemory"]
+    assert misuses("x = ChatTurnsService(factory)") == ["ChatTurnsService"]
 
 
 def test_no_router_constructs_a_service() -> None:

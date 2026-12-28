@@ -44,6 +44,18 @@ def test_the_chat_model_leaves_the_temperature_unset_unless_given() -> None:
     assert create_chat_model(SETTINGS, temperature=0).temperature == 0
 
 
+def test_the_chat_model_is_always_given_the_context_of_the_settings() -> None:
+    # One value for every caller, so Ollama never reloads the model between two of them (RAG-6.12, ADR-150).
+    assert create_chat_model(SETTINGS).num_ctx == SETTINGS.chat_num_ctx == 4096
+    assert create_chat_model(SETTINGS, temperature=0).num_ctx == 4096
+
+
+def test_the_chat_model_can_be_asked_for_another_model_with_the_same_context() -> None:
+    chat = create_chat_model(SETTINGS, model="other-model")
+
+    assert (chat.model, chat.num_ctx) == ("other-model", 4096)
+
+
 def test_the_embeddings_take_their_server_and_model_from_the_settings() -> None:
     embeddings = create_embeddings(SETTINGS)
 

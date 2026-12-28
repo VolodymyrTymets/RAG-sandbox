@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from utils.eval.scores import SETTINGS
 
-from app.schemas.eval.score_history import TECHNIQUE_KEYS, RunSettings
+from app.schemas.eval.score_history import CONDITION_KEYS, TECHNIQUE_KEYS, RunSettings
 
 HYBRID = {"retrieval_mode": "hybrid", "rrf_k": 60, "candidates": 20}
 RERANKED = {
@@ -266,3 +266,25 @@ def test_a_contextual_run_without_one_of_its_settings_is_refused(missing: str) -
 def test_a_run_with_contextual_and_small_to_big_is_refused() -> None:
     with pytest.raises(ValueError, match="cannot both be on"):
         with_(**CONTEXTUAL, **SMALL_TO_BIG)
+
+
+def test_a_run_at_run_0s_context_leaves_num_ctx_out_of_the_file() -> None:
+    # RAG-6.12: the committed `scores.json` and `baseline.json` keep their bytes, and a file without the key is run 0's 4096.
+    assert SETTINGS.num_ctx == 4096
+    assert set(CONDITION_KEYS) & set(SETTINGS.model_dump(mode="json")) == set()
+    assert set(CONDITION_KEYS) <= set(SETTINGS.model_dump())
+
+
+def test_a_run_at_another_context_writes_it_and_loads_back_equal() -> None:
+    settings = with_(num_ctx=8192)
+
+    written = settings.model_dump(mode="json")
+
+    assert written["num_ctx"] == 8192
+    assert RunSettings.model_validate_json(json.dumps(written)) == settings
+    assert settings != SETTINGS
+
+
+def test_a_context_below_one_is_refused() -> None:
+    with pytest.raises(ValueError, match="num_ctx"):
+        with_(num_ctx=0)

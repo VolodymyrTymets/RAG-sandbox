@@ -27,12 +27,13 @@ from app.core.tracing import TracedChunk
 from app.dependencies import (
     get_chat_history_service,
     get_chat_service,
+    get_chat_turns_service,
     get_retrieval_service,
     get_tracer,
 )
 from app.main import create_app
 from app.services.chat.chat import ChatService
-from app.services.chat.chat_history import StoredTurn
+from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 from app.services.retrievals.chunks import RetrievedChunk
 from app.services.retrievals.query_rewriting.query_rewriter import (
@@ -68,6 +69,7 @@ def make_app(
     app = create_app(make_settings())
     store = history or FakeHistory()
     app.dependency_overrides[get_chat_history_service] = lambda: store
+    app.dependency_overrides[get_chat_turns_service] = lambda: store
     chat = ChatService(retriever, model, top_k=5, max_distance=0.55)
     app.dependency_overrides[get_chat_service] = lambda: chat
     return app
@@ -165,6 +167,7 @@ async def test_the_distance_limit_of_the_settings_refuses_without_calling_the_mo
     app = create_app(settings)
     app.dependency_overrides[get_retrieval_service] = lambda: FakeRetriever([CHUNK])
     app.dependency_overrides[get_chat_history_service] = lambda: FakeHistory()
+    app.dependency_overrides[get_chat_turns_service] = lambda: FakeHistory()
     model = FakeModel(["must not be used"])
     app.state.chat_model = model
 
@@ -569,6 +572,7 @@ def rewriting_app(
 ) -> FastAPI:
     app = create_app(make_settings())
     app.dependency_overrides[get_chat_history_service] = lambda: history
+    app.dependency_overrides[get_chat_turns_service] = lambda: history
     chat = ChatService(retriever, model, top_k=5, max_distance=0.55, rewriter=rewriter)
     app.dependency_overrides[get_chat_service] = lambda: chat
     if tracer is not None:
@@ -592,7 +596,9 @@ async def test_a_follow_up_is_searched_as_its_rewrite_but_asked_stored_and_trace
 
     assert response.status_code == 200
     assert retriever.calls == [("How do I apply a guard to a controller?", 5)]
-    assert history.recent_calls == [3]
+    # RAG-6.12: the rewrite reads the conversation state, which a missing checkpoint rebuilds from the stored turns (the last 20) once.
+    assert history.recent_calls == [20]
+    assert rewriter.calls == [("How do I apply it?", history.earlier)]
     assert [turn[2] for turn in history.turns] == ["How do I apply it?"]
     assert tracer.traces[0].question == "How do I apply it?"
     assert "How do I apply it?" in str(model.calls[0][-1].content)
@@ -612,14 +618,21 @@ async def test_a_first_question_has_no_history_to_read_and_is_searched_as_asked(
     assert (retriever.calls, history.recent_calls) == ([("What is a guard?", 5)], [])
 
 
-async def test_with_the_rewrite_off_the_history_is_not_read() -> None:
+async def test_with_the_rewrite_off_a_chat_with_no_stored_turn_is_counted_and_not_read() -> (
+    None
+):
     retriever = FakeRetriever([CHUNK])
     history = FakeHistory(sessions=("chat-1",))
     app = make_app(retriever, FakeModel(["a"]), history)
 
     await post(app, json={**QUESTION, "session_id": "chat-1"}, headers=auth_header())
 
-    assert (retriever.calls, history.recent_calls) == ([("What is a guard?", 5)], [0])
+    # RAG-6.12: the conversation graph counts the stored turns once per turn; with none there is nothing to read (it replaces the ADR-139 check that no turn is read).
+    assert (retriever.calls, history.recent_calls, history.count_calls) == (
+        [("What is a guard?", 5)],
+        [],
+        [(ACCOUNT_ID, "chat-1")],
+    )
 
 
 async def test_a_rewriter_that_cannot_answer_is_a_503_before_any_search_or_trace(

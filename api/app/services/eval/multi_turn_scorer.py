@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.schemas.eval.multi_turn_dataset import MultiTurnCase, MultiTurnDataset
-from app.services.chat.chat_history import StoredTurn
+from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.eval.retrieval_scorer import (
     DEFAULT_K,
     NothingToScoreError,

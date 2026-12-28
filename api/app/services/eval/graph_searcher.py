@@ -12,11 +12,9 @@ import logging
 from collections.abc import Sequence
 from contextlib import aclosing
 
-from langgraph.graph.state import CompiledStateGraph
-
 from app.core.errors import ServiceUnavailableError
-from app.graph.graph import GraphBuilder
-from app.graph.state import ChunksEvent, RAGState, TurnContext
+from app.graph.graph import Conversation, GraphBuilder
+from app.graph.state import ChunksEvent, TurnContext
 from app.services.chat.chat import ChatService
 from app.services.retrievals.chunks import RetrievedChunk
 from app.services.retrievals.corrective.chunk_grader import ChunkGrading
@@ -28,7 +26,7 @@ logger = logging.getLogger(__name__)
 class GraphSearcher:
     def __init__(
         self,
-        graph: CompiledStateGraph[RAGState, TurnContext, RAGState, RAGState],
+        graph: Conversation,
         chat: ChatService,
         grader: ChunkGrading,
         reformulator: QueryReformulating,

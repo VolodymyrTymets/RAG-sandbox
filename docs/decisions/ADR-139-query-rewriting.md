@@ -1,7 +1,7 @@
 # ADR-139 — Query rewriting: a follow-up is made standalone before the search, in the chat path
 
 - **Date:** 2026-12-18
-- **Status:** accepted; amended by ADR-140 (no `RunSettings` field, no history-aware answer path)
+- **Status:** accepted; amended by ADR-140 (no `RunSettings` field, no history-aware answer path); the read of the stored turns is replaced by the conversation state of ADR-150 (the last-N slice, `ANSWER_LIMIT` and the 503 are unchanged)
 - **Deciders:** maintainer (signed plan of RAG-6.4, re-signed after the 6.4.0 layout change)
 - **Ticket:** RAG-6.4
 

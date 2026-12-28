@@ -59,6 +59,12 @@ def test_the_baseline_service_gives_the_settings_of_run_0() -> None:
     }
 
 
+def test_a_run_records_the_context_its_chat_model_calls_were_given() -> None:
+    # RAG-6.12: at run 0's 4096 the file is unchanged; at another value the run is another series (P2).
+    assert build(service(), chat_num_ctx=8192).num_ctx == 8192
+    assert build(service()).num_ctx == 4096
+
+
 def test_a_hybrid_service_is_recorded_with_its_fusion_settings() -> None:
     settings = build(service(mode="hybrid", rrf_k=30, candidates=40))
 

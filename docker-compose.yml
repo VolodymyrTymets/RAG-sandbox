@@ -93,7 +93,7 @@ services:
     build:
       context: ./api
       target: development
-    command: ["sh", "-c", "alembic upgrade head && python -m app.seeds"]
+    command: ["sh", "-c", "alembic upgrade head && python -m app.cli --setup-checkpointer && python -m app.seeds"]
     restart: "no"
     env_file:
       - api/.env.development

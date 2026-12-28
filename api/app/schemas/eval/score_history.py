@@ -74,6 +74,9 @@ TECHNIQUE_KEYS = (
     "graph_num_predict",
     "graph_failed_chunks",
 )
+# Conditions of the run that are not a technique but still make two runs comparable: left out of the JSON at run 0's value in the same way.
+# RAG-6.12 (ADR-150): the context the chat model was given. Ollama's default, 4096, is what run 0 had.
+CONDITION_KEYS = ("num_ctx",)
 
 
 class RunSettings(_Strict):
@@ -131,6 +134,9 @@ class RunSettings(_Strict):
     graph_max_entity_chunks: Annotated[int, Field(ge=1)] | None = None
     graph_num_predict: Annotated[int, Field(ge=1)] | None = None
     graph_failed_chunks: Annotated[int, Field(ge=0)] | None = None
+    # RAG-6.12 (ADR-150): the `num_ctx` every chat-model call of the run was given. Run 0's value is the default, so it is left out of the JSON and a
+    # run at another value is another series (P2).
+    num_ctx: Annotated[int, Field(ge=1)] = 4096
 
     @model_validator(mode="after")
     def _only_what_applies_is_set(self) -> Self:
@@ -205,7 +211,7 @@ class RunSettings(_Strict):
         data: dict[str, Any] = handler(self)
         # Only the JSON form (the files): the Python form keeps every key, which `ScoreRegression._changes` compares by name.
         if info.mode == "json":
-            for name in TECHNIQUE_KEYS:
+            for name in (*TECHNIQUE_KEYS, *CONDITION_KEYS):
                 # `in`: a caller's `exclude_none` or `exclude` may have dropped the key already.
                 if name in data and data[name] == type(self).model_fields[name].default:
                     del data[name]

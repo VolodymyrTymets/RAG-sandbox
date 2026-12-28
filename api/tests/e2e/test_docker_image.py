@@ -37,7 +37,11 @@ IMAGE_REPOSITORY = "rag-base-image-test"
 HOST_ALIAS = "host.docker.internal"
 CONTAINER_PORT = "3001/tcp"
 # The command of the `migrate` service in docker-compose.yml (ADR-147).
-MIGRATE_COMMAND = ["sh", "-c", "alembic upgrade head && python -m app.seeds"]
+MIGRATE_COMMAND = [
+    "sh",
+    "-c",
+    "alembic upgrade head && python -m app.cli --setup-checkpointer && python -m app.seeds",
+]
 WAIT_SECONDS = 90.0
 # The first line arq logs when it starts; the tests wait for it, not for a fixed time.
 WORKER_STARTED = "Starting worker for"

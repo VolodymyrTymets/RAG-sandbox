@@ -101,6 +101,8 @@ class RunSettingsBuilder:
                 "max_distance": settings.retrieval_max_distance,
                 "k": k,
                 "ragas_version": ragas_version,
+                # What the answering model and the judge were asked for (RAG-6.12): the one value every chat-model call of the run sends.
+                "num_ctx": settings.chat_num_ctx,
                 **RunSettingsBuilder.technique(service, rerank_model),
                 # Left out without the graph; with it and no count, `RunSettings` refuses the run ("is required"), not a guess.
                 **(

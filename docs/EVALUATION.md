@@ -52,6 +52,9 @@ An answerable question the chat refuses ("not found in the docs") is not judged:
 ## Latency (RAG-5.5, ADR-132)
 Read by hand from the local Langfuse (`docs/RUNBOOK.md` "Tracing the chat with Langfuse"): p95 of the `chat` traces, the whole request from retrieval to the last token. The eval run is not traced. Run 0 has no latency figure (ADR-133): it would need the tracing stack and hand-asked questions on a stated machine state. Latency is comparable only between runs made the same way. A check on 2026-12-16 over 20 hand-asked questions gave p50 14.5 s and p95 26.3 s (computed from the traces, Langfuse running, machine swapping): not a baseline.
 
+## Short-term memory (RAG-6.12, ADR-150)
+Not measured against run 0, as the ticket says: the memory feeds the query rewrite only, and the rewrite is off in every full run. The eval answers each question as a single turn through the conversation graph without a checkpointer, at `num_ctx` 4096 (run 0's value, left out of `scores.json` while it is 4096), so the golden-dataset scores are unchanged by it. Answer quality with a summary is "Not verified".
+
 ## Settings that make runs comparable
 Printed at the top of each report: k, `CHUNK_SIZE`/`CHUNK_OVERLAP`, embedding model and address, stored documents and chunks, corpus digest. The retrieval line of the header and `scores.json` also say the technique: `retrieval vector · no reranker`, or the hybrid fusion settings and the reranker file with its pool (ADR-136). The answer scores add: the chat model and its temperature, the judge model, `RETRIEVAL_TOP_K`, `RETRIEVAL_MAX_DISTANCE` and the Ragas version. Change one of these, the dataset, or the metric definitions, and the next row of the log is a new baseline, not a comparison (P2, ADR-127). The ones run 0 was measured with are frozen by a unit test (below).
 

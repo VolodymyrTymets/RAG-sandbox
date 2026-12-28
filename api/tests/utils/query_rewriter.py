@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from app.services.chat.chat_history import StoredTurn
+from app.services.chat.chat_history.chat_memory import StoredTurn
 
 
 class FakeQueryRewriter:
@@ -19,13 +19,17 @@ class FakeQueryRewriter:
         self._history_turns = history_turns
         self._error = error
         self.calls: list[tuple[str, list[StoredTurn]]] = []
+        self.summaries: list[str] = []
 
     @property
     def history_turns(self) -> int:
         return self._history_turns
 
-    async def rewrite(self, question: str, turns: Sequence[StoredTurn]) -> str:
+    async def rewrite(
+        self, question: str, turns: Sequence[StoredTurn], summary: str = ""
+    ) -> str:
         self.calls.append((question, list(turns)))
+        self.summaries.append(summary)
         if self._error is not None:
             raise self._error
         return self._rewritten if turns else question
