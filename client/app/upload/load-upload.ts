@@ -5,7 +5,7 @@ import { apiFetch, ApiUnreachableError } from "@/lib/api";
 import { parseAccount } from "@/lib/auth-response";
 
 export type UploadLoad =
-  | { readonly kind: "ok" }
+  | { readonly kind: "ok"; readonly userName: string }
   | { readonly kind: "not-admin" }
   | { readonly kind: "expired" }
   | { readonly kind: "unreachable" }
@@ -24,7 +24,9 @@ export async function loadUpload(token: string): Promise<UploadLoad> {
       return { kind: "unexpected" };
     }
     // The page only decides what to show: the API refuses a client's upload with a 403 whatever this says.
-    return account.isAdmin ? { kind: "ok" } : { kind: "not-admin" };
+    return account.isAdmin
+      ? { kind: "ok", userName: account.name ?? account.email ?? "an account without a profile" }
+      : { kind: "not-admin" };
   } catch (error: unknown) {
     if (error instanceof ApiUnreachableError) {
       return { kind: "unreachable" };
