@@ -154,7 +154,7 @@ def test_the_header_line_keeps_the_fusion_and_the_pool_settings_apart() -> None:
 
 
 def test_a_multi_query_service_is_recorded_with_its_variant_count() -> None:
-    settings = build(service(expander=FakeQueryExpander(["a", "b", "c"])))
+    settings = build(service(query_expander=FakeQueryExpander(["a", "b", "c"])))
 
     assert (settings.multi_query, settings.multi_query_variants) == (True, 3)
 
@@ -167,14 +167,14 @@ def test_a_service_without_an_expander_is_recorded_as_run_0_is() -> None:
 
 def test_the_header_line_names_multi_query_only_when_it_is_on() -> None:
     line = RunSettingsBuilder.describe(
-        service(expander=FakeQueryExpander(["a", "b"])), None
+        service(query_expander=FakeQueryExpander(["a", "b"])), None
     )
 
     assert line == "retrieval vector · no reranker · multi-query of 2 variants"
 
 
 def test_a_hyde_service_is_recorded_as_hyde_and_named_in_the_header() -> None:
-    hyde = service(hyde=FakePassageGenerator("a passage"))
+    hyde = service(passage_generator=FakePassageGenerator("a passage"))
 
     assert build(hyde).hyde is True
     assert RunSettingsBuilder.describe(hyde, None) == (
@@ -187,7 +187,7 @@ def test_a_service_without_hyde_is_recorded_as_run_0_is() -> None:
 
 
 def test_a_self_query_service_is_recorded_and_named_in_the_header() -> None:
-    self_query = service(self_query=FakeSectionExtractor())
+    self_query = service(section_extractor=FakeSectionExtractor())
 
     assert build(self_query).self_query is True
     assert RunSettingsBuilder.describe(self_query, None) == (

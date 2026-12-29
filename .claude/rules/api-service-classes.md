@@ -17,4 +17,6 @@ Source: maintainer review of PR #24 (RAG-5.1). It adds to `api-conventions.md` a
 6. **A private helper is a `_name` method** (static where it can be). The leading underscore keeps it out of the class's public surface; it does not make a module function acceptable.
 7. **Tests call the class** (`PassagePicker.corpus_digest(...)`), so a rename or a move shows up as one import, not as a hunt for loose functions.
 
+8. **A service class stays short.** At most 200 lines per class and 60 lines per method. A class that grows past that is split into smaller classes with one responsibility each (the single-responsibility principle of SOLID), each given to the first one as a collaborator. The limit applies to new classes: a change must not push a class over it or grow one that is already over it. An existing class over the limit is split in its own ticket, not as a side effect of another change (C1).
+
 Not covered: `app/core/`, `app/cli/`, `app/routers/` and `app/schemas/`. Those packages have their own shapes (`api-project-structure.md`, rule 6).

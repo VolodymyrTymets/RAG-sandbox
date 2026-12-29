@@ -14,6 +14,7 @@ from utils.corrective import (
     FakeStructuredModel,
     ScriptedRetriever,
 )
+from utils.memory_recall import FakeMemoryRecall, memory_of
 from utils.query_rewriter import FakeQueryRewriter
 
 from app.core.errors import ServiceUnavailableError
@@ -22,6 +23,7 @@ from app.graph.state import ChunksEvent, TokenEvent, TurnContext
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
+from app.services.chat.long_term_memory.memory_recall import Memory
 from app.services.retrievals.chunks import RetrievedChunk
 from app.services.retrievals.corrective.chunk_grader import (
     ChunkGrader,
@@ -47,6 +49,9 @@ class SignalObserver:
     def searching(self) -> None:
         return None
 
+    def recalled(self, memories: Sequence[Memory], seconds: float) -> None:
+        return None
+
     def retrieved(self, chunks: Sequence[RetrievedChunk], attempts: int) -> None:
         return None
 
@@ -60,6 +65,9 @@ class RecordingObserver:
 
     def searching(self) -> None:
         self.calls.append("searching")
+
+    def recalled(self, memories: Sequence[Memory], seconds: float) -> None:
+        self.calls.append(f"recalled:{len(memories)}")
 
     def retrieved(self, chunks: Sequence[RetrievedChunk], attempts: int) -> None:
         self.calls.append(f"retrieved:{len(chunks)}:{attempts}")
@@ -75,7 +83,9 @@ def context(
     reformulator: FakeReformulator | None = None,
     rewriter: FakeQueryRewriter | None = None,
 ) -> TurnContext:
-    chat = ChatService(retriever, model, top_k=3, max_distance=0.5, rewriter=rewriter)
+    chat = ChatService(
+        retriever, model, top_k=3, max_distance=0.5, query_rewriter=rewriter
+    )
     return TurnContext(chat, grader, reformulator or FakeReformulator([OTHER]))
 
 
@@ -416,4 +426,32 @@ async def test_a_turn_abandoned_while_the_grader_works_searches_and_reformulates
 
 
 def test_the_recursion_limit_grows_with_the_retries_allowed() -> None:
-    assert [GraphBuilder.recursion_limit(n) for n in (0, 1, 3)] == [7, 10, 16]
+    assert [GraphBuilder.recursion_limit(n) for n in (0, 1, 3)] == [8, 11, 17]
+
+
+async def test_the_observer_hears_the_recalled_memories_before_the_search() -> None:
+    observer = RecordingObserver()
+    ctx = context(
+        ScriptedRetriever({QUESTION: [FIRST]}), FakeModel(["ok"]), FakeGrader([True])
+    )
+    ctx.observer = observer
+    ctx.account_id = "acct"
+    ctx.memory_recall = FakeMemoryRecall([memory_of("The user uses Prisma.")])
+
+    await collect(ctx)
+
+    assert observer.calls == ["recalled:1", "searching", "retrieved:1:1", "generating"]
+
+
+async def test_a_turn_that_recalls_nothing_reports_no_recall() -> None:
+    observer = RecordingObserver()
+    ctx = context(
+        ScriptedRetriever({QUESTION: [FIRST]}), FakeModel(["ok"]), FakeGrader([True])
+    )
+    ctx.observer = observer
+    ctx.account_id = "acct"
+    ctx.memory_recall = FakeMemoryRecall([])
+
+    await collect(ctx)
+
+    assert observer.calls == ["searching", "retrieved:1:1", "generating"]

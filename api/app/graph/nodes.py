@@ -1,6 +1,6 @@
 """The steps of the chat turn and the rules that join them. Task: RAG-6.10 (ADR-148).
 
-`rewrite` (RAG-6.4) then `retrieve` and `grade` (the corrective loop), `reformulate` when the grader rejects a search, then `generate` or `not_found`.
+`recall` (RAG-6.13), `rewrite` (RAG-6.4) then `retrieve` and `grade` (the corrective loop), `reformulate` when the grader rejects a search, then `generate` or `not_found`.
 Only `generate` and `not_found` write to the stream, so the grader's and the reformulator's model calls never reach the client.
 
 With `CHAT_CORRECTIVE` off the grader accepts every search and allows no retry, so a turn is `rewrite`, `retrieve`, `grade`, `generate`: the chat as it was.
@@ -9,6 +9,7 @@ A step that cannot reach a model raises `ServiceUnavailableError`, with no fallb
 
 import asyncio
 import logging
+import time
 from contextlib import aclosing
 from typing import Literal
 
@@ -18,6 +19,7 @@ from langgraph.runtime import Runtime
 from app.core.errors import ServiceUnavailableError
 from app.graph.state import ChunksEvent, RAGState, TokenEvent, TurnContext
 from app.services.chat.chat_prompt import NOT_FOUND_TEXT
+from app.services.chat.long_term_memory.memory_recall import Memory
 from app.services.retrievals.corrective.chunk_grader import ChunkGradeUnavailable
 from app.services.retrievals.corrective.query_reformulator import (
     QueryReformulationUnavailable,
@@ -28,18 +30,39 @@ logger = logging.getLogger(__name__)
 
 class RagNodes:
     @staticmethod
+    async def recall(state: RAGState, runtime: Runtime[TurnContext]) -> RAGState:
+        """The user's long-term memories near the question (RAG-6.13), for the rewrite to read; none for a caller with no account."""
+        context = runtime.context
+        if (
+            context.memory_recall is None
+            or context.account_id is None
+            or context.stop.is_set()
+        ):
+            return {"memories": []}
+        started = time.perf_counter()
+        memories = await context.memory_recall.recall(
+            context.account_id, state["question"]
+        )
+        if memories:
+            context.observer.recalled(memories, time.perf_counter() - started)
+        return {"memories": memories}
+
+    @staticmethod
     async def rewrite(state: RAGState, runtime: Runtime[TurnContext]) -> RAGState:
         """The question made standalone from the earlier turns (6.4), or itself; sets up the loop."""
         context = runtime.context
         standalone = await context.chat.standalone_question(
-            state["question"], state.get("history", []), state.get("summary", "")
+            state["question"],
+            state.get("history", []),
+            state.get("summary", ""),
+            Memory.texts(state.get("memories", [])),
         )
         return {
             "standalone": standalone,
             "search_query": standalone,
             "tried": [standalone],
             "attempts": 0,
-            "max_retries": context.grader.max_retries,
+            "max_retries": context.chunk_grader.max_retries,
             "repeat": False,
         }
 
@@ -58,7 +81,7 @@ class RagNodes:
         if runtime.context.stop.is_set():
             return {"accepted": False, "abandoned": True}
         try:
-            accepted = await runtime.context.grader.grade(
+            accepted = await runtime.context.chunk_grader.grade(
                 state["standalone"], state["chunks"]
             )
         except ChunkGradeUnavailable as error:
@@ -70,7 +93,7 @@ class RagNodes:
         if runtime.context.stop.is_set():
             return {"abandoned": True, "repeat": True}
         try:
-            query = await runtime.context.reformulator.reformulate(
+            query = await runtime.context.query_reformulator.reformulate(
                 state["standalone"], state["tried"]
             )
         except QueryReformulationUnavailable as error:

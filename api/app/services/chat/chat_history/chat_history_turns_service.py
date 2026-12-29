@@ -4,12 +4,14 @@ It extends `ChatHistoryService` for its own short session per call, and so has i
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from sqlalchemy import func, select, update
 
 from app.core.db import utc_now
 from app.core.errors import NotFoundError
 from app.models import (
+    Account,
     ChatMessage,
     ChatMessageRole,
     ChatMessageSource,
@@ -22,7 +24,15 @@ from app.services.chat.chat_history.chat_memory import StoredTurn
 TITLE_LENGTH = 80
 
 
-class ChatTurnsService(ChatHistoryService):
+@dataclass(frozen=True)
+class RecordedTurn:
+    """What `record_turn` stored: the chat's id and the `seq` of the answer message, which names the turn inside the chat (RAG-6.13)."""
+
+    session_id: str
+    answer_seq: int
+
+
+class ChatHistoryTurnsService(ChatHistoryService):
     async def record_turn(
         self,
         account_id: str,
@@ -31,8 +41,8 @@ class ChatTurnsService(ChatHistoryService):
         answer: str,
         chunk_ids: Sequence[str],
         new_session_id: str | None = None,
-    ) -> str:
-        """Store the question, the answer and its chunks (nearest first) in one transaction; return the chat's id.
+    ) -> RecordedTurn:
+        """Store the question, the answer and its chunks (nearest first) in one transaction; return the chat's id and the answer's `seq`.
 
         With no `session_id` a new chat is made, named after the question, with id `new_session_id` when the caller chose it first (RAG-6.12:
         the route needs the id before the turn starts, as the thread of the conversation graph) and a fresh one otherwise.
@@ -76,11 +86,13 @@ class ChatTurnsService(ChatHistoryService):
             )
             session.add(reply)
             await session.flush()
+            # The identity column is filled by the database; read it back, the flush does not return it.
+            await session.refresh(reply, ["seq"])
             session.add_all(
                 ChatMessageSource(message_id=reply.id, chunk_id=chunk_id, rank=rank)
                 for rank, chunk_id in enumerate(chunk_ids, start=1)
             )
-        return session_id
+        return RecordedTurn(session_id, reply.seq)
 
     async def count_turns(self, account_id: str, session_id: str) -> int:
         """How many complete turns a live chat of this account holds: its answers, since ADR-124 stores a question and its answer together.
@@ -101,6 +113,44 @@ class ChatTurnsService(ChatHistoryService):
         )
         async with self._database() as session:
             return await session.scalar(statement) or 0
+
+    async def read_turn(
+        self, account_id: str, session_id: str, seq: int
+    ) -> StoredTurn | None:
+        """The turn whose answer has this `seq`, or `None` when it is gone: a deleted account, chat or message, or a chat of another account (RAG-6.13).
+
+        The memory extractor reads the turn of an event with this, so a turn the user has deleted is never read, and an event holds ids only. The question
+        is the user message right before the answer.
+        """
+        answer_statement = (
+            select(ChatMessage.content)
+            .join(ChatSession, ChatMessage.session_id == ChatSession.id)
+            .join(Account, ChatSession.account_id == Account.id)
+            .where(
+                ChatSession.id == session_id,
+                ChatSession.account_id == account_id,
+                ChatSession.deleted.is_(False),
+                Account.deleted.is_(False),
+                ChatMessage.seq == seq,
+                ChatMessage.role == ChatMessageRole.ASSISTANT,
+                ChatMessage.deleted.is_(False),
+            )
+        )
+        # The message right before the answer, whatever it is: if it is not a live question the turn is gone, and an earlier question must not stand in for it.
+        question_statement = (
+            select(ChatMessage.role, ChatMessage.deleted, ChatMessage.content)
+            .where(ChatMessage.session_id == session_id, ChatMessage.seq < seq)
+            .order_by(ChatMessage.seq.desc())
+            .limit(1)
+        )
+        async with self._database() as session:
+            answer = await session.scalar(answer_statement)
+            if answer is None:
+                return None
+            before = (await session.execute(question_statement)).first()
+        if before is None or before.deleted or before.role != ChatMessageRole.USER:
+            return None
+        return StoredTurn(before.content, answer)
 
     async def recent_turns(
         self, account_id: str, session_id: str, n: int

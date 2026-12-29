@@ -11,6 +11,7 @@ from langgraph.checkpoint.base import CheckpointTuple
 from langgraph.checkpoint.memory import InMemorySaver
 from utils.chat import CHUNK, FakeModel, FakeRetriever
 from utils.corrective import FakeGrader, FakeReformulator
+from utils.memory_recall import FakeMemoryRecall, memory_of
 from utils.query_rewriter import FakeQueryRewriter
 from utils.turn_memory import FakeTurnMemory
 
@@ -26,6 +27,7 @@ from app.services.retrievals.chunks import RetrievedChunk
 THREAD = "chat-1"
 FIRST = "What is a guard?"
 SECOND = "How do I apply it?"
+ACCOUNT = "account-1"
 
 
 def turn_context(
@@ -34,16 +36,22 @@ def turn_context(
     pieces: list[str] | None = None,
     chunks: list[RetrievedChunk] | None = None,
     model: FakeModel | None = None,
+    recall: FakeMemoryRecall | None = None,
 ) -> TurnContext:
     chat = ChatService(
         FakeRetriever([CHUNK] if chunks is None else chunks),
         model or FakeModel(pieces or ["an answer"]),
         top_k=3,
         max_distance=0.5,
-        rewriter=rewriter,
+        query_rewriter=rewriter,
     )
     return TurnContext(
-        chat, FakeGrader([True], max_retries=0), FakeReformulator([]), memory=memory
+        chat,
+        FakeGrader([True], max_retries=0),
+        FakeReformulator([]),
+        memory=memory,
+        account_id=None if recall is None else ACCOUNT,
+        memory_recall=recall,
     )
 
 
@@ -290,3 +298,64 @@ async def test_a_checkpoint_store_that_is_down_is_a_503_and_the_log_has_the_clas
 
     assert "OperationalError" in caplog.text
     assert "10.0.0.1" not in caplog.text and FIRST not in caplog.text
+
+
+async def test_the_memories_near_the_question_reach_the_rewrite() -> None:
+    recall = FakeMemoryRecall([memory_of("The user writes tests with Jest.")])
+    rewriter = FakeQueryRewriter()
+    graph = GraphBuilder.build(InMemorySaver())
+
+    await ask(graph, FIRST, turn_context(FakeTurnMemory(), rewriter, recall=recall))
+
+    assert (recall.calls, rewriter.memories) == (
+        [(ACCOUNT, FIRST)],
+        [["The user writes tests with Jest."]],
+    )
+
+
+async def test_with_no_memory_the_rewrite_gets_none() -> None:
+    rewriter = FakeQueryRewriter()
+    graph = GraphBuilder.build(InMemorySaver())
+
+    await ask(
+        graph,
+        FIRST,
+        turn_context(FakeTurnMemory(), rewriter, recall=FakeMemoryRecall()),
+    )
+
+    assert rewriter.memories == [[]]
+
+
+async def test_a_turn_with_no_account_reads_no_memory() -> None:
+    # The eval builds its context with no account: no embedding and no store read, so run 0's series is untouched (P2).
+    recall = FakeMemoryRecall([memory_of("The user writes tests with Jest.")])
+    rewriter = FakeQueryRewriter()
+    context = turn_context(None, rewriter, recall=recall)
+    context.account_id = None
+
+    await ask(GraphBuilder.build(), FIRST, context)
+
+    assert (recall.calls, rewriter.memories) == ([], [[]])
+
+
+async def test_a_recalled_text_is_in_no_checkpoint() -> None:
+    saver = InMemorySaver()
+    recall = FakeMemoryRecall([memory_of("The user is called Zaphod Beeblebrox.")])
+    graph = GraphBuilder.build(saver)
+
+    await ask(
+        graph, FIRST, turn_context(FakeTurnMemory(), FakeQueryRewriter(), recall=recall)
+    )
+
+    assert "Zaphod" not in repr(await stored(graph))
+    assert "Zaphod" not in repr(saver.storage) + repr(saver.blobs)
+
+
+async def test_a_memory_store_that_is_down_is_a_503_before_the_first_event() -> None:
+    graph = GraphBuilder.build(InMemorySaver())
+    context = turn_context(
+        FakeTurnMemory(), FakeQueryRewriter(), recall=FakeMemoryRecall(down=True)
+    )
+
+    with pytest.raises(ServiceUnavailableError):
+        await anext(GraphBuilder.run(graph, FIRST, [], context, THREAD))

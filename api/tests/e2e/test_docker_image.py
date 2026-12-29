@@ -40,7 +40,7 @@ CONTAINER_PORT = "3001/tcp"
 MIGRATE_COMMAND = [
     "sh",
     "-c",
-    "alembic upgrade head && python -m app.cli --setup-checkpointer && python -m app.seeds",
+    "alembic upgrade head && python -m app.cli --setup-checkpointer && python -m app.cli --setup-memory-store && python -m app.seeds",
 ]
 WAIT_SECONDS = 90.0
 # The first line arq logs when it starts; the tests wait for it, not for a fixed time.

@@ -59,7 +59,7 @@ def context(memory: FakeTurnMemory) -> TurnContext:
         FakeModel(["an answer"]),
         top_k=3,
         max_distance=0.5,
-        rewriter=FakeQueryRewriter(),
+        query_rewriter=FakeQueryRewriter(),
     )
     return TurnContext(
         chat, FakeGrader([True], max_retries=0), FakeReformulator([]), memory=memory

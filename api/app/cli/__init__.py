@@ -1,5 +1,5 @@
 """Command-line entry points that need the whole app, run as `python -m app.cli`. One module per command:
-`build_child_chunks`, `build_contextual_chunks`, `build_graph`, `export_openapi`, `publish_corpus`, `consume_documents`, `draft_golden_dataset`, `review_golden_dataset`, `review_multi_turn_dataset`, `freeze_baseline` and `setup_checkpointer`."""
+`build_child_chunks`, `build_contextual_chunks`, `build_graph`, `export_openapi`, `publish_corpus`, `consume_documents`, `consume_turns`, `draft_golden_dataset`, `review_golden_dataset`, `review_multi_turn_dataset`, `freeze_baseline`, `setup_checkpointer` and `setup_memory_store`."""
 
 import argparse
 from collections.abc import Callable
@@ -13,6 +13,7 @@ from app.cli import (
     build_contextual_chunks,
     build_graph,
     consume_documents,
+    consume_turns,
     draft_golden_dataset,
     export_openapi,
     freeze_baseline,
@@ -20,6 +21,7 @@ from app.cli import (
     review_golden_dataset,
     review_multi_turn_dataset,
     setup_checkpointer,
+    setup_memory_store,
 )
 from app.config import Settings
 from app.core.events import EventConsumer, EventPublisher, KafkaEventPublisher
@@ -58,6 +60,11 @@ def main(
         help="read document.added events, embed and store each file until stopped (SIGTERM or Ctrl-C)",
     )
     command.add_argument(
+        "--consume-turns",
+        action="store_true",
+        help="read chat.turn.completed events and update each user's long-term memories until stopped (RAG-6.13; SIGTERM or Ctrl-C)",
+    )
+    command.add_argument(
         "--draft-golden-dataset",
         action="store_true",
         help="draft the golden dataset of questions with the local chat model (needs Ollama and the corpus folder)",
@@ -81,6 +88,11 @@ def main(
         "--setup-checkpointer",
         action="store_true",
         help="create the tables of the chat's conversation checkpointer (RAG-6.12; needs the database; safe to run again)",
+    )
+    command.add_argument(
+        "--setup-memory-store",
+        action="store_true",
+        help="create the tables of the long-term memory store (RAG-6.13; needs the database; safe to run again)",
     )
     command.add_argument(
         "--build-child-chunks",
@@ -141,6 +153,14 @@ def main(
         if options.check:
             parser.error("--check only goes with --export-openapi")
         return setup_checkpointer.setup_checkpointer(Settings())
+    if options.setup_memory_store:
+        if options.check:
+            parser.error("--check only goes with --export-openapi")
+        return setup_memory_store.setup_memory_store(Settings())
+    if options.consume_turns:
+        if options.check:
+            parser.error("--check only goes with --export-openapi")
+        return consume_turns.consume_turns(Settings())
     if options.build_graph:
         if options.check:
             parser.error("--check only goes with --export-openapi")

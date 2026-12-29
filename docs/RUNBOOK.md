@@ -132,12 +132,21 @@ docker compose --profile tracing rm -sf langfuse-web langfuse-worker langfuse-db
 docker volume rm <project>_langfuse_pgdata <project>_langfuse_clickhousedata <project>_langfuse_clickhouselogs <project>_langfuse_redisdata <project>_langfuse_miniodata
 ```
 
+**Memories in traces (RAG-6.13, ADR-151):** a `chat` trace of a user who has memories also has a `recall` step (the memories found, their keys and text, and `duration_ms` in its metadata; it sits under `chat`, not inside `retrieval`, because the rewrite runs before the trace starts, ADR-139). The `memory` service writes one `memory-extract` trace per turn: its input is the question, its `write` step shows the memories the extractor was shown, the operations it proposed and how many the writer applied or dropped; a turn that ended without a plan has level ERROR and a `note`. The `memory` service needs the same three `LANGFUSE_*` settings (it reads `api/.env.development`); with none, nothing is traced. This text is a third copy of what the user said: delete the traces with the data above.
+
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | No trace, and the API logs `Failed to export spans` | Langfuse is stopped, or `LANGFUSE_BASE_URL` says `localhost` inside the container | start the services; use `http://langfuse-web:3000`, then `docker compose up -d api` |
 | No trace and no warning | the three settings are unset, or the container was not recreated after editing the env file | set them; `docker compose up -d api` |
 | API exits: `must be an http:// or https:// URL of a local Langfuse` | the address is not one of the allowed local hosts (P1) | use a local one |
 | API exits: `tracing needs all three Langfuse settings or none` | one or two are set | set all or none |
+
+## Long-term memory (RAG-6.13)
+The compose service `memory` (`python -m app.cli --consume-turns`) reads `chat.turn.completed`, asks the local `qwen3:8b` what a finished turn tells about its user and writes the user's memories to the store (`store`, `store_vectors`). It needs Ollama with `qwen3:8b` and `bge-m3`, like `ingest`. The tables come from `--setup-memory-store` (part of `migrate`).
+- Is it running: `docker compose ps memory`; what it did: `docker compose logs memory` (one line per turn with counts, never a text).
+- A stop (SIGTERM) ends it with status 0; a dead Kafka, Postgres or Ollama ends it with status 1 and `restart: on-failure` brings it back, the event uncommitted, so it is read again.
+- A turn it cannot read, or whose chat, message or account was deleted, is logged and skipped. A model that refuses one turn but answers a harmless text skips that turn only.
+- The chat does not wait for it: with the service stopped the chat answers as usual and the events wait in Kafka.
 
 ## Scoring retrieval and answers
 Needs Docker, Ollama on the host with `bge-m3` and `qwen3:8b` pulled, the corpus folder (`./fetch-corpus.sh`) and the `eval` dependency group; no compose stack and not the development database. About 1 hour 3 minutes (1h02m46s measured): about 9 minutes to embed the 6489 chunks and score the retrieval, then about 52 minutes for 40 answers and their judging (about 80 to 100 seconds a case). `qwen3:8b` and `bge-m3` are loaded together, as for the chat, plus one Postgres container.
@@ -178,7 +187,7 @@ See the command map in `CLAUDE.md`. The full backend suite is `uv --directory ap
 - The client dev server can miss a source change on the mounted folder (for example "... is not a function" for a function that is there): `docker compose restart client`.
 
 ## Migrations and seeds
-The one-off `migrate` service does both, and since RAG-6.12 makes the four checkpoint tables of the chat's memory in between (`python -m app.cli --setup-checkpointer`, ADR-150; safe to run again) (ADR-147); `docker compose up` runs it before `api` and `ingest`. To run it alone, for example after adding a revision: `docker compose up --build migrate`. `docker compose restart api` does not migrate. A failed run keeps `api` and `ingest` from starting: `docker compose logs migrate` says why.
+The one-off `migrate` service does both, and since RAG-6.12 makes the four checkpoint tables of the chat's memory in between (`python -m app.cli --setup-checkpointer`, ADR-150; safe to run again), and since RAG-6.13 the four tables of the long-term memory store (`python -m app.cli --setup-memory-store`, ADR-151; safe to run again) (ADR-147); `docker compose up` runs it before `api` and `ingest`. To run it alone, for example after adding a revision: `docker compose up --build migrate`. `docker compose restart api` does not migrate. A failed run keeps `api`, `ingest` and `memory` from starting: `docker compose logs migrate` says why.
 
 ## Resetting the database
 `docker compose down -v` deletes the database and the queue; the next start migrates and seeds again. A database seeded before RAG-1.1 needs this: its sample users have no password.

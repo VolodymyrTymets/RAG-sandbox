@@ -17,20 +17,20 @@ from app.services.retrievals.strategies import FirstStageSearch, QueryVector
 class SelfQueryPlanning(FusedPlanning):
     def __init__(
         self,
-        extractor: SectionExtracting,
-        sections: SectionsReading,
-        ranking: FirstStageSearch,
+        section_extractor: SectionExtracting,
+        sections_reader: SectionsReading,
+        first_stage_search: FirstStageSearch,
         rrf_k: int,
     ) -> None:
-        super().__init__(ranking, rrf_k)
-        self._extractor = extractor
-        self._sections = sections
+        super().__init__(first_stage_search, rrf_k)
+        self._section_extractor = section_extractor
+        self._sections_reader = sections_reader
 
     async def queries(self, question: str) -> list[QueryVector]:
         """`question` with the section it points to, or nothing. Runs before the search's database session opens."""
-        sections = await self._sections.extract()
+        sections = await self._sections_reader.extract()
         try:
-            section = await self._extractor.extract(question, sections)
+            section = await self._section_extractor.extract(question, sections)
         except SectionExtractionUnavailable as error:
             raise ServiceUnavailableError from error
         if section is None:

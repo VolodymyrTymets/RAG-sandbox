@@ -1,7 +1,7 @@
 """The tracing seam: a `ChatTracer` protocol, a `NoopTracer` and its Langfuse implementation. Task: RAG-5.5.
 
-One chat request is one trace: a root `chat` with a `retrieval` step and, when the model is asked, a `generation`
-step. It lives in `core`, so it takes plain values and not the types of the chat feature. Callers depend on the
+One chat request is one trace: a root `chat` with a `recall` step when memories were found (RAG-6.13), a `retrieval` step and, when the model is asked, a `generation`
+step. One finished turn handled by the memory service is a `memory-extract` trace with a `write` step. It lives in `core`, so it takes plain values and not the types of the chat feature. Callers depend on the
 protocol only: tests inject `FakeTracer` (tests/utils/tracing.py).
 """
 
@@ -39,8 +39,47 @@ class TracedChunk:
     text: str
 
 
+@dataclass(frozen=True)
+class TracedMemory:
+    """A memory as a trace shows it. Its text is what the user said, so it is a third copy of it (ADR-151); tracing is local (P1)."""
+
+    key: str
+    text: str
+
+
+@dataclass(frozen=True)
+class TracedOperation:
+    """One operation the memory extractor proposed for one turn, as a trace shows it; the writer may have refused it."""
+
+    action: str
+    key: str | None
+    text: str | None
+
+
+class MemoryTrace(Protocol):
+    """The trace of one finished turn handled by the memory service (RAG-6.13)."""
+
+    def written(
+        self,
+        found: Sequence[TracedMemory],
+        operations: Sequence[TracedOperation],
+        applied: int,
+        dropped: int,
+    ) -> None:
+        """The extractor was shown the `found` memories and proposed `operations`; the writer applied `applied` and refused `dropped`."""
+        ...
+
+    def end(self, outcome: Outcome, note: str | None = None) -> None:
+        """Close the trace. `note` says why a turn that wrote nothing ended early. Only the first call counts."""
+        ...
+
+
 class ChatTrace(Protocol):
     """The trace of one chat request. It starts with its retrieval step open."""
+
+    def recalled(self, memories: Sequence[TracedMemory], seconds: float) -> None:
+        """The user's memories found before the rewrite, and how long finding them took. Reported only when there are some (RAG-6.13)."""
+        ...
 
     def retrieved(self, chunks: Sequence[TracedChunk], attempts: int) -> None:
         """The searches are over (`attempts` of them, 1 unless the corrective loop retried) and these chunks go to the answer."""
@@ -70,10 +109,31 @@ class ChatTracer(Protocol):
         self, question: str, *, account_id: str, session_id: str | None
     ) -> ChatTrace: ...
 
+    def start_memory_extract(
+        self, question: str, *, account_id: str, session_id: str, seq: int
+    ) -> MemoryTrace: ...
+
     async def close(self) -> None: ...
 
 
+class _NoopMemoryTrace:
+    def written(
+        self,
+        found: Sequence[TracedMemory],
+        operations: Sequence[TracedOperation],
+        applied: int,
+        dropped: int,
+    ) -> None:
+        pass
+
+    def end(self, outcome: Outcome, note: str | None = None) -> None:
+        pass
+
+
 class _NoopTrace:
+    def recalled(self, memories: Sequence[TracedMemory], seconds: float) -> None:
+        pass
+
     def retrieved(self, chunks: Sequence[TracedChunk], attempts: int) -> None:
         pass
 
@@ -103,6 +163,11 @@ class NoopTracer:
     ) -> ChatTrace:
         return _NoopTrace()
 
+    def start_memory_extract(
+        self, question: str, *, account_id: str, session_id: str, seq: int
+    ) -> MemoryTrace:
+        return _NoopMemoryTrace()
+
     async def close(self) -> None:
         pass
 
@@ -116,6 +181,16 @@ class _LangfuseTrace:
         self._generation: LangfuseGeneration | None = None
         self._got_token = False
         self._ended = False
+
+    def recalled(self, memories: Sequence[TracedMemory], seconds: float) -> None:
+        # The SDK cannot back-date a span, and this one is written when the trace starts, after the rewrite (ADR-139): the time it took is metadata.
+        recall = self._root.start_observation(
+            name="recall",
+            as_type="retriever",
+            output=[asdict(memory) for memory in memories],
+            metadata={"count": len(memories), "duration_ms": round(seconds * 1000)},
+        )
+        recall.end()
 
     def retrieved(self, chunks: Sequence[TracedChunk], attempts: int) -> None:
         if self._retrieval is None:
@@ -169,6 +244,40 @@ class _LangfuseTrace:
             step.end()
 
 
+class _LangfuseMemoryTrace:
+    def __init__(self, root: LangfuseSpan) -> None:
+        self._root = root
+        self._ended = False
+
+    def written(
+        self,
+        found: Sequence[TracedMemory],
+        operations: Sequence[TracedOperation],
+        applied: int,
+        dropped: int,
+    ) -> None:
+        step = self._root.start_observation(
+            name="write",
+            as_type="span",
+            input=[asdict(memory) for memory in found],
+            output=[asdict(operation) for operation in operations],
+            metadata={"applied": applied, "dropped": dropped},
+        )
+        step.end()
+
+    def end(self, outcome: Outcome, note: str | None = None) -> None:
+        if self._ended:
+            return
+        self._ended = True
+        if note is not None:
+            self._root.update(metadata={"note": note})
+        if outcome == "error":
+            self._root.update(level="ERROR", status_message=outcome)
+        elif outcome == "cancelled":
+            self._root.update(level="WARNING", status_message=outcome)
+        self._root.end()
+
+
 class LangfuseTracer:
     """Sends chat traces to Langfuse. The SDK queues them and sends them from its own threads."""
 
@@ -187,6 +296,16 @@ class LangfuseTracer:
             metadata={"account_id": account_id, "session_id": session_id},
         )
         return _LangfuseTrace(root)
+
+    def start_memory_extract(
+        self, question: str, *, account_id: str, session_id: str, seq: int
+    ) -> MemoryTrace:
+        root = self._client.start_observation(
+            name="memory-extract",
+            input=question,
+            metadata={"account_id": account_id, "session_id": session_id, "seq": seq},
+        )
+        return _LangfuseMemoryTrace(root)
 
     async def close(self) -> None:
         # A daemon thread and not `asyncio.to_thread` for the shutdown itself: the event loop waits for its

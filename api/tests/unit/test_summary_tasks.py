@@ -61,3 +61,48 @@ async def test_close_cancels_a_task_that_is_still_running_and_waits_for_it() -> 
 
 async def test_close_with_nothing_running_returns() -> None:
     await asyncio.wait_for(SummaryTasks().close(), 1)
+
+
+async def test_a_failing_task_is_logged_under_the_name_it_was_given(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    tasks = SummaryTasks("turn event")
+
+    async def fails() -> None:
+        raise RuntimeError("secret text")
+
+    tasks.spawn(fails())
+    await tasks.idle()
+
+    assert "a turn event task failed: RuntimeError" in caplog.text
+    assert "secret text" not in caplog.text
+
+
+async def test_close_lets_a_task_finish_within_the_grace_period() -> None:
+    tasks = SummaryTasks("turn event", grace_seconds=5)
+    finished = asyncio.Event()
+
+    async def work() -> None:
+        await asyncio.sleep(0)
+        finished.set()
+
+    tasks.spawn(work())
+    await tasks.close()
+
+    assert finished.is_set()
+
+
+async def test_close_cuts_a_task_that_outlasts_the_grace_and_logs_how_many(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    tasks = SummaryTasks("turn event", grace_seconds=0.01)
+    never = asyncio.Event()
+
+    async def work() -> None:
+        await never.wait()
+
+    tasks.spawn(work())
+    with caplog.at_level(logging.WARNING):
+        await tasks.close()
+
+    assert "1 turn event tasks were cut at shutdown" in caplog.text

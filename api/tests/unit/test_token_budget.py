@@ -13,6 +13,7 @@ from app.graph.memory.summarize.utils.token_budget import (
 from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.chat.chat_prompt import build_messages
 from app.services.retrievals.chunks import RetrievedChunk
+from app.services.retrievals.query_rewriting.query_rewriter import QueryRewriter
 
 BUDGET = PromptBudget(
     num_ctx=4096, answer_reserve=1000, history_budget=1500, summary_max_tokens=300
@@ -178,3 +179,19 @@ def test_the_answers_are_counted_at_their_limit_when_taking_the_oldest() -> None
 
     assert PromptBudget.take_oldest([long_answer], 120) == 0
     assert PromptBudget.take_oldest([long_answer], 120, answer_limit=40) == 1
+
+
+def test_the_rewrite_prompt_with_the_most_memories_the_defaults_allow_fits_the_context() -> (
+    None
+):
+    # RAG-6.13: 5 recalled memories of 300 characters each, a long question and the summary the budget allows, on top of the turns it leaves room for.
+    settings = Settings()
+    budget = PromptBudget.from_settings(settings)
+    memories = ["m" * settings.memory_text_limit] * settings.memory_recall_limit
+    question = "q" * 2000
+    summary = "s" * settings.chat_summary_max_tokens * 4
+    fixed = QueryRewriter.build_prompt(question, [], summary, memories)
+
+    allowance = budget.history_allowance(fixed)
+
+    assert budget.count_text(fixed) + allowance + 200 <= settings.chat_num_ctx

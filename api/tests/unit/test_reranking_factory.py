@@ -16,7 +16,7 @@ def create(reranker: FakeReranker | None, mmr_lambda: float | None) -> Reranking
         30,
         mmr_lambda=mmr_lambda,
         mmr_candidates=40,
-        embeddings=FakeChunkEmbeddings(),
+        chunk_embeddings_reader=FakeChunkEmbeddings(),
     )
 
 

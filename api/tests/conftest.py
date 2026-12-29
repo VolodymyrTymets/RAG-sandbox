@@ -23,6 +23,7 @@ from utils.db import (
     new_postgres,
     resolve_server_url,
 )
+from utils.events import FakeEventPublisher
 from utils.markers import (
     UnplacedTestError,
     eval_requested,
@@ -43,6 +44,7 @@ from utils.redis import (
     new_redis,
     resolve_redis_target,
 )
+from utils.word_embeddings import WordEmbeddings
 
 from app.config import Settings, get_settings
 from app.core.db import create_engine, create_session_factory
@@ -309,6 +311,22 @@ async def client(asgi_app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
     """
     async with running_client(asgi_app) as http_client:
         yield http_client
+
+
+@pytest.fixture(autouse=True)
+def offline_turn_events(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app's sender of finished-turn events talks to a fake bus in every test (RAG-6.13): a chat test must never reach Kafka."""
+    monkeypatch.setattr(
+        "app.main.KafkaEventPublisher", lambda _settings: FakeEventPublisher()
+    )
+
+
+@pytest.fixture(autouse=True)
+def offline_memory_embeddings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The memory store embeds with a fake in every test (RAG-6.13): the network boundary is Ollama, and a chat test must never reach it for a recall."""
+    monkeypatch.setattr(
+        "app.core.memory_store.create_embeddings", lambda _settings: WordEmbeddings()
+    )
 
 
 @pytest.fixture(autouse=True)

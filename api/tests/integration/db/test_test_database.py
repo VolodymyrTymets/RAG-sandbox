@@ -10,6 +10,7 @@ from utils.db import REPO_ROOT, database_url_for
 
 from app.core.checkpointer import CHECKPOINT_TABLES
 from app.core.db import Base
+from app.core.memory_store import STORE_TABLES
 
 
 async def test_the_database_server_url_reaches_a_server_that_offers_vector(
@@ -77,5 +78,6 @@ async def test_the_template_database_holds_the_model_tables_at_the_head_revision
         *Base.metadata.tables,
         "alembic_version",
         *CHECKPOINT_TABLES,
+        *STORE_TABLES,
     }
     assert revisions == [head]

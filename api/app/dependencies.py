@@ -36,9 +36,17 @@ from app.services.auth.password_auth import PasswordAuthService
 from app.services.auth.tokens import TokenService
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history.chat_history_service import ChatHistoryService
-from app.services.chat.chat_history.chat_turns_service import ChatTurnsService
+from app.services.chat.chat_history.chat_history_turns_service import (
+    ChatHistoryTurnsService,
+)
+from app.services.chat.long_term_memory.memory_manager import MemoryManager
+from app.services.chat.long_term_memory.memory_recall import (
+    MemoryRecall,
+    MemoryRecalling,
+)
 from app.services.chat.tracing.trace_observer import TraceObserver
 from app.services.chat.tracing.turn_trace import TurnTrace
+from app.services.chat.turn_publisher import TurnPublisher
 from app.services.files.file_assert import FileAssertService
 from app.services.files.files import FilesService
 from app.services.health import HealthService
@@ -99,11 +107,11 @@ def get_retrieval_service(
         # Built once at startup (app/main.py), never per request: it owns a connection pool.
         request.app.state.reranker,
         # Built once at startup (app/main.py), None while RETRIEVAL_MULTI_QUERY is off.
-        expander=request.app.state.query_expander,
+        query_expander=request.app.state.query_expander,
         # Built once at startup (app/main.py), None while RETRIEVAL_HYDE is off.
-        hyde=request.app.state.hypothetical_passage,
+        passage_generator=request.app.state.hypothetical_passage,
         # Built once at startup (app/main.py), None while RETRIEVAL_SELF_QUERY is off.
-        self_query=request.app.state.section_extractor,
+        section_extractor=request.app.state.section_extractor,
         # Built once at startup (app/main.py), None while RETRIEVAL_GRAPH is off.
         graph_rag=request.app.state.graph_rag,
     )
@@ -152,6 +160,34 @@ def get_query_reformulator(request: Request) -> QueryReformulating:
     return reformulator
 
 
+def get_memory_recall(
+    request: Request, settings: Annotated[Settings, Depends(app_settings)]
+) -> MemoryRecalling | None:
+    """The recall of a user's long-term memories over the store built in the lifespan (RAG-6.13, ADR-151).
+
+    `None` while `CHAT_QUERY_REWRITE` is off: only the rewrite reads a memory, so a turn would embed its question and read the store for nothing,
+    and a store that is down would be a 503 for a turn that never needed it.
+    """
+    if not settings.chat_query_rewrite:
+        return None
+    return MemoryRecall(
+        request.app.state.memory_store,
+        settings.memory_recall_limit,
+        settings.memory_text_limit,
+    )
+
+
+def get_memory_manager(
+    request: Request, settings: Annotated[Settings, Depends(app_settings)]
+) -> MemoryManager:
+    """The reader and deleter of a user's memories over the store built in the lifespan (RAG-6.13, ADR-151)."""
+    return MemoryManager(
+        request.app.state.memory_store,
+        settings.memory_max_per_user,
+        settings.memory_text_limit,
+    )
+
+
 def get_turn_graph(request: Request) -> Conversation:
     """The compiled conversation graph over the chat turn graph, built once in the lifespan with the checkpointer; it holds no collaborator (ADR-148, ADR-150)."""
     graph: Conversation = request.app.state.turn_graph
@@ -170,6 +206,18 @@ def get_summary_tasks(request: Request) -> SummaryTasks:
     return tasks
 
 
+def get_turn_publisher(request: Request) -> TurnPublisher:
+    """The sender of finished-turn events, built once at startup; it opens no connection until the first send (RAG-6.13)."""
+    publisher: TurnPublisher = request.app.state.turn_publisher
+    return publisher
+
+
+def get_turn_tasks(request: Request) -> SummaryTasks:
+    """The background sends of turn events, ended at shutdown before the bus is closed (RAG-6.13)."""
+    tasks: SummaryTasks = request.app.state.turn_tasks
+    return tasks
+
+
 def get_thread_locks(request: Request) -> ThreadLocks:
     """The per-chat locks of this process (RAG-6.12): two turns of one chat never run at once."""
     locks: ThreadLocks = request.app.state.thread_locks
@@ -184,12 +232,12 @@ def get_chat_history_service(request: Request) -> ChatHistoryService:
     return ChatHistoryService(factory)
 
 
-def get_chat_turns_service(request: Request) -> ChatTurnsService:
-    """The `ChatTurnsService` (RAG-6.12): it stores a turn and reads turns back; built as `get_chat_history_service` is."""
+def get_chat_history_turns_service(request: Request) -> ChatHistoryTurnsService:
+    """The `ChatHistoryTurnsService` (RAG-6.12): it stores a turn and reads turns back; built as `get_chat_history_service` is."""
     factory = request.app.state.session_factory
     if factory is None:
         raise RuntimeError("DATABASE_URL is not set, so there is no chat history")
-    return ChatTurnsService(factory)
+    return ChatHistoryTurnsService(factory)
 
 
 def get_account_service(

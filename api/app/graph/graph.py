@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 TurnEvent = ChunksEvent | TokenEvent
 # A search, its grading and a reformulation are three supersteps; the rest is `rewrite`, `generate` or `not_found`, and a margin.
 STEPS_PER_ATTEMPT = 3
-STEPS_OUTSIDE_THE_LOOP = 4
+STEPS_OUTSIDE_THE_LOOP = 5
 
 
 class GraphBuilder:
@@ -60,13 +60,15 @@ class GraphBuilder:
     def build_turn() -> CompiledStateGraph[RAGState, TurnContext, RAGState, RAGState]:
         """The turn graph of 6.10, which keeps no state between turns."""
         builder = StateGraph(RAGState, context_schema=TurnContext)
+        builder.add_node("recall", RagNodes.recall)
         builder.add_node("rewrite", RagNodes.rewrite)
         builder.add_node("retrieve", RagNodes.retrieve)
         builder.add_node("grade", RagNodes.grade)
         builder.add_node("reformulate", RagNodes.reformulate)
         builder.add_node("generate", RagNodes.generate)
         builder.add_node("not_found", RagNodes.not_found)
-        builder.add_edge(START, "rewrite")
+        builder.add_edge(START, "recall")
+        builder.add_edge("recall", "rewrite")
         builder.add_edge("rewrite", "retrieve")
         builder.add_edge("retrieve", "grade")
         builder.add_conditional_edges("grade", RagNodes.after_grade)
@@ -97,7 +99,7 @@ class GraphBuilder:
         Leaving the iterator early sets `context.stop` first, with no `await`: Starlette cancels a response with a scope that cancels every `await`
         inside it, which interrupts the graph's own cleanup and leaves a running step running (R0 of RAG-6.10).
         """
-        limit = GraphBuilder.recursion_limit(context.grader.max_retries)
+        limit = GraphBuilder.recursion_limit(context.chunk_grader.max_retries)
         config: RunnableConfig = {"recursion_limit": limit}
         turn: ConversationState = {"question": question}
         if thread_id is None:
