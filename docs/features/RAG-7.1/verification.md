@@ -26,6 +26,8 @@ The one error is `tests/integration/db/test_health_probes.py::test_redis_that_an
 | AC7 | `docker compose stop kafka`, upload `retry-notes.md` | `503 SERVICE_UNAVAILABLE` "The file is stored but could not be queued for ingestion; upload it again" |
 | AC7 | Kafka started and healthy, the same upload again | `202`; ingest `stored uploads/retry-notes.md: chunks=1` |
 
+After the self-review fixes (a blank file refused, `live_account` on the route) the stack was rebuilt and these calls were run again: the admin with a white-space file → `422`, detail `document_empty`; the client → `403`; the admin with `after-review.md` → `202`, and ingest logged `stored uploads/after-review.md: chunks=1`. The deleted-admin 401 was not run on the stack: it is `test_a_deleted_admin_is_401_and_nothing_is_stored_or_sent` (real Postgres), and the lock is `test_two_uploads_of_one_name_at_once_wait_for_each_other_and_share_a_row`. After these fixes: ruff check "All checks passed!", ruff format "503 files already formatted", mypy "no issues found in 499 source files", `pytest -m "not db and not redis"` 2366 passed, the six RAG-7.1 test files run with Postgres 82 passed in the files listed above.
+
 AC5's replay half (an old event of a replaced upload does not bring old text back) is a unit test, `test_an_old_event_of_a_replaced_upload_changes_nothing`, not a run on the stack.
 
 ## Seen in the run, not a defect of the code
