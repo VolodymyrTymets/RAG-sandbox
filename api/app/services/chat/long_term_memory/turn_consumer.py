@@ -209,9 +209,7 @@ class TurnConsumerService:
                 lambda: self._memory_recall.recall(turn_event.account_id, turn.question)
             )
             try:
-                plan = await self._memory_extractor.extract(
-                    turn.question, turn.answer, existing
-                )
+                plan = await self._memory_extractor.extract(turn.question, existing)
             except MemoryExtractionSkipped:
                 logger.warning(
                     "skipped turn %d of a chat: no usable plan", turn_event.seq

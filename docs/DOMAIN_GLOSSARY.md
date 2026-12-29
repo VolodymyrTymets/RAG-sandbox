@@ -111,7 +111,7 @@
 | Memory namespace | `MEMORY_NAMESPACE`, `("memories", account_id)` | the store prefix that holds one account's memories; the account comes from the access token, never from the request | a Kafka topic or a chat session |
 | Recall | `MemoryRecall`, `RagNodes.recall` | the first step of the turn graph: the account's nearest `MEMORY_RECALL_LIMIT` memories to the question, handed to the rewrite | retrieval, which finds chunks of the docs |
 | Remember | `MemoryExtractor`, `MemoryWriter`, compose service `memory` | after a turn, in the background: the model proposes add, update and delete operations and the writer checks and applies them | `remember` of the conversation graph, which adds the turn to the chat's own state |
-| Memory extractor | `MemoryExtractor` | the service that asks `qwen3:8b` (temperature 0, structured reply) what a finished exchange tells about its user, shown the nearest existing memories under aliases `m1`, `m2` | the summary writer (ADR-150), or the chat model answering a user |
+| Memory extractor | `MemoryExtractor` | the service that asks `qwen3:8b` (temperature 0, structured reply) what the user's last message tells about its user (never the assistant's answer), shown the nearest existing memories under aliases `m1`, `m2` | the summary writer (ADR-150), or the chat model answering a user |
 | Turn event | `ChatTurnCompleted`, topic `chat.turn.completed` | the Kafka message that says a turn is stored: `account_id`, `session_id` and the answer's `seq`, ids only, key `session_id` | the document-added event, which names a corpus file |
 
 ## Status/enum vocabularies

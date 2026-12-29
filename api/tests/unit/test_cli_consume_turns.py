@@ -40,7 +40,7 @@ class Extractor:
     def __init__(self, error: Exception | None = None) -> None:
         self._error = error
 
-    async def extract(self, question: str, answer: str, existing: object) -> MemoryPlan:
+    async def extract(self, question: str, existing: object) -> MemoryPlan:
         if self._error is not None:
             raise self._error
         return MemoryPlan(ops=[MemoryOp(action="add", text="The user uses NestJS 11.")])

@@ -22,7 +22,6 @@ from app.services.chat.long_term_memory.memory_recall import Memory
 
 BUDGET = PromptBudget.from_settings(Settings())
 QUESTION = "I use NestJS 11 with Prisma. How do I add a guard?"
-ANSWER = "Use @UseGuards() with a class that implements CanActivate."
 
 
 class Script:
@@ -57,7 +56,7 @@ def plan_of(*ops: MemoryOp) -> MemoryPlan:
 async def test_the_prompt_names_each_category_in_words_and_quotes_no_example() -> None:
     model = Script(plan_of())
 
-    await extractor(model).extract(QUESTION, ANSWER, [])
+    await extractor(model).extract(QUESTION, [])
 
     (prompt,) = model.prompts
     for category in (
@@ -73,10 +72,22 @@ async def test_the_prompt_names_each_category_in_words_and_quotes_no_example() -
         assert quoted not in prompt
 
 
+async def test_the_prompt_holds_the_users_message_and_no_answer_of_the_assistant() -> (
+    None
+):
+    model = Script(plan_of())
+
+    await extractor(model).extract(QUESTION, [])
+
+    (prompt,) = model.prompts
+    assert prompt.endswith(f"The user's last message:\n{QUESTION}")
+    assert "Assistant:" not in prompt
+
+
 async def test_the_memories_are_shown_under_aliases_and_never_their_keys() -> None:
     model = Script(plan_of())
 
-    await extractor(model).extract(QUESTION, ANSWER, memories(2))
+    await extractor(model).extract(QUESTION, memories(2))
 
     (prompt,) = model.prompts
     assert "[m1] The user uses tool 0." in prompt
@@ -93,7 +104,7 @@ async def test_an_alias_comes_back_as_the_stores_key() -> None:
         )
     )
 
-    plan = await extractor(model).extract(QUESTION, ANSWER, memories(2))
+    plan = await extractor(model).extract(QUESTION, memories(2))
 
     assert plan.ops == [
         MemoryOp(action="update", key="real-key-1", text="The user uses Drizzle."),
@@ -118,7 +129,7 @@ async def test_an_alias_comes_back_as_the_stores_key() -> None:
     ],
 )
 async def test_an_operation_that_names_nothing_real_is_dropped(op: MemoryOp) -> None:
-    plan = await extractor(Script(plan_of(op))).extract(QUESTION, ANSWER, memories(1))
+    plan = await extractor(Script(plan_of(op))).extract(QUESTION, memories(1))
 
     assert plan.ops == []
 
@@ -126,7 +137,7 @@ async def test_an_operation_that_names_nothing_real_is_dropped(op: MemoryOp) -> 
 async def test_more_operations_than_the_limit_are_cut() -> None:
     many = [MemoryOp(action="add", text=f"The user uses tool {n}.") for n in range(9)]
 
-    plan = await extractor(Script(plan_of(*many))).extract(QUESTION, ANSWER, [])
+    plan = await extractor(Script(plan_of(*many))).extract(QUESTION, [])
 
     assert len(plan.ops) == MAX_OPERATIONS
 
@@ -134,7 +145,7 @@ async def test_more_operations_than_the_limit_are_cut() -> None:
 async def test_a_reply_as_a_dict_is_read_too() -> None:
     reply = {"ops": [{"action": "add", "text": "The user likes Jest."}]}
 
-    plan = await extractor(Script(reply)).extract(QUESTION, ANSWER, [])
+    plan = await extractor(Script(reply)).extract(QUESTION, [])
 
     assert plan.ops == [MemoryOp(action="add", text="The user likes Jest.")]
 
@@ -146,7 +157,7 @@ async def test_the_nearest_memories_that_fit_are_shown_and_the_rules_are_never_c
     model = Script(plan_of())
     many = [memory_of("m" * 300, key=f"k{n}") for n in range(100)]
 
-    await extractor(model).extract("q" * 2000, ANSWER, many)
+    await extractor(model).extract("q" * 2000, many)
 
     (prompt,) = model.prompts
     assert prompt.startswith(MemoryExtractor.INSTRUCTIONS)
@@ -162,7 +173,7 @@ async def test_a_reply_that_cannot_be_read_is_asked_for_once_more() -> None:
         plan_of(MemoryOp(action="add", text="The user likes Jest.")),
     )
 
-    plan = await extractor(model).extract(QUESTION, ANSWER, [])
+    plan = await extractor(model).extract(QUESTION, [])
 
     assert (len(model.prompts), len(plan.ops)) == (2, 1)
 
@@ -174,7 +185,7 @@ async def test_a_reply_that_cannot_be_read_twice_skips_the_turn_and_logs_no_text
     model = Script(OutputParserException("my secret question"), {"ops": "not a list"})
 
     with pytest.raises(MemoryExtractionSkipped):
-        await extractor(model).extract(QUESTION, ANSWER, [])
+        await extractor(model).extract(QUESTION, [])
 
     assert "OutputParserException" in caplog.text and "ValidationError" in caplog.text
     assert "my secret question" not in caplog.text
@@ -187,7 +198,7 @@ async def test_an_error_answer_is_retried_once_then_probed_then_the_turn_is_skip
     probe = Script("pong")
 
     with pytest.raises(MemoryExtractionSkipped):
-        await extractor(model, probe).extract(QUESTION, ANSWER, [])
+        await extractor(model, probe).extract(QUESTION, [])
 
     assert (len(model.prompts), probe.prompts) == (2, ["ping"])
 
@@ -197,13 +208,13 @@ async def test_a_model_that_refuses_the_probe_too_is_unavailable() -> None:
     probe = Script(ResponseError("gone", 404))
 
     with pytest.raises(MemoryExtractionUnavailable, match="ResponseError"):
-        await extractor(model, probe).extract(QUESTION, ANSWER, [])
+        await extractor(model, probe).extract(QUESTION, [])
 
 
 async def test_one_error_answer_then_a_plan_is_a_plan() -> None:
     model = Script(ResponseError("busy", 500), plan_of())
 
-    assert (await extractor(model).extract(QUESTION, ANSWER, [])).ops == []
+    assert (await extractor(model).extract(QUESTION, [])).ops == []
 
 
 @pytest.mark.parametrize(
@@ -220,7 +231,7 @@ async def test_a_model_that_is_down_is_unavailable_at_once_and_logs_only_the_cla
     model = Script(error)
 
     with pytest.raises(MemoryExtractionUnavailable):
-        await extractor(model).extract("a private question", ANSWER, [])
+        await extractor(model).extract("a private question", [])
 
     assert (len(model.prompts), type(error).__name__ in caplog.text) == (1, True)
     assert "a private question" not in caplog.text

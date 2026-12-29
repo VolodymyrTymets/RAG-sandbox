@@ -79,12 +79,10 @@ class FakeExtractor:
             ops=[MemoryOp(action="add", text="The user uses NestJS 11.")]
         )
         self.error = error
-        self.calls: list[tuple[str, str, list[Memory]]] = []
+        self.calls: list[tuple[str, list[Memory]]] = []
 
-    async def extract(
-        self, question: str, answer: str, existing: Sequence[Memory]
-    ) -> MemoryPlan:
-        self.calls.append((question, answer, list(existing)))
+    async def extract(self, question: str, existing: Sequence[Memory]) -> MemoryPlan:
+        self.calls.append((question, list(existing)))
         if self.error is not None:
             raise self.error
         return self.plan
@@ -130,7 +128,7 @@ async def test_an_event_is_read_extracted_written_and_then_committed() -> None:
     summary = await harness.run()
 
     assert harness.turns.reads == [(ACCOUNT, CHAT, 2)]
-    assert harness.extractor.calls == [(TURN.question, TURN.answer, [])]
+    assert harness.extractor.calls == [(TURN.question, [])]
     assert await harness.stored() == ["The user uses NestJS 11."]
     assert (summary, len(harness.bus.commits)) == (TurnSummary(1, 1, 0), 1)
 
@@ -142,7 +140,7 @@ async def test_the_nearest_existing_memories_are_what_the_extractor_is_shown() -
     await harness.run()
 
     assert harness.recall.calls == [(ACCOUNT, TURN.question)]
-    assert harness.extractor.calls[0][2] == near
+    assert harness.extractor.calls[0][1] == near
 
 
 async def test_the_same_event_delivered_twice_with_the_same_plan_adds_one_memory() -> (

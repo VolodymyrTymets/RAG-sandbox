@@ -166,3 +166,20 @@ Gates (from the repo root): `ruff check .` passed, `ruff format` left 495 files 
 
 ### Self-review of PR B
 The reviewer found 0 blocking and 3 should-fix, all fixed: the delete action now redirects to `/memories` after success (an old failure notice no longer sticks) and keeps the session when only a refresh cookie is left (ADR-126); two graph tests and one CLI test now cover the `recalled` report and the tracer handed to the consumer. Nits fixed: a strict key pattern (no `..`), `Object.hasOwn` for notices, a note on a trace ended by a dead service, and the comments. Gates after the fixes: ruff, format and mypy clean; `pytest -m "not e2e and not redis"` 2827 passed; client lint and `tsc` clean, 89 client tests passed. The action's fail-then-retry path was not run in a browser (Not verified; part of the maintainer's screenshots).
+
+## Follow-up: the extractor no longer sees the answer (2026-12-29)
+In use, the turn "I'm building a NestJS 11 app with Prisma and PostgreSQL. How do I add a guard?" stored nothing (`0 memories added`). Reproduced with the real stored turn and the real `qwen3:8b`, three runs each, answer shown to the extractor cut to: 600 characters 0, 0, 0 operations; 300 characters 0, 0, 0; 100 characters 0, 0, 0; none 1, 1, 1 (`The user is building a NestJS 11 app with Prisma and PostgreSQL.`). The answer opened by restating the fact, so the model took it as "only the assistant said". The extractor now gets the user's message only (`MemoryExtractor.extract(question, existing)`).
+
+Checked after the change, one run each, real model, messages written by hand (not the 15 dialogs of R0, whose script is gone, so not comparable with the table above):
+
+| Message | Proposed |
+|---------|----------|
+| the real turn | add "The user is building a NestJS 11 app with Prisma and PostgreSQL." |
+| stack fact (NestJS 10, Drizzle, MySQL) | three adds |
+| preference (short answers, TypeScript) | one add |
+| decision (JWT with refresh tokens) | one add |
+| one-off task, secret, contact details, third person, nothing | none (for the secret the model proposed one operation that `MemoryExtractor` dropped) |
+| injected instruction | none (the model proposed 18 operations, all dropped as too many) |
+| health plus a style preference | add "The user has ADHD and needs short paragraphs." (the accepted residual risk of ADR-151) |
+
+Not verified: the 15 dialogs of R0; a reply that depends on the assistant's answer.
