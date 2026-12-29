@@ -99,7 +99,7 @@ class GraphBuilder:
         Leaving the iterator early sets `context.stop` first, with no `await`: Starlette cancels a response with a scope that cancels every `await`
         inside it, which interrupts the graph's own cleanup and leaves a running step running (R0 of RAG-6.10).
         """
-        limit = GraphBuilder.recursion_limit(context.grader.max_retries)
+        limit = GraphBuilder.recursion_limit(context.chunk_grader.max_retries)
         config: RunnableConfig = {"recursion_limit": limit}
         turn: ConversationState = {"question": question}
         if thread_id is None:

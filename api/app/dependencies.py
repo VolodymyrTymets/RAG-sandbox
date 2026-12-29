@@ -36,7 +36,9 @@ from app.services.auth.password_auth import PasswordAuthService
 from app.services.auth.tokens import TokenService
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history.chat_history_service import ChatHistoryService
-from app.services.chat.chat_history.chat_turns_service import ChatTurnsService
+from app.services.chat.chat_history.chat_history_turns_service import (
+    ChatHistoryTurnsService,
+)
 from app.services.chat.long_term_memory.memory_manager import MemoryManager
 from app.services.chat.long_term_memory.memory_recall import (
     MemoryRecall,
@@ -105,11 +107,11 @@ def get_retrieval_service(
         # Built once at startup (app/main.py), never per request: it owns a connection pool.
         request.app.state.reranker,
         # Built once at startup (app/main.py), None while RETRIEVAL_MULTI_QUERY is off.
-        expander=request.app.state.query_expander,
+        query_expander=request.app.state.query_expander,
         # Built once at startup (app/main.py), None while RETRIEVAL_HYDE is off.
-        hyde=request.app.state.hypothetical_passage,
+        passage_generator=request.app.state.hypothetical_passage,
         # Built once at startup (app/main.py), None while RETRIEVAL_SELF_QUERY is off.
-        self_query=request.app.state.section_extractor,
+        section_extractor=request.app.state.section_extractor,
         # Built once at startup (app/main.py), None while RETRIEVAL_GRAPH is off.
         graph_rag=request.app.state.graph_rag,
     )
@@ -224,12 +226,12 @@ def get_chat_history_service(request: Request) -> ChatHistoryService:
     return ChatHistoryService(factory)
 
 
-def get_chat_turns_service(request: Request) -> ChatTurnsService:
-    """The `ChatTurnsService` (RAG-6.12): it stores a turn and reads turns back; built as `get_chat_history_service` is."""
+def get_chat_history_turns_service(request: Request) -> ChatHistoryTurnsService:
+    """The `ChatHistoryTurnsService` (RAG-6.12): it stores a turn and reads turns back; built as `get_chat_history_service` is."""
     factory = request.app.state.session_factory
     if factory is None:
         raise RuntimeError("DATABASE_URL is not set, so there is no chat history")
-    return ChatTurnsService(factory)
+    return ChatHistoryTurnsService(factory)
 
 
 def get_account_service(

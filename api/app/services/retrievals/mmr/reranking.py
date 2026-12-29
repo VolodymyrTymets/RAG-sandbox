@@ -11,9 +11,12 @@ from app.services.retrievals.mmr.selection import MmrSelection
 
 class MmrReranking:
     def __init__(
-        self, embeddings: ChunkEmbeddingsReading, lam: float, candidates: int
+        self,
+        chunk_embeddings_reader: ChunkEmbeddingsReading,
+        lam: float,
+        candidates: int,
     ) -> None:
-        self._embeddings = embeddings
+        self._chunk_embeddings_reader = chunk_embeddings_reader
         # `RETRIEVAL_MMR_LAMBDA`: 1 is relevance only, 0 is diversity only.
         self._lam = lam
         # `RETRIEVAL_MMR_CANDIDATES`.
@@ -28,7 +31,9 @@ class MmrReranking:
     ) -> list[RetrievedChunk]:
         if len(chunks) < 2:
             return chunks[:k]
-        stored = await self._embeddings.read([chunk.chunk_id for chunk in chunks])
+        stored = await self._chunk_embeddings_reader.read(
+            [chunk.chunk_id for chunk in chunks]
+        )
         # A chunk with no embedding is a `KeyError`: leaving it out would return another pool than the one searched.
         similarity = MmrSelection.similarities(
             [stored[chunk.chunk_id] for chunk in chunks]

@@ -43,24 +43,24 @@ class ChatService:
         model: ChatModel,
         top_k: int,
         max_distance: float,
-        rewriter: QueryRewriting | None = None,
-        budget: PromptBudget | None = None,
+        query_rewriter: QueryRewriting | None = None,
+        prompt_budget: PromptBudget | None = None,
     ) -> None:
         self._retriever = retriever
         self._model = model
         self._top_k = top_k
         self._max_distance = max_distance
         # Always there (RAG-6.4, ADR-139): with `CHAT_QUERY_REWRITE` off it has no model, gives the question back and asks for no history.
-        self._rewriter: QueryRewriting = (
-            rewriter if rewriter is not None else QueryRewriter(None, 0)
+        self._query_rewriter: QueryRewriting = (
+            query_rewriter if query_rewriter is not None else QueryRewriter(None, 0)
         )
         # RAG-6.12: only checks the answering prompt against `num_ctx`; it never changes it (P3, P2).
-        self._budget = budget
+        self._prompt_budget = prompt_budget
 
     @property
     def history_turns(self) -> int:
         """How many earlier turns the rewrite reads; 0 while it is off, so the route reads no history for it."""
-        return self._rewriter.history_turns
+        return self._query_rewriter.history_turns
 
     async def standalone_question(
         self,
@@ -75,7 +75,9 @@ class ChatService:
         with no fallback to the raw question, which would make a measured run measure something else (P2).
         """
         try:
-            return await self._rewriter.rewrite(question, turns, summary, memories)
+            return await self._query_rewriter.rewrite(
+                question, turns, summary, memories
+            )
         except QueryRewriteUnavailable as error:
             raise ServiceUnavailableError from error
 
@@ -124,8 +126,8 @@ class ChatService:
             yield NOT_FOUND_TEXT
             return
         messages = self.prompt(question, chunks)
-        if self._budget is not None:
-            self._budget.check_answer(messages)
+        if self._prompt_budget is not None:
+            self._prompt_budget.check_answer(messages)
         stream = self._model.astream(messages)
         answered = False
         try:

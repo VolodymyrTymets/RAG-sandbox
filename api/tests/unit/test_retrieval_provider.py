@@ -153,7 +153,9 @@ def test_the_setting_on_with_no_reranker_is_refused() -> None:
 
 
 def test_the_provider_builds_a_service_without_an_expander_by_default() -> None:
-    assert get_retrieval_service(request_with_state(), Settings()).expander is None
+    assert (
+        get_retrieval_service(request_with_state(), Settings()).query_expander is None
+    )
 
 
 def test_the_provider_hands_the_expander_of_the_app_state_to_the_service() -> None:
@@ -165,7 +167,7 @@ def test_the_provider_hands_the_expander_of_the_app_state_to_the_service() -> No
     )
 
     # The very object of the app state: one client built at startup, never one per request.
-    assert service.expander is expander
+    assert service.query_expander is expander
 
 
 def test_an_expander_with_the_setting_off_is_refused() -> None:
@@ -175,7 +177,7 @@ def test_an_expander_with_the_setting_off_is_refused() -> None:
             async_sessionmaker(),
             FakeEmbeddings([0.0]),
             None,
-            expander=FakeQueryExpander(["a"]),
+            query_expander=FakeQueryExpander(["a"]),
         )
 
 
@@ -193,7 +195,10 @@ def test_the_setting_on_with_no_expander_is_refused() -> None:
 
 
 def test_the_provider_builds_a_service_without_a_passage_generator_by_default() -> None:
-    assert get_retrieval_service(request_with_state(), Settings()).hyde is None
+    assert (
+        get_retrieval_service(request_with_state(), Settings()).passage_generator
+        is None
+    )
 
 
 def test_the_provider_hands_the_generator_of_the_app_state_to_the_service() -> None:
@@ -204,7 +209,7 @@ def test_the_provider_hands_the_generator_of_the_app_state_to_the_service() -> N
         Settings(retrieval_hyde=True),
     )
 
-    assert service.hyde is generator
+    assert service.passage_generator is generator
 
 
 def test_a_generator_with_the_setting_off_is_refused() -> None:
@@ -214,7 +219,7 @@ def test_a_generator_with_the_setting_off_is_refused() -> None:
             async_sessionmaker(),
             FakeEmbeddings([0.0]),
             None,
-            hyde=FakePassageGenerator("a passage"),
+            passage_generator=FakePassageGenerator("a passage"),
         )
 
 
@@ -229,7 +234,10 @@ def test_hyde_on_with_no_generator_is_refused() -> None:
 
 
 def test_the_provider_builds_a_service_without_a_section_extractor_by_default() -> None:
-    assert get_retrieval_service(request_with_state(), Settings()).self_query is None
+    assert (
+        get_retrieval_service(request_with_state(), Settings()).section_extractor
+        is None
+    )
 
 
 def test_the_provider_hands_the_extractor_of_the_app_state_to_the_service() -> None:
@@ -240,7 +248,7 @@ def test_the_provider_hands_the_extractor_of_the_app_state_to_the_service() -> N
         Settings(retrieval_self_query=True),
     )
 
-    assert service.self_query is extractor
+    assert service.section_extractor is extractor
 
 
 @pytest.mark.parametrize(
@@ -257,7 +265,7 @@ def test_a_setting_and_an_extractor_that_disagree_are_refused(
             async_sessionmaker(),
             FakeEmbeddings([0.0]),
             None,
-            self_query=extractor,
+            section_extractor=extractor,
         )
 
 

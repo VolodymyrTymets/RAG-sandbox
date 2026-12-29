@@ -22,7 +22,9 @@ from app.core.llm import CloudTracingError, forbid_cloud_tracing
 from app.core.logging import configure_logging
 from app.core.memory_store import MemoryStoreUnavailableError, open_memory_store
 from app.core.tracing import ChatTracer, create_tracer
-from app.services.chat.chat_history.chat_turns_service import ChatTurnsService
+from app.services.chat.chat_history.chat_history_turns_service import (
+    ChatHistoryTurnsService,
+)
 from app.services.chat.long_term_memory.memory_extractor import (
     MemoryExtracting,
     MemoryExtractionUnavailable,
@@ -53,24 +55,24 @@ def kafka_consumer(settings: Settings) -> EventConsumer:
 
 
 async def run_turn_consumer(
-    events: EventConsumer,
-    turns: TurnReading,
-    recall: MemoryRecalling,
-    extractor: MemoryExtracting,
-    writer: MemoryWriter,
+    event_consumer: EventConsumer,
+    turn_reader: TurnReading,
+    memory_recall: MemoryRecalling,
+    memory_extractor: MemoryExtracting,
+    memory_writer: MemoryWriter,
     stop: asyncio.Event,
     poll_seconds: float,
-    tracer: ChatTracer | None = None,
+    chat_tracer: ChatTracer | None = None,
 ) -> int:
     """Handle each `chat.turn.completed` event until `stop` is set. Returns the exit status; an error is one line naming its class."""
     service = TurnConsumerService(
-        events,
-        turns,
-        recall,
-        extractor,
-        writer,
+        event_consumer,
+        turn_reader,
+        memory_recall,
+        memory_extractor,
+        memory_writer,
         poll_seconds=poll_seconds,
-        tracer=tracer,
+        chat_tracer=chat_tracer,
     )
     try:
         summary = await service.run(stop)
@@ -84,7 +86,7 @@ async def run_turn_consumer(
         sys.stderr.write(f"{type(error).__name__}: {error}\n")
         return 1
     finally:
-        await events.close()
+        await event_consumer.close()
     sys.stdout.write(
         f"consumed {summary.events} events, {summary.remembered} memory operations, {summary.skipped} skipped\n"
     )
@@ -101,9 +103,9 @@ async def consume_until_stopped(
         raise MissingDatabaseError("DATABASE_URL is not set")
     await pool.open(wait=False)
     store = open_memory_store(pool, settings)
-    events = consumer_factory(settings)
+    event_consumer = consumer_factory(settings)
     # A no-op unless LANGFUSE_* is set (ADR-132); its traces hold what the user said, as the chat's do.
-    tracer = create_tracer(settings)
+    chat_tracer = create_tracer(settings)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     signals = (signal.SIGTERM, signal.SIGINT)
@@ -111,8 +113,8 @@ async def consume_until_stopped(
         loop.add_signal_handler(sig, stop.set)
     try:
         return await run_turn_consumer(
-            events,
-            ChatTurnsService(create_session_factory(engine)),
+            event_consumer,
+            ChatHistoryTurnsService(create_session_factory(engine)),
             MemoryRecall(
                 store, settings.memory_extract_context, settings.memory_text_limit
             ),
@@ -122,7 +124,7 @@ async def consume_until_stopped(
             ),
             stop,
             settings.kafka_poll_seconds,
-            tracer,
+            chat_tracer,
         )
     except ServiceUnavailableError:
         # `MemoryRecall` reports a store that does not answer this way; the consumer maps it, so this is only a bug's net.
@@ -131,7 +133,7 @@ async def consume_until_stopped(
     finally:
         for sig in signals:
             loop.remove_signal_handler(sig)
-        await tracer.close()
+        await chat_tracer.close()
         await pool.close()
         await engine.dispose()
 

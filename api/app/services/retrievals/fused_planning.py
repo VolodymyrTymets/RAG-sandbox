@@ -16,8 +16,8 @@ from app.services.retrievals.strategies import FirstStageSearch, QueryVector
 
 
 class FusedPlanning:
-    def __init__(self, ranking: FirstStageSearch, rrf_k: int) -> None:
-        self._ranking = ranking
+    def __init__(self, first_stage_search: FirstStageSearch, rrf_k: int) -> None:
+        self._first_stage_search = first_stage_search
         self._rrf_k = rrf_k
 
     async def merge(
@@ -37,7 +37,7 @@ class FusedPlanning:
         rankings = [[row.id for row in rows]]
         for query in queries:
             query_vector = vector if query.vector is None else query.vector
-            ranked = await self._ranking.rank(
+            ranked = await self._first_stage_search.rank(
                 session, query.text, query_vector, pool, query.section
             )
             rankings.append([row.id for row in ranked])

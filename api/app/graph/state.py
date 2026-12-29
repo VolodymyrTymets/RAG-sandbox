@@ -129,12 +129,12 @@ class TurnContext:
     """The collaborators of one run. `stop` is set by whoever abandons the turn: a graph stream that is only closed keeps its node running (R0)."""
 
     chat: ChatService
-    grader: ChunkGrading
-    reformulator: QueryReformulating
+    chunk_grader: ChunkGrading
+    query_reformulator: QueryReformulating
     observer: TurnObserver = field(default_factory=QuietObserver)
     # `None` for a caller with no stored chat (the eval): its history then comes in with the input and `load` leaves it alone.
     memory: TurnMemory | None = None
     # RAG-6.13: whose memories the `recall` step reads. `None` for a caller with no account (the eval): no embedding and no store read.
     account_id: str | None = None
-    recall: MemoryRecalling | None = None
+    memory_recall: MemoryRecalling | None = None
     stop: asyncio.Event = field(default_factory=asyncio.Event)

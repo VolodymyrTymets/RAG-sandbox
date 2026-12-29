@@ -6,8 +6,8 @@ from collections.abc import AsyncIterator, Sequence
 from langchain_core.messages import AIMessageChunk, BaseMessage
 
 from app.core.errors import NotFoundError
+from app.services.chat.chat_history.chat_history_turns_service import RecordedTurn
 from app.services.chat.chat_history.chat_memory import StoredTurn
-from app.services.chat.chat_history.chat_turns_service import RecordedTurn
 from app.services.retrievals.chunks import RetrievedChunk
 
 NEW_SESSION_ID = "chat-1"
@@ -31,7 +31,7 @@ class FakeRetriever:
 
 
 class FakeHistory:
-    """`ChatHistoryService` and `ChatTurnsService` as the chat routes use them: remembers what was stored; `error` makes storing fail."""
+    """`ChatHistoryService` and `ChatHistoryTurnsService` as the chat routes use them: remembers what was stored; `error` makes storing fail."""
 
     def __init__(
         self, sessions: tuple[str, ...] = (), error: Exception | None = None

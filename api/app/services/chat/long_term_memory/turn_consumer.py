@@ -75,21 +75,21 @@ class TurnSummary:
 class TurnConsumerService:
     def __init__(
         self,
-        consumer: EventConsumer,
-        turns: TurnReading,
-        recall: MemoryRecalling,
-        extractor: MemoryExtracting,
-        writer: MemoryWriter,
+        event_consumer: EventConsumer,
+        turn_reader: TurnReading,
+        memory_recall: MemoryRecalling,
+        memory_extractor: MemoryExtracting,
+        memory_writer: MemoryWriter,
         *,
         poll_seconds: float,
-        tracer: ChatTracer | None = None,
+        chat_tracer: ChatTracer | None = None,
     ) -> None:
-        self._tracer: ChatTracer = tracer or NoopTracer()
-        self._consumer = consumer
-        self._turns = turns
-        self._recall = recall
-        self._extractor = extractor
-        self._writer = writer
+        self._chat_tracer: ChatTracer = chat_tracer or NoopTracer()
+        self._event_consumer = event_consumer
+        self._turn_reader = turn_reader
+        self._memory_recall = memory_recall
+        self._memory_extractor = memory_extractor
+        self._memory_writer = memory_writer
         self._poll_seconds = poll_seconds
 
     async def run(self, stop: asyncio.Event) -> TurnSummary:
@@ -99,7 +99,7 @@ class TurnConsumerService:
         """
         handled = remembered = skipped = 0
         while not stop.is_set():
-            event = await self._consumer.poll(self._poll_seconds)
+            event = await self._event_consumer.poll(self._poll_seconds)
             if event is None:
                 continue
             outcome = await self._handle(event)
@@ -110,7 +110,7 @@ class TurnConsumerService:
                 remembered += outcome
             # Committed after the event is handled, so a crash in between reads it again. A skipped event is committed too: one bad turn must not
             # block the partition.
-            await self._consumer.commit(event)
+            await self._event_consumer.commit(event)
         return TurnSummary(handled, remembered, skipped)
 
     async def _guarded[T](self, step: Callable[[], Awaitable[T]]) -> T:
@@ -145,7 +145,7 @@ class TurnConsumerService:
 
     async def _probe_or_raise(self) -> None:
         try:
-            await self._recall.recall(PROBE_ACCOUNT, PROBE_QUERY)
+            await self._memory_recall.recall(PROBE_ACCOUNT, PROBE_QUERY)
         except ServiceUnavailableError as error:
             cause = error.__cause__
             raise TurnConsumerUnavailable(
@@ -177,7 +177,7 @@ class TurnConsumerService:
             )
             return None
         try:
-            turn = await self._turns.read_turn(
+            turn = await self._turn_reader.read_turn(
                 turn_event.account_id, turn_event.session_id, turn_event.seq
             )
         except DEPENDENCY_ERRORS as error:
@@ -188,7 +188,7 @@ class TurnConsumerService:
                 turn_event.seq,
             )
             return None
-        trace = self._tracer.start_memory_extract(
+        trace = self._chat_tracer.start_memory_extract(
             turn.question,
             account_id=turn_event.account_id,
             session_id=turn_event.session_id,
@@ -206,10 +206,10 @@ class TurnConsumerService:
     ) -> int | None:
         try:
             existing = await self._guarded(
-                lambda: self._recall.recall(turn_event.account_id, turn.question)
+                lambda: self._memory_recall.recall(turn_event.account_id, turn.question)
             )
             try:
-                plan = await self._extractor.extract(
+                plan = await self._memory_extractor.extract(
                     turn.question, turn.answer, existing
                 )
             except MemoryExtractionSkipped:
@@ -219,7 +219,7 @@ class TurnConsumerService:
                 trace.end("error", "no usable plan")
                 return None
             summary = await self._guarded(
-                lambda: self._writer.apply(
+                lambda: self._memory_writer.apply(
                     turn_event.account_id, turn_event.session_id, turn_event.seq, plan
                 )
             )
