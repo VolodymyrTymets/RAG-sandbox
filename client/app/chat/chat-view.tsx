@@ -27,6 +27,9 @@ type Props = {
   readonly missing: boolean;
 };
 
+// Shown as the design has them. They are the project's fixed local models and corpus (P1), not read from the API: change them with the models.
+const MODEL_CHIPS: readonly string[] = ["llm qwen3:8b", "emb bge-m3", "corpus nestjs-docs"];
+
 export function ChatView({ userName, isAdmin, initialChats, initialChat, missing }: Props) {
   const [state, dispatch] = useReducer(chatReducer, {
     sessionId: initialChat?.id ?? null,
@@ -177,8 +180,15 @@ export function ChatView({ userName, isAdmin, initialChats, initialChat, missing
       </aside>
 
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="border-b border-[#2a323d] px-7 py-4">
-          <h1 className="truncate text-base font-semibold">{missing ? "Chat not found" : title}</h1>
+        <header className="flex flex-wrap items-center gap-3 border-b border-[#2a323d] px-7 py-4">
+          <h1 className="min-w-0 truncate text-base font-semibold">{missing ? "Chat not found" : title}</h1>
+          <ul aria-label="Models and corpus" className="ml-auto flex flex-wrap gap-2 font-mono text-xs text-[#9aa4b2]">
+            {MODEL_CHIPS.map((chip) => (
+              <li key={chip} className="rounded border border-[#2a323d] px-2 py-1">
+                {chip}
+              </li>
+            ))}
+          </ul>
         </header>
         {missing ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4">
