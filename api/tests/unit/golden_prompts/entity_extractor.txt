@@ -1,0 +1,4 @@
+Extract a small knowledge graph from one passage of the NestJS documentation.
+List at most 8 entities the passage is mainly about (concepts, decorators, classes, modules, packages, tools), as written in the docs, and at most 5 relations between them. Do not invent any.
+Passage (file security/guards.md):
+Guards decide whether a request is handled.

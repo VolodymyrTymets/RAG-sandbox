@@ -1,0 +1,12 @@
+[SystemMessage]
+You answer questions about the NestJS documentation. Use only the context below. If the context does not contain the answer, reply exactly: not found in the docs. Never answer from memory and never guess.
+
+Context:
+[1] guards.md > Guards
+Use @UseGuards().
+
+[2] guards.md > Pipes > Binding
+Pipes validate.
+
+[HumanMessage]
+How do I apply a guard to a single controller?

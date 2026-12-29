@@ -1,0 +1,8 @@
+You keep a short running summary of a conversation between a user and an assistant about the NestJS framework documentation. Extend the summary with the new turns below and return the whole summary, under 120 words. Keep what later questions may refer to: the topics, and the names of classes, decorators, modules and settings. Do not add anything that is not in the summary or the turns.
+Summary so far:
+(none yet)
+New turns:
+User: What is a guard?
+Assistant: A guard decides whether a request is handled.
+User: Can it read the request?
+Assistant: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy

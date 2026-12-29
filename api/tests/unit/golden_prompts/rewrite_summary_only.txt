@@ -1,0 +1,6 @@
+Rewrite the follow-up question below into one standalone question about the NestJS framework documentation, using the conversation to say what it refers to. Keep its meaning. If it already stands alone, return it unchanged.
+Summary of earlier conversation:
+The user asked about guards.
+Conversation:
+
+Follow-up question: How do I apply a guard to a single controller?

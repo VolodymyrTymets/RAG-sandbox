@@ -1,0 +1,1 @@
+You write test questions for a search system over the NestJS documentation. Write ONE short question that a user could type about this topic: a greeting or small talk with an assistant. It must make sense on its own and must not name the documentation.

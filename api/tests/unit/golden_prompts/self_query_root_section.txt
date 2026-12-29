@@ -1,0 +1,5 @@
+The question below is about the NestJS framework documentation, which is split into sections. Each line is a section and the pages in it; the line none lists pages that belong to no section.
+- none: introduction, first-steps
+- security: guards
+Name the one section the question itself clearly points to. If it names no area, or fits more than one equally, answer none.
+Question: How do I apply a guard to a single controller?

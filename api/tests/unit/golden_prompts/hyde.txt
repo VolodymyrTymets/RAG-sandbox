@@ -1,0 +1,2 @@
+The question below is about the NestJS framework documentation. Write one short passage, about 100 words, that answers it, written as the NestJS docs would write it. State the answer plainly, with no hedging and no introduction.
+Question: How do I apply a guard to a single controller?

@@ -1,0 +1,10 @@
+Question: How do I apply a guard to a single controller?
+
+Chunks of the NestJS documentation:
+[1] guards.md (Guards > Binding)
+Use @UseGuards().
+
+[2] guards.md (Pipes)
+Pipes.
+
+Do these chunks contain what is needed to answer the question? Reply relevant=true only if the answer is in them, otherwise relevant=false.

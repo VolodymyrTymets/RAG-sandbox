@@ -1,0 +1,6 @@
+A search of the NestJS framework documentation for the question below found nothing useful.
+Question: How do I apply a guard to a single controller?
+Queries already tried:
+- guards controller
+- apply guard
+Write one different search query, in one line, that could find the answer.
