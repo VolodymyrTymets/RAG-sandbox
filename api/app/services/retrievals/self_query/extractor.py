@@ -18,6 +18,7 @@ from ollama import ResponseError
 
 from app.config import Settings
 from app.core.llm import create_chat_model
+from app.prompt.retrieval import SELF_QUERY_SECTION
 
 logger = logging.getLogger(__name__)
 
@@ -50,13 +51,6 @@ class SectionExtractionUnavailable(Exception):
 
 
 class SectionExtractor:
-    PROMPT = (
-        "The question below is about the NestJS framework documentation, which is split into sections. Each line is a section and the pages "
-        "in it; the line none lists pages that belong to no section.\n{sections}\n"
-        "Name the one section the question itself clearly points to. If it names no area, or fits more than one equally, answer none.\n"
-        "Question: {question}"
-    )
-
     def __init__(
         self, structured: Callable[[dict[str, object]], StructuredModel]
     ) -> None:
@@ -103,7 +97,9 @@ class SectionExtractor:
         names = sorted(name for name in sections if name not in (ROOT, NO_SECTION))
         if not names:
             return None
-        prompt = self.PROMPT.format(sections=self.listing(sections), question=question)
+        prompt = SELF_QUERY_SECTION.format(
+            sections=self.listing(sections), question=question
+        )
         try:
             reply = await self._structured(self.schema(names)).ainvoke(prompt)
         except _MODEL_DOWN as error:

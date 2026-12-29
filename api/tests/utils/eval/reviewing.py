@@ -2,13 +2,13 @@
 
 from pathlib import Path
 
+from app.prompt.chat import NOT_FOUND_TEXT
 from app.schemas.eval.golden_dataset import GoldenCase, GoldenDataset, GoldenMeta
 from app.schemas.eval.multi_turn_dataset import (
     MultiTurnCase,
     MultiTurnDataset,
     MultiTurnMeta,
 )
-from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 from app.services.eval.passage_picker import PassagePicker
 
 EXCERPT = "A provider is a class that Nest can inject as a dependency into other classes of the application."

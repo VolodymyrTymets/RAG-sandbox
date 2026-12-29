@@ -17,6 +17,7 @@ from ollama import ResponseError
 
 from app.config import Settings
 from app.core.llm import create_chat_model
+from app.prompt.retrieval import HYDE_PASSAGE
 
 logger = logging.getLogger(__name__)
 
@@ -45,12 +46,6 @@ class PassageUnavailable(Exception):
 
 
 class HypotheticalPassage:
-    PROMPT = (
-        "The question below is about the NestJS framework documentation. Write one short passage, about 100 words, that answers it, "
-        "written as the NestJS docs would write it. State the answer plainly, with no hedging and no introduction.\n"
-        "Question: {question}"
-    )
-
     def __init__(self, model: PassageModel) -> None:
         self._model = model
 
@@ -78,7 +73,7 @@ class HypotheticalPassage:
     async def generate(self, question: str) -> str:
         """A passage that answers `question`, at most `PASSAGE_LIMIT` characters and never blank."""
         try:
-            reply = await self._model.ainvoke(self.PROMPT.format(question=question))
+            reply = await self._model.ainvoke(HYDE_PASSAGE.format(question=question))
         except _MODEL_DOWN as error:
             logger.warning(
                 "hypothetical passage: the chat model is down: %s",

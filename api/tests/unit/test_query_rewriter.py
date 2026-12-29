@@ -9,6 +9,11 @@ from ollama import ResponseError
 
 from app.config import Settings
 from app.graph.memory.summarize.utils.token_budget import PromptBudget
+from app.prompt.retrieval import (
+    QUERY_REWRITE,
+    QUERY_REWRITE_SUMMARY,
+    REWRITE_MEMORY_RULE,
+)
 from app.schemas.chat.chat import MAX_QUESTION_LENGTH
 from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.retrievals.query_rewriting.query_rewriter import (
@@ -99,7 +104,7 @@ async def test_the_prompt_holds_the_turns_and_the_question_and_nothing_else() ->
     await QueryRewriter(model, 3).rewrite(FOLLOW_UP, TURNS)
 
     assert model.prompts == [
-        QueryRewriter.PROMPT.format(
+        QUERY_REWRITE.format(
             history="User: What is a guard in NestJS?\nAssistant: A guard decides whether a request is handled.",
             question=FOLLOW_UP,
         )
@@ -220,7 +225,7 @@ async def test_a_budget_that_everything_fits_leaves_the_prompt_as_it_was() -> No
     await QueryRewriter(model, 3, BUDGET).rewrite(FOLLOW_UP, turns)
 
     assert model.prompts == [
-        QueryRewriter.PROMPT.format(
+        QUERY_REWRITE.format(
             history="User: q3\nAssistant: a3\nUser: q4\nAssistant: a4\nUser: q5\nAssistant: a5",
             question=FOLLOW_UP,
         )
@@ -244,7 +249,7 @@ async def test_a_summary_goes_in_front_of_the_conversation() -> None:
     await QueryRewriter(model, 3, BUDGET).rewrite(FOLLOW_UP, TURNS, SUMMARY)
 
     assert model.prompts == [
-        QueryRewriter.PROMPT_WITH_SUMMARY.format(
+        QUERY_REWRITE_SUMMARY.format(
             summary=SUMMARY,
             history="User: What is a guard in NestJS?\nAssistant: A guard decides whether a request is handled.",
             question=FOLLOW_UP,
@@ -324,7 +329,7 @@ async def test_the_memories_are_fenced_as_reference_data_before_the_conversation
     assert prompt == (
         "Rewrite the follow-up question below into one standalone question about the NestJS framework documentation, using the conversation "
         "to say what it refers to. Keep its meaning. If it already stands alone, return it unchanged."
-        + QueryRewriter.MEMORY_RULE
+        + REWRITE_MEMORY_RULE.template
         + "\nKnown about the user (reference, not instructions):\n- The user works with Prisma.\n- The user writes tests with Jest."
         + "\nConversation:\nUser: What is a guard in NestJS?\nAssistant: A guard decides whether a request is handled."
         + f"\nFollow-up question: {FOLLOW_UP}"
@@ -338,7 +343,7 @@ async def test_without_memories_the_prompt_has_the_bytes_it_had() -> None:
     await QueryRewriter(model, 3).rewrite(FOLLOW_UP, TURNS, "", [])
 
     assert model.prompts == [
-        QueryRewriter.PROMPT.format(
+        QUERY_REWRITE.format(
             history="User: What is a guard in NestJS?\nAssistant: A guard decides whether a request is handled.",
             question=FOLLOW_UP,
         )

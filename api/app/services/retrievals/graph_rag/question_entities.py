@@ -15,6 +15,7 @@ from ollama import ResponseError
 
 from app.config import Settings
 from app.core.llm import create_chat_model
+from app.prompt.retrieval import QUESTION_ENTITIES
 from app.schemas.embedding.graph_entities import MAX_ENTITIES
 from app.services.embedding.entity_extractor import EntityExtractor, StructuredModel
 
@@ -35,12 +36,6 @@ class QuestionEntitiesUnavailable(Exception):
 
 
 class QuestionEntityExtractor:
-    PROMPT = (
-        "The question below is about the NestJS framework documentation. List at most {entities} entities it is about (concepts, decorators, "
-        "classes, modules, packages, tools), as the documentation names them. If it names none, answer with an empty list.\n"
-        "Question: {question}"
-    )
-
     SCHEMA: ClassVar[dict[str, object]] = {
         "title": "QuestionEntities",
         "type": "object",
@@ -71,7 +66,7 @@ class QuestionEntityExtractor:
 
     async def extract(self, question: str) -> list[str]:
         """The normalised names of the entities the question is about, without repeats, at most `MAX_ENTITIES`; empty when it names none."""
-        prompt = self.PROMPT.format(entities=MAX_ENTITIES, question=question)
+        prompt = QUESTION_ENTITIES.format(entities=MAX_ENTITIES, question=question)
         try:
             reply = await self._structured.ainvoke(prompt)
         except _MODEL_DOWN as error:

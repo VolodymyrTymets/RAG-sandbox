@@ -6,6 +6,7 @@ from langchain_core.exceptions import OutputParserException
 from ollama import ResponseError
 
 from app.config import Settings
+from app.prompt.retrieval import MULTI_QUERY
 from app.services.retrievals.multi_query.query_expander import (
     QueryExpander,
     QueryExpansionUnavailable,
@@ -55,7 +56,7 @@ async def test_the_prompt_holds_the_question_and_the_count() -> None:
 
     await QueryExpander(model, 4).expand(QUESTION)
 
-    assert model.prompts == [QueryExpander.PROMPT.format(count=4, question=QUESTION)]
+    assert model.prompts == [MULTI_QUERY.format(count=4, question=QUESTION)]
 
 
 @pytest.mark.parametrize(

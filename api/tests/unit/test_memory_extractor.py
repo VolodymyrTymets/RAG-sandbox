@@ -10,6 +10,7 @@ from utils.memory_recall import memory_of
 
 from app.config import Settings
 from app.graph.memory.summarize.utils.token_budget import PromptBudget
+from app.prompt.memory import MEMORY_EXTRACT_INSTRUCTIONS
 from app.services.chat.long_term_memory.memory_extractor import (
     MAX_OPERATIONS,
     MemoryExtractionSkipped,
@@ -160,7 +161,7 @@ async def test_the_nearest_memories_that_fit_are_shown_and_the_rules_are_never_c
     await extractor(model).extract("q" * 2000, many)
 
     (prompt,) = model.prompts
-    assert prompt.startswith(MemoryExtractor.INSTRUCTIONS)
+    assert prompt.startswith(MEMORY_EXTRACT_INSTRUCTIONS.template)
     assert BUDGET.count_text(prompt) + 400 <= BUDGET.num_ctx
     shown = prompt.count("[m")
     assert 0 < shown < 100

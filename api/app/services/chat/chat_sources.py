@@ -6,7 +6,7 @@ Pure on purpose, like `chat_prompt`: no I/O, so the rule is tested without a mod
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from app.services.chat.chat_prompt import NOT_FOUND_TEXT
+from app.prompt.chat import NOT_FOUND_TEXT
 from app.services.retrievals.chunks import RetrievedChunk
 
 # What a model adds around a fixed reply (quotes, markdown emphasis, a full stop); none of it makes it another answer.

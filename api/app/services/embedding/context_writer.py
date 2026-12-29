@@ -9,25 +9,16 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.core.context_model import ContextCompleting
+from app.prompt.embedding import CONTEXT_WRITE
 
-# Raise it whenever the prompt or the fixed part of the request body (`core/context_model.py`: temperature, thinking) changes.
-PROMPT_VERSION = 1
+# The version of the prompt (`app/prompt/embedding.py`): raise it there whenever the prompt or the fixed part of the request body (`core/context_model.py`: temperature, thinking) changes.
+PROMPT_VERSION = CONTEXT_WRITE.version
 # Characters of a file the model sees; a shorter file is shown whole.
 WINDOW_SIZE = 40_000
 NUM_CTX = 16_384
 NUM_PREDICT = 150
 # How much of a chunk is searched for in its file.
 _SEARCH_PREFIX = 200
-
-_PROMPT = """<document>
-{document}
-</document>
-Here is a chunk of the document:
-<chunk>
-{chunk}
-</chunk>
-Write one or two short sentences that say where this chunk sits in the document and what it is about, to improve search retrieval of the chunk. \
-Answer only with those sentences."""
 
 
 @dataclass(frozen=True)
@@ -90,7 +81,7 @@ class ContextWriter:
         await self._model.unload()
 
     async def write(self, window: Window, chunk: str) -> str:
-        prompt = _PROMPT.format(document=window.text, chunk=chunk)
+        prompt = CONTEXT_WRITE.format(document=window.text, chunk=chunk)
         for _attempt in range(2):
             context = (await self._model.complete(prompt)).strip()
             if context:

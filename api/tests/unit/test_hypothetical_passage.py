@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage
 from ollama import ResponseError
 
 from app.config import Settings
+from app.prompt.retrieval import HYDE_PASSAGE
 from app.services.retrievals.hyde.passage import (
     PASSAGE_LIMIT,
     HypotheticalPassage,
@@ -40,7 +41,7 @@ async def test_the_passage_comes_back_trimmed_and_the_prompt_holds_the_question(
     passage = await HypotheticalPassage(model).generate(QUESTION)
 
     assert passage == "Use the throttler module."
-    assert model.prompts == [HypotheticalPassage.PROMPT.format(question=QUESTION)]
+    assert model.prompts == [HYDE_PASSAGE.format(question=QUESTION)]
 
 
 async def test_a_long_passage_is_cut_at_a_word_boundary() -> None:

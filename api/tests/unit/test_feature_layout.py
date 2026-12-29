@@ -11,7 +11,7 @@ import pytest
 
 FEATURES = {"auth", "chat", "embedding", "eval", "files", "retrievals"}
 # RAG-7.5 (ADR-154): `app/prompt/` is not split by feature, like `app/graph/`; its modules are listed here.
-PROMPT_MODULES = {"prompt"}
+PROMPT_MODULES = {"prompt", "chat", "retrieval", "embedding", "memory", "eval"}
 TOP_LEVEL_MODULES = {
     "app.services": {"health"},
     "app.models": {"system"},

@@ -8,9 +8,9 @@ from utils.corrective import FakeGrader, FakeReformulator
 from utils.eval.reviewing import answerable, dataset_of, off_topic
 
 from app.graph.graph import GraphBuilder
+from app.prompt.chat import NOT_FOUND_TEXT
 from app.schemas.eval.golden_dataset import GoldenCase, GoldenDataset
 from app.services.chat.chat import ChatService
-from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 from app.services.eval.answer_scorer import (
     Answer,
     AnswerMarks,
