@@ -50,6 +50,7 @@ async function Chat({ searchParams }: { searchParams: SearchParams }) {
           // A new key per load, so nothing typed or answered before a navigation survives it, whoever was signed in then.
           key={crypto.randomUUID()}
           userName={load.account.name ?? load.account.email ?? "an account without a profile"}
+          isAdmin={load.account.isAdmin}
           initialChats={load.chats}
           initialChat={load.open}
           missing={load.missing}

@@ -2,9 +2,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { uploadDocument } from "@/app/actions/documents";
-import { UNREACHABLE_MESSAGE } from "@/lib/auth-response";
-import { doneName, noticeFor } from "@/lib/documents";
+import { loadUpload } from "@/app/upload/load-upload";
+import { UploadForm } from "@/app/upload/upload-form";
+import { UNEXPECTED_MESSAGE, UNREACHABLE_MESSAGE } from "@/lib/auth-response";
+import { doneName, noticeFor, UPLOAD_NOTICES } from "@/lib/documents";
 import { getAccessToken, hasRefreshToken } from "@/lib/session";
 
 // Typed by hand, as on the memories page: a stale .next/dev/types does not know this route.
@@ -28,34 +29,64 @@ async function Result({ searchParams }: { searchParams: SearchParams }) {
   );
 }
 
+function Problem({ message }: { message: string }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4">
+      <p role="alert" className="text-[#f4b4b4]">
+        {message}
+      </p>
+      <Link href="/" prefetch={false} className="underline">
+        Back to the chat
+      </Link>
+    </div>
+  );
+}
+
 // The real session check: the API accepts the access token or it does not (the proxy only saw a cookie).
 async function Upload({ searchParams }: { searchParams: SearchParams }) {
   const token = await getAccessToken();
   if (token === null) {
+    // A refresh token with no access token means the proxy could not reach the API to renew it: keep the session.
     if (await hasRefreshToken()) {
-      return <p role="alert" className="p-6 text-[#f4b4b4]">{UNREACHABLE_MESSAGE}</p>;
+      return <Problem message={UNREACHABLE_MESSAGE} />;
     }
     redirect("/session/expired");
   }
-  return (
-    <main className="mx-auto flex w-full max-w-[820px] flex-1 flex-col gap-6 overflow-y-auto p-7">
-      <header className="flex items-baseline justify-between gap-4">
-        <h1 className="text-xl font-semibold">Add a document</h1>
-        <Link href="/" prefetch={false} className="shrink-0 text-sm text-[#8a94a3] underline">
-          Back to the chat
-        </Link>
-      </header>
-      <Suspense fallback={null}>
-        <Result searchParams={searchParams} />
-      </Suspense>
-      <form action={uploadDocument} className="flex flex-col gap-4">
-        <input type="file" name="file" accept=".md,text/markdown" required aria-label="Markdown file" />
-        <button type="submit" className="self-start rounded-lg border border-[#2a323d] px-4 py-2">
-          Upload
-        </button>
-      </form>
-    </main>
-  );
+  const load = await loadUpload(token);
+  switch (load.kind) {
+    case "expired":
+      redirect("/session/expired");
+    case "unreachable":
+      return <Problem message={UNREACHABLE_MESSAGE} />;
+    case "unexpected":
+      return <Problem message={UNEXPECTED_MESSAGE} />;
+    case "not-admin":
+      return <Problem message={UPLOAD_NOTICES["not-admin"]} />;
+    case "ok":
+      return (
+        <main className="mx-auto flex w-full max-w-[820px] flex-1 flex-col gap-6 overflow-y-auto p-7">
+          <header className="flex items-baseline justify-between gap-4">
+            <h1 className="text-xl font-semibold">Add a document</h1>
+            <Link href="/" prefetch={false} className="shrink-0 text-sm text-[#8a94a3] underline">
+              Back to the chat
+            </Link>
+          </header>
+          <p className="text-sm text-[#8a94a3]">
+            One Markdown file, named like <code>notes.md</code>, UTF-8 text, up to 1 MiB. It is stored as <code>uploads/&lt;name&gt;</code>{" "}
+            and, once the ingest service has read it, every signed-in account can find it in the chat and in the search. Sending a name again
+            replaces the earlier text.
+          </p>
+          <Suspense fallback={null}>
+            <Result searchParams={searchParams} />
+          </Suspense>
+          <UploadForm />
+        </main>
+      );
+    default: {
+      const unknown: never = load;
+      throw new Error(`Unknown upload load: ${JSON.stringify(unknown)}`);
+    }
+  }
 }
 
 export default function UploadPage({ searchParams }: { searchParams: SearchParams }) {

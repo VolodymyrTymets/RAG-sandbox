@@ -21,12 +21,13 @@ const titleOf = (question: string): string => Array.from(question).slice(0, TITL
 
 type Props = {
   readonly userName: string;
+  readonly isAdmin: boolean;
   readonly initialChats: readonly ChatSummary[];
   readonly initialChat: OpenChat | null;
   readonly missing: boolean;
 };
 
-export function ChatView({ userName, initialChats, initialChat, missing }: Props) {
+export function ChatView({ userName, isAdmin, initialChats, initialChat, missing }: Props) {
   const [state, dispatch] = useReducer(chatReducer, {
     sessionId: initialChat?.id ?? null,
     messages: initialChat?.messages ?? [],
@@ -161,6 +162,11 @@ export function ChatView({ userName, initialChats, initialChat, missing }: Props
         <Link href="/memories" prefetch={false} className="px-2.5 text-sm text-[#8a94a3]">
           What the chat remembers
         </Link>
+        {isAdmin ? (
+          <Link href="/upload" prefetch={false} className="px-2.5 text-sm text-[#8a94a3]">
+            Add a document
+          </Link>
+        ) : null}
         <form action={signOut} className="flex items-center gap-2.5 border-t border-[#2a323d] px-2.5 pt-3">
           <span className="truncate text-sm">{userName}</span>
           <button type="submit" className="ml-auto shrink-0 text-[13px] text-[#8a94a3]">
