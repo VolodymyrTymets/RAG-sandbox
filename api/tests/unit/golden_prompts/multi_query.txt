@@ -1,0 +1,2 @@
+The question below is about the NestJS framework documentation. Write 3 different search queries, each worded differently from the question and from each other, that would find the passages of the NestJS docs which answer it. Keep the meaning.
+Question: How do I apply a guard to a single controller?

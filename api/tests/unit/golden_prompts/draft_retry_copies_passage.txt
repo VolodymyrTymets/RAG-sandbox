@@ -1,0 +1,12 @@
+You write test questions for a search system over the NestJS documentation.
+Read the passage. Write ONE question that a developer could ask and that this passage answers, and its answer, using only the passage.
+Rules:
+- Use your own words: do not copy phrases of the passage into the question.
+- The question must make sense on its own. Never mention 'the passage', 'the text' or 'the document'.
+- The answer is one to three sentences.
+- kind: 'factual' (a fact or a name), 'how-to' (how to do something) or 'concept' (what something is or why).
+
+Passage (from guards.md > Guards > Binding guards):
+Guards determine whether a given request will be handled by the route handler or not, depending on certain conditions.
+
+Your last attempt was rejected because the question copied 8 or more words of the passage in a row. Write a different question, in other words.

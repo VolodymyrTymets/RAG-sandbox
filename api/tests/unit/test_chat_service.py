@@ -12,9 +12,9 @@ from utils.query_rewriter import FakeQueryRewriter
 
 from app.core.errors import ServiceUnavailableError
 from app.graph.memory.summarize.utils.token_budget import PromptBudget
+from app.prompt.chat import NOT_FOUND_TEXT
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history.chat_memory import StoredTurn
-from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 from app.services.chat.chat_sources import SourceEntry
 from app.services.retrievals.chunks import RetrievedChunk
 from app.services.retrievals.query_rewriting.query_rewriter import (

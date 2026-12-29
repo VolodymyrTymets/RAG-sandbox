@@ -32,9 +32,9 @@ from app.dependencies import (
     get_tracer,
 )
 from app.main import create_app
+from app.prompt.chat import NOT_FOUND_TEXT
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history.chat_memory import StoredTurn
-from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 from app.services.retrievals.chunks import RetrievedChunk
 from app.services.retrievals.query_rewriting.query_rewriter import (
     QueryRewriteUnavailable,

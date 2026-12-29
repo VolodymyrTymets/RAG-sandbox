@@ -76,7 +76,7 @@ Printed at the top of each report: k, `CHUNK_SIZE`/`CHUNK_OVERLAP`, embedding mo
 
 Judged 37 at the fewest, refused 3 at the most. The search scores and the eight missed questions were the same in all three runs; the chat refused q017, q022 and q028 in two runs and answered q017 in the third. A difference from run 0 smaller than the spread is not evidence for a technique.
 
-**Frozen:** the golden dataset (its sha256), `CHUNK_SIZE` 1000, `CHUNK_OVERLAP` 200, `RETRIEVAL_TOP_K` 5, `RETRIEVAL_MAX_DISTANCE` 0.55, the chat model `qwen3:8b` and the embedding model `bge-m3`. `tests/unit/test_baseline_frozen.py` fails when one changes. Frozen by review only: the prompt, the metric definitions, `k`, the judge.
+**Frozen:** the golden dataset (its sha256), `CHUNK_SIZE` 1000, `CHUNK_OVERLAP` 200, `RETRIEVAL_TOP_K` 5, `RETRIEVAL_MAX_DISTANCE` 0.55, the chat model `qwen3:8b` and the embedding model `bge-m3`. `tests/unit/test_baseline_frozen.py` fails when one changes. The wording of every prompt is frozen by `tests/unit/test_prompt_wording.py` (ADR-154): a reworded prompt needs a new version, which a full run records as `prompts` in `scores.json` (the prompts a full run can reach; not the rewrite, summary or memory prompts, and not in a retrieval-only report) and which makes it another series. Frozen by review only: the metric definitions, `k`, the judge.
 
 **Changing it** is a new baseline: its own PR, an ADR, the eval run with `EVAL_NEW_BASELINE="why"`, then `--freeze-baseline --force` on three runs of one clean commit, the first of them marked with `EVAL_NEW_BASELINE`.
 

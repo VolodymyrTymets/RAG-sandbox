@@ -13,6 +13,7 @@ from app.graph.memory.summarize.utils.summary_writer import (
     SummaryUnavailable,
     SummaryWriter,
 )
+from app.prompt.memory import SUMMARY_INSTRUCTIONS, SUMMARY_TURNS
 from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.retrievals.query_rewriting.query_rewriter import ANSWER_LIMIT
 
@@ -39,7 +40,8 @@ async def test_the_prompt_holds_the_old_summary_and_the_new_turns() -> None:
     await SummaryWriter(model).write("Earlier: pipes.", TURNS)
 
     assert model.prompts == [
-        SummaryWriter.PROMPT.format(
+        SUMMARY_INSTRUCTIONS.template
+        + SUMMARY_TURNS.format(
             summary="Earlier: pipes.",
             conversation="User: What is a guard?\nAssistant: A class that decides access.",
         )
@@ -54,7 +56,8 @@ async def test_a_long_answer_is_cut_in_the_prompt() -> None:
     await SummaryWriter(model).write("", [StoredTurn("What is a guard?", answer)])
 
     assert model.prompts == [
-        SummaryWriter.PROMPT.format(
+        SUMMARY_INSTRUCTIONS.template
+        + SUMMARY_TURNS.format(
             summary="(none yet)",
             conversation="User: What is a guard?\nAssistant: " + "a" * ANSWER_LIMIT,
         )

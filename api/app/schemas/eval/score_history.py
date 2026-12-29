@@ -76,7 +76,22 @@ TECHNIQUE_KEYS = (
 )
 # Conditions of the run that are not a technique but still make two runs comparable: left out of the JSON at run 0's value in the same way.
 # RAG-6.12 (ADR-150): the context the chat model was given. Ollama's default, 4096, is what run 0 had.
-CONDITION_KEYS = ("num_ctx",)
+# RAG-7.5 (ADR-154): the prompts of the run that are not at version 1, which is run 0's wording; none is the default.
+CONDITION_KEYS = ("num_ctx", "prompts")
+# RAG-7.5 (ADR-154): the prompts a full run can use, each with the setting of the run that makes it use it (None: every run). Only these are
+# recorded. The rewrite, summary and memory prompts are not: the eval's `ChatAnswerer` never reaches them. The context and entity prompts are
+# recorded as `context_prompt` and `graph_prompt`, which stay as they were.
+PROMPT_SETTING: dict[str, str | None] = {
+    "chat-answer-rules": None,
+    "chat-answer-context": None,
+    "chat-answer-chunk": None,
+    "chunk-grader": "corrective",
+    "query-reformulator": "corrective",
+    "question-entities": "graph",
+    "hyde-passage": "hyde",
+    "multi-query": "multi_query",
+    "self-query-section": "self_query",
+}
 
 
 class RunSettings(_Strict):
@@ -137,6 +152,9 @@ class RunSettings(_Strict):
     # RAG-6.12 (ADR-150): the `num_ctx` every chat-model call of the run was given. Run 0's value is the default, so it is left out of the JSON and a
     # run at another value is another series (P2).
     num_ctx: Annotated[int, Field(ge=1)] = 4096
+    # RAG-7.5 (ADR-154): the version of each prompt the run used whose wording is not run 0's (version 1), by name. A prompt at version 1 is not
+    # written, so run 0's files keep their bytes; a run with a reworded prompt is another series (P2).
+    prompts: dict[Text, Annotated[int, Field(ge=2)]] = {}
 
     @model_validator(mode="after")
     def _only_what_applies_is_set(self) -> Self:
@@ -194,6 +212,12 @@ class RunSettings(_Strict):
         on = [name for name, value in planning.items() if value]
         if len(on) > 1:
             raise ValueError(f"{' and '.join(on)} cannot both be on in one run")
+        for name in self.prompts:
+            if name not in PROMPT_SETTING:
+                raise ValueError(f"{name} is not a prompt a run records")
+            setting = PROMPT_SETTING[name]
+            if setting is not None and not getattr(self, setting):
+                raise ValueError(f"{name} does not apply to this run")
         if self.contextual and self.small_to_big:
             raise ValueError("contextual and small_to_big cannot both be on in one run")
         if self.mmr and self.rerank:

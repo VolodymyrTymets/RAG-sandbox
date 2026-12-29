@@ -21,6 +21,7 @@ from app.graph.memory.summarize.utils.summary_writer import (
 from app.graph.memory.summarize.utils.thread_locks import ThreadLocks
 from app.graph.memory.summarize.utils.token_budget import PromptBudget
 from app.graph.state import ConversationState, TurnContext
+from app.prompt.memory import SUMMARY_INSTRUCTIONS
 from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.retrievals.query_rewriting.query_rewriter import ANSWER_LIMIT
 
@@ -115,7 +116,7 @@ class ThreadSummarizer:
         taken = PromptBudget.take_oldest(
             turns,
             self._prompt_budget.summary_allowance(
-                SummaryWriter.INSTRUCTIONS, old_summary
+                SUMMARY_INSTRUCTIONS.template, old_summary
             ),
             ANSWER_LIMIT,
         )

@@ -5,7 +5,8 @@ import inspect
 import pytest
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from app.services.chat.chat_prompt import NOT_FOUND_TEXT, build_messages
+from app.prompt.chat import NOT_FOUND_TEXT
+from app.services.chat.chat_prompt import build_messages
 from app.services.retrievals.chunks import RetrievedChunk
 
 

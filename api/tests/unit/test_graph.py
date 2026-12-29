@@ -20,9 +20,9 @@ from utils.query_rewriter import FakeQueryRewriter
 from app.core.errors import ServiceUnavailableError
 from app.graph.graph import GraphBuilder, TurnEvent
 from app.graph.state import ChunksEvent, TokenEvent, TurnContext
+from app.prompt.chat import NOT_FOUND_TEXT
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history.chat_memory import StoredTurn
-from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 from app.services.chat.long_term_memory.memory_recall import Memory
 from app.services.retrievals.chunks import RetrievedChunk
 from app.services.retrievals.corrective.chunk_grader import (

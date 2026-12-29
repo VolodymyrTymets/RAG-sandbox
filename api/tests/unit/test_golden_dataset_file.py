@@ -1,6 +1,6 @@
 """The committed golden dataset file (RAG-5.1): it loads, and it has the shape the drafting command promises. Needs no corpus."""
 
-from app.services.chat.chat_prompt import NOT_FOUND_TEXT
+from app.prompt.chat import NOT_FOUND_TEXT
 from app.services.eval.dataset_drafter import PROMPT_VERSION
 from app.services.eval.golden_dataset_file import (
     GOLDEN_DATASET_PATH,

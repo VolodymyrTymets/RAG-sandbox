@@ -19,6 +19,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.config import Settings
 from app.core.llm import create_chat_model
+from app.prompt.retrieval import QUERY_REFORMULATOR
 from app.services.retrievals.query_rewriting.query_rewriter import (
     QueryRewriter,
     StructuredModel,
@@ -47,12 +48,6 @@ class QueryReformulationUnavailable(Exception):
 
 
 class QueryReformulator:
-    PROMPT = (
-        "A search of the NestJS framework documentation for the question below found nothing useful.\n"
-        "Question: {question}\nQueries already tried:\n{tried}\n"
-        "Write one different search query, in one line, that could find the answer."
-    )
-
     def __init__(self, model: StructuredModel | None) -> None:
         self._model = model
 
@@ -74,7 +69,7 @@ class QueryReformulator:
         """
         if self._model is None:
             return question
-        prompt = self.PROMPT.format(
+        prompt = QUERY_REFORMULATOR.format(
             question=question, tried="\n".join(f"- {query}" for query in tried)
         )
         try:

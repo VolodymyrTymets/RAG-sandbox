@@ -1,0 +1,2 @@
+The question below is about the NestJS framework documentation. List at most 8 entities it is about (concepts, decorators, classes, modules, packages, tools), as the documentation names them. If it names none, answer with an empty list.
+Question: How do I apply a guard to a single controller?

@@ -1,5 +1,6 @@
 """RunSettingsBuilder: the settings of a run come from the service the eval built, not from a second copy (RAG-6.2.a, ADR-136)."""
 
+import dataclasses
 from collections.abc import Sequence
 from typing import Any
 
@@ -9,6 +10,7 @@ from utils.documents import FakeEmbeddings
 from utils.eval.run_settings import RunSettingsBuilder
 from utils.eval.scores import SETTINGS
 from utils.hypothetical_passage import FakePassageGenerator
+from utils.prompt_literals import PromptLiterals
 from utils.query_expander import FakeQueryExpander
 from utils.rerank import FakeReranker
 from utils.section_extractor import FakeSectionExtractor
@@ -374,3 +376,53 @@ def test_the_graph_and_another_query_planning_cannot_both_be_on_in_one_run() -> 
                 "self_query": True,
             }
         )
+
+
+def reworded(monkeypatch: pytest.MonkeyPatch, versions: dict[str, int]) -> None:
+    """The prompts of `app/prompt/` with the given names at another version, as after a rewording."""
+    prompts = [
+        dataclasses.replace(prompt, version=versions.get(prompt.name, prompt.version))
+        for prompt in PromptLiterals.prompts()
+    ]
+    monkeypatch.setattr(PromptLiterals, "prompts", staticmethod(lambda: prompts))
+
+
+def test_the_baseline_prompts_are_not_recorded() -> None:
+    # RAG-7.5 (ADR-154): every prompt is at version 1, run 0's wording.
+    assert build(service()).prompts == {}
+
+
+def test_a_reworded_answer_prompt_is_recorded_whatever_the_technique(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reworded(monkeypatch, {"chat-answer-rules": 2, "chat-answer-chunk": 3})
+
+    assert build(service()).prompts == {"chat-answer-chunk": 3, "chat-answer-rules": 2}
+
+
+def test_a_reworded_prompt_of_a_technique_that_is_off_is_not_recorded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reworded(monkeypatch, {"chunk-grader": 2, "hyde-passage": 2})
+
+    assert build(service()).prompts == {}
+
+
+def test_a_reworded_prompt_of_a_technique_that_is_on_is_recorded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reworded(monkeypatch, {"chunk-grader": 2, "hyde-passage": 2})
+
+    settings = build(
+        service(passage_generator=FakePassageGenerator()), chat_corrective=True
+    )
+
+    assert settings.prompts == {"chunk-grader": 2, "hyde-passage": 2}
+
+
+def test_a_prompt_the_eval_never_reaches_is_not_recorded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reworded(monkeypatch, {"query-rewrite": 2, "summary-instructions": 2})
+
+    assert build(service()).prompts == {}

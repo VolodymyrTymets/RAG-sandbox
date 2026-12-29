@@ -20,6 +20,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.config import Settings
 from app.core.llm import create_chat_model
+from app.prompt.memory import SUMMARY_INSTRUCTIONS, SUMMARY_NONE, SUMMARY_TURNS
 from app.services.chat.chat_history.chat_memory import StoredTurn
 from app.services.retrievals.query_rewriting.query_rewriter import QueryRewriter
 
@@ -52,15 +53,6 @@ class SummaryWriting(Protocol):
 
 
 class SummaryWriter:
-    # The prompt without the summary and the turns: what `PromptBudget.summary_allowance` counts as fixed.
-    INSTRUCTIONS = (
-        "You keep a short running summary of a conversation between a user and an assistant about the NestJS framework documentation. "
-        "Extend the summary with the new turns below and return the whole summary, under 120 words. "
-        "Keep what later questions may refer to: the topics, and the names of classes, decorators, modules and settings. "
-        "Do not add anything that is not in the summary or the turns."
-    )
-    PROMPT = INSTRUCTIONS + "\nSummary so far:\n{summary}\nNew turns:\n{conversation}"
-
     def __init__(self, model: StructuredModel) -> None:
         self._model = model
 
@@ -77,8 +69,8 @@ class SummaryWriter:
 
     async def write(self, old_summary: str, turns: Sequence[StoredTurn]) -> str:
         """The summary that holds `old_summary` and `turns`, or `SummaryUnavailable`. The log names the class of a failure, never a text (D8)."""
-        prompt = self.PROMPT.format(
-            summary=old_summary or "(none yet)",
+        prompt = SUMMARY_INSTRUCTIONS.template + SUMMARY_TURNS.format(
+            summary=old_summary or SUMMARY_NONE.template,
             conversation=QueryRewriter.conversation(turns),
         )
         try:

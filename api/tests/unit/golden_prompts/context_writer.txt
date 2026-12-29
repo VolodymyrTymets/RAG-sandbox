@@ -1,0 +1,9 @@
+<document>
+# Guards
+Guards decide.
+</document>
+Here is a chunk of the document:
+<chunk>
+Guards decide.
+</chunk>
+Write one or two short sentences that say where this chunk sits in the document and what it is about, to improve search retrieval of the chunk. Answer only with those sentences.

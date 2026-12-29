@@ -288,3 +288,58 @@ def test_a_run_at_another_context_writes_it_and_loads_back_equal() -> None:
 def test_a_context_below_one_is_refused() -> None:
     with pytest.raises(ValueError, match="num_ctx"):
         with_(num_ctx=0)
+
+
+def test_a_run_with_no_reworded_prompt_writes_no_prompts() -> None:
+    # RAG-7.5 (ADR-154): run 0's wording is version 1, so the committed files keep their bytes.
+    assert SETTINGS.prompts == {}
+    assert "prompts" not in SETTINGS.model_dump(mode="json")
+
+
+def test_a_reworded_prompt_is_written_and_loads_back_equal() -> None:
+    settings = with_(prompts={"chat-answer-rules": 2})
+
+    written = settings.model_dump(mode="json")
+
+    assert written["prompts"] == {"chat-answer-rules": 2}
+    assert RunSettings.model_validate_json(json.dumps(written)) == settings
+    assert settings != SETTINGS
+
+
+@pytest.mark.parametrize("version", [0, 1])
+def test_a_prompt_at_version_1_or_below_is_refused(version: int) -> None:
+    # Version 1 is run 0's wording: written, it would make a run look different from one that is not.
+    with pytest.raises(ValueError, match="prompts"):
+        with_(prompts={"chat-answer-rules": version})
+
+
+def test_a_prompt_a_run_does_not_record_is_refused() -> None:
+    with pytest.raises(ValueError, match="query-rewrite is not a prompt a run records"):
+        with_(prompts={"query-rewrite": 2})
+
+
+@pytest.mark.parametrize(
+    ("name", "technique"),
+    [
+        ("chunk-grader", CORRECTIVE),
+        ("query-reformulator", CORRECTIVE),
+        ("question-entities", GRAPH),
+        ("hyde-passage", HYDE),
+        ("multi-query", MULTI_QUERY),
+        ("self-query-section", SELF_QUERY),
+    ],
+)
+def test_a_prompt_of_a_technique_needs_the_technique_on(
+    name: str, technique: dict[str, object]
+) -> None:
+    with pytest.raises(ValueError, match=f"{name} does not apply to this run"):
+        with_(prompts={name: 2})
+
+    assert with_(prompts={name: 2}, **technique).prompts == {name: 2}
+
+
+@pytest.mark.parametrize(
+    "name", ["chat-answer-rules", "chat-answer-context", "chat-answer-chunk"]
+)
+def test_the_answer_prompts_apply_to_every_run(name: str) -> None:
+    assert with_(prompts={name: 3}).prompts == {name: 3}

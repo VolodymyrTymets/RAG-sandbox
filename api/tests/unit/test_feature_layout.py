@@ -4,11 +4,14 @@ ADR-119 and `.claude/rules/api-project-structure.md`. A new feature folder is ad
 """
 
 import importlib
+import pathlib
 import pkgutil
 
 import pytest
 
 FEATURES = {"auth", "chat", "embedding", "eval", "files", "retrievals"}
+# RAG-7.5 (ADR-154): `app/prompt/` is not split by feature, like `app/graph/`; its modules are listed here.
+PROMPT_MODULES = {"prompt", "chat", "retrieval", "embedding", "memory", "eval"}
 TOP_LEVEL_MODULES = {
     "app.services": {"health"},
     "app.models": {"system"},
@@ -75,3 +78,16 @@ def test_the_memory_package_holds_its_nodes_and_the_summary() -> None:
         "app.graph.memory.summarize.utils.token_budget",
     ]
     assert [importlib.import_module(name).__name__ for name in names] == names
+
+
+def test_the_prompt_package_holds_its_modules_and_imports_no_feature_code() -> None:
+    package = importlib.import_module("app.prompt")
+    modules = {entry.name for entry in pkgutil.iter_modules(package.__path__)}
+
+    assert modules == PROMPT_MODULES
+    for name in modules:
+        source = pathlib.Path(
+            importlib.import_module(f"app.prompt.{name}").__file__ or ""
+        ).read_text()
+        for forbidden in ("app.services", "app.graph", "app.routers"):
+            assert forbidden not in source, f"app.prompt.{name} imports {forbidden}"

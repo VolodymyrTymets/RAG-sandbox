@@ -20,6 +20,7 @@ from pydantic import BaseModel, StrictBool, ValidationError
 
 from app.config import Settings
 from app.core.llm import create_chat_model
+from app.prompt.retrieval import CHUNK_GRADER
 from app.services.retrievals.chunks import RetrievedChunk
 from app.services.retrievals.query_rewriting.query_rewriter import StructuredModel
 
@@ -49,11 +50,6 @@ class ChunkGradeUnavailable(Exception):
 
 
 class ChunkGrader:
-    PROMPT = (
-        "Question: {question}\n\nChunks of the NestJS documentation:\n{chunks}\n\n"
-        "Do these chunks contain what is needed to answer the question? "
-        "Reply relevant=true only if the answer is in them, otherwise relevant=false."
-    )
     # A chunk is about 1000 characters (CHUNK_SIZE); the cut keeps a long one from filling the model's context with one chunk.
     CHUNK_LIMIT = 1200
 
@@ -99,7 +95,7 @@ class ChunkGrader:
             return True
         if not chunks:
             return False
-        prompt = self.PROMPT.format(question=question, chunks=self.render(chunks))
+        prompt = CHUNK_GRADER.format(question=question, chunks=self.render(chunks))
         try:
             reply = await self._model.ainvoke(prompt)
         except _MODEL_DOWN as error:

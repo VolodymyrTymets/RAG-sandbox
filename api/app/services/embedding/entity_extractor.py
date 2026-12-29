@@ -18,6 +18,7 @@ from pydantic import ValidationError
 
 from app.config import Settings
 from app.core.llm import create_chat_model
+from app.prompt.embedding import ENTITY_EXTRACT
 from app.schemas.embedding.graph_entities import (
     MAX_ENTITIES,
     MAX_RELATIONS,
@@ -30,8 +31,8 @@ logger = logging.getLogger(__name__)
 
 _MODEL_DOWN = (OSError, ResponseError, httpx.HTTPError)
 
-# Part of the cache key (`EntityCache.key`): another value is another extraction.
-PROMPT_VERSION = 1
+# Part of the cache key (`EntityCache.key`): another value is another extraction. It is the version of the prompt (`app/prompt/embedding.py`).
+PROMPT_VERSION = ENTITY_EXTRACT.version
 NUM_PREDICT = 350
 RETRY_TEMPERATURE = 0.3
 RETRY_SEED = 7
@@ -61,13 +62,6 @@ class ExtractionFailed(Exception):
 
 
 class EntityExtractor:
-    PROMPT = (
-        "Extract a small knowledge graph from one passage of the NestJS documentation.\n"
-        "List at most {entities} entities the passage is mainly about (concepts, decorators, classes, modules, packages, tools), as written in "
-        "the docs, and at most {relations} relations between them. Do not invent any.\n"
-        "Passage (file {path}):\n{text}"
-    )
-
     SCHEMA: ClassVar[dict[str, object]] = {
         "title": "ChunkGraph",
         "type": "object",
@@ -153,7 +147,7 @@ class EntityExtractor:
 
     async def extract(self, source_path: str, text: str) -> ChunkGraph:
         """The graph of one chunk; `ExtractionFailed` when two replies cannot be read, `EntityExtractionUnavailable` when the model is down."""
-        prompt = self.PROMPT.format(
+        prompt = ENTITY_EXTRACT.format(
             entities=MAX_ENTITIES,
             relations=MAX_RELATIONS,
             path=source_path,

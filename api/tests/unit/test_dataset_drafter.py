@@ -11,7 +11,7 @@ from utils.eval.drafting import (
     provider_of,
 )
 
-from app.services.chat.chat_prompt import NOT_FOUND_TEXT
+from app.prompt.chat import NOT_FOUND_TEXT
 from app.services.eval.dataset_drafter import (
     MAX_TRIES,
     DatasetDrafter,

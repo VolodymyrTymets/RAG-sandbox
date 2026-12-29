@@ -22,6 +22,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.config import Settings
 from app.core.llm import create_chat_model
+from app.prompt.retrieval import MULTI_QUERY
 
 logger = logging.getLogger(__name__)
 
@@ -55,13 +56,6 @@ class QueryExpansionUnavailable(Exception):
 
 
 class QueryExpander:
-    # One wording per line of the model's reply; the number is the count asked, the cleaning keeps at most that many.
-    PROMPT = (
-        "The question below is about the NestJS framework documentation. Write {count} different search queries, each worded "
-        "differently from the question and from each other, that would find the passages of the NestJS docs which answer it. "
-        "Keep the meaning.\nQuestion: {question}"
-    )
-
     def __init__(self, model: StructuredModel, variants: int) -> None:
         self._model = model
         self._variants = variants
@@ -110,7 +104,7 @@ class QueryExpander:
 
         The log names the class of a failure, never the question or a wording (D8).
         """
-        prompt = self.PROMPT.format(count=self._variants, question=question)
+        prompt = MULTI_QUERY.format(count=self._variants, question=question)
         try:
             reply = await self._model.ainvoke(prompt)
         except _MODEL_DOWN as error:

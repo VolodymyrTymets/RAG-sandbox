@@ -14,8 +14,18 @@ import httpx
 from ollama import ResponseError
 from pydantic import BaseModel, ValidationError
 
+from app.prompt.chat import NOT_FOUND_TEXT
+from app.prompt.eval import (
+    DRAFT_ANSWERABLE,
+    DRAFT_REASON_CASE_SCHEMA,
+    DRAFT_REASON_COPIED_PASSAGE,
+    DRAFT_REASON_EMPTY,
+    DRAFT_REASON_MENTIONS_PASSAGE,
+    DRAFT_REASON_SCHEMA_REPLY,
+    DRAFT_RETRY,
+    DRAFT_UNANSWERABLE,
+)
 from app.schemas.eval.golden_dataset import GoldenCase, GoldenSource
-from app.services.chat.chat_prompt import NOT_FOUND_TEXT
 from app.services.eval.passage_picker import Passage
 
 logger = logging.getLogger(__name__)
@@ -38,23 +48,6 @@ OFF_TOPIC_TOPICS = (
     "cooking or food",
     "world geography or history",
     "a greeting or small talk with an assistant",
-)
-
-_ANSWERABLE_PROMPT = (
-    "You write test questions for a search system over the NestJS documentation.\n"
-    "Read the passage. Write ONE question that a developer could ask and that this passage answers, "
-    "and its answer, using only the passage.\n"
-    "Rules:\n"
-    "- Use your own words: do not copy phrases of the passage into the question.\n"
-    "- The question must make sense on its own. Never mention 'the passage', 'the text' or 'the document'.\n"
-    "- The answer is one to three sentences.\n"
-    "- kind: 'factual' (a fact or a name), 'how-to' (how to do something) or 'concept' (what something is or why).\n\n"
-    "Passage (from {where}):\n{content}\n"
-)
-_UNANSWERABLE_PROMPT = (
-    "You write test questions for a search system over the NestJS documentation. "
-    "Write ONE short question that a user could type about this topic: {topic}. "
-    "It must make sense on its own and must not name the documentation."
 )
 
 
@@ -106,11 +99,11 @@ class DatasetDrafter:
         """Why the draft cannot be used, in words the model can act on, or None when it can."""
         question = reply.question.strip()
         if not question or not reply.answer.strip() or len(question) > 2000:
-            return "the question or the answer was empty or too long"
+            return DRAFT_REASON_EMPTY.template
         if any(word in question.lower() for word in _FORBIDDEN_WORDS):
-            return "the question mentioned the passage or the text"
+            return DRAFT_REASON_MENTIONS_PASSAGE.template
         if DatasetDrafter.copies_passage(question, passage.content):
-            return f"the question copied {COPY_WORDS} or more words of the passage in a row"
+            return DRAFT_REASON_COPIED_PASSAGE.format(copy_words=COPY_WORDS)
         return None
 
     def _invoke(self, model: StructuredModel, prompt: str) -> object:
@@ -123,7 +116,7 @@ class DatasetDrafter:
             ) from error
 
     def draft_answerable(self, passage: Passage, case_id: str) -> GoldenCase:
-        prompt = _ANSWERABLE_PROMPT.format(
+        prompt = DRAFT_ANSWERABLE.format(
             where=" > ".join((passage.source_path, *passage.headings)),
             content=passage.content,
         )
@@ -133,7 +126,7 @@ class DatasetDrafter:
                 reply = DraftReply.model_validate(self._invoke(self._answerable, asked))
             except ValueError:
                 # `ValidationError` is a `ValueError`. Its text would carry the model's reply, so only a fixed reason is kept (D8).
-                reason = "the reply did not match the schema"
+                reason = DRAFT_REASON_SCHEMA_REPLY.template
             else:
                 rejected = self._rejection(reply, passage)
                 if rejected is None:
@@ -154,10 +147,10 @@ class DatasetDrafter:
                         )
                     except ValidationError:
                         # For example a NUL character in the reply. The error text would quote it, so it is not kept.
-                        rejected = "the draft did not fit the case schema"
+                        rejected = DRAFT_REASON_CASE_SCHEMA.template
                 reason = rejected
             # Temperature is 0, so the same prompt would give the same reply: the retry says what was wrong.
-            asked = f"{prompt}\nYour last attempt was rejected because {reason}. Write a different question, in other words.\n"
+            asked = DRAFT_RETRY.format(prompt=prompt, reason=reason)
         raise DraftRejectedError(
             f"no usable question after {MAX_TRIES} tries for {passage.source_path}"
         )
@@ -165,7 +158,7 @@ class DatasetDrafter:
     def draft_unanswerable(
         self, topic: str, kind: UnanswerableKind, case_id: str
     ) -> GoldenCase:
-        prompt = _UNANSWERABLE_PROMPT.format(topic=topic)
+        prompt = DRAFT_UNANSWERABLE.format(topic=topic)
         for _try in range(MAX_TRIES):
             try:
                 reply = QuestionReply.model_validate(
