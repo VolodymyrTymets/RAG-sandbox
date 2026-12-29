@@ -22,7 +22,9 @@ from app.core.llm import CloudTracingError, forbid_cloud_tracing
 from app.core.logging import configure_logging
 from app.core.memory_store import MemoryStoreUnavailableError, open_memory_store
 from app.core.tracing import ChatTracer, create_tracer
-from app.services.chat.chat_history.chat_turns_service import ChatTurnsService
+from app.services.chat.chat_history.chat_history_turns_service import (
+    ChatHistoryTurnsService,
+)
 from app.services.chat.long_term_memory.memory_extractor import (
     MemoryExtracting,
     MemoryExtractionUnavailable,
@@ -112,7 +114,7 @@ async def consume_until_stopped(
     try:
         return await run_turn_consumer(
             events,
-            ChatTurnsService(create_session_factory(engine)),
+            ChatHistoryTurnsService(create_session_factory(engine)),
             MemoryRecall(
                 store, settings.memory_extract_context, settings.memory_text_limit
             ),

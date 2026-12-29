@@ -40,8 +40,8 @@ from app.core.security import TokenClaims
 from app.core.tracing import ChatTrace
 from app.dependencies import (
     get_chat_history_service,
+    get_chat_history_turns_service,
     get_chat_service,
-    get_chat_turns_service,
     get_chunk_grader,
     get_memory_recall,
     get_query_reformulator,
@@ -73,8 +73,10 @@ from app.schemas.chat.history import ChatMessageItem, ChatSessionItem
 from app.schemas.chat.turn_events import ChatTurnCompleted
 from app.services.chat.chat import ChatService
 from app.services.chat.chat_history.chat_history_service import ChatHistoryService
+from app.services.chat.chat_history.chat_history_turns_service import (
+    ChatHistoryTurnsService,
+)
 from app.services.chat.chat_history.chat_memory import ChatMemory
-from app.services.chat.chat_history.chat_turns_service import ChatTurnsService
 from app.services.chat.long_term_memory.memory_recall import MemoryRecalling
 from app.services.chat.tracing.trace_observer import TraceObserver
 from app.services.chat.tracing.turn_trace import TurnTrace
@@ -121,7 +123,7 @@ async def chat_turn(
     grader: Annotated[ChunkGrading, Depends(get_chunk_grader)],
     reformulator: Annotated[QueryReformulating, Depends(get_query_reformulator)],
     graph: Annotated[Conversation, Depends(get_turn_graph)],
-    turns: Annotated[ChatTurnsService, Depends(get_chat_turns_service)],
+    turns: Annotated[ChatHistoryTurnsService, Depends(get_chat_history_turns_service)],
     observer: Annotated[TraceObserver, Depends(get_trace_observer)],
     locks: Annotated[ThreadLocks, Depends(get_thread_locks)],
     recall: Annotated[MemoryRecalling, Depends(get_memory_recall)],
@@ -191,7 +193,7 @@ async def chat_turn(
 async def stream_chat(
     turn: Annotated[ChatTurn, Depends(chat_turn)],
     service: Annotated[ChatService, Depends(get_chat_service)],
-    turns: Annotated[ChatTurnsService, Depends(get_chat_turns_service)],
+    turns: Annotated[ChatHistoryTurnsService, Depends(get_chat_history_turns_service)],
     summarizer: Annotated[ThreadSummarizer | None, Depends(get_summarizer)],
     summary_tasks: Annotated[SummaryTasks, Depends(get_summary_tasks)],
     publisher: Annotated[TurnPublisher, Depends(get_turn_publisher)],

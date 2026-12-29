@@ -35,8 +35,8 @@ from app.core.events import EventPublisher
 from app.core.security import TokenType, issue_token
 from app.dependencies import (
     get_chat_history_service,
+    get_chat_history_turns_service,
     get_chat_service,
-    get_chat_turns_service,
     get_memory_recall,
     get_summarizer,
     get_turn_publisher,
@@ -75,7 +75,7 @@ def make_app(
     if recall is not None:
         app.dependency_overrides[get_memory_recall] = lambda: recall
     app.dependency_overrides[get_chat_history_service] = lambda: history
-    app.dependency_overrides[get_chat_turns_service] = lambda: history
+    app.dependency_overrides[get_chat_history_turns_service] = lambda: history
     chat = ChatService(retriever, model, top_k=5, max_distance=0.55, rewriter=rewriter)
     app.dependency_overrides[get_chat_service] = lambda: chat
     return app

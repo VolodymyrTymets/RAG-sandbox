@@ -32,7 +32,7 @@ class RecordedTurn:
     answer_seq: int
 
 
-class ChatTurnsService(ChatHistoryService):
+class ChatHistoryTurnsService(ChatHistoryService):
     async def record_turn(
         self,
         account_id: str,

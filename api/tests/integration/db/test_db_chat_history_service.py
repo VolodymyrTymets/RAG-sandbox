@@ -25,8 +25,10 @@ from app.models import (
     Chunk,
     Document,
 )
+from app.services.chat.chat_history.chat_history_turns_service import (
+    ChatHistoryTurnsService,
+)
 from app.services.chat.chat_history.chat_memory import StoredTurn
-from app.services.chat.chat_history.chat_turns_service import ChatTurnsService
 from app.services.chat.chat_sources import SourceEntry
 
 Factory = async_sessionmaker[AsyncSession]
@@ -73,7 +75,7 @@ async def count_rows(factory: Factory, model: type) -> int:
 async def test_a_first_turn_makes_a_chat_named_after_the_question(
     unseeded_session_factory: Factory,
 ) -> None:
-    service = ChatTurnsService(unseeded_session_factory)
+    service = ChatHistoryTurnsService(unseeded_session_factory)
     owner = await add_account(unseeded_session_factory)
 
     session_id = (
@@ -88,7 +90,7 @@ async def test_a_first_turn_makes_a_chat_named_after_the_question(
 async def test_the_turns_come_back_oldest_first_with_their_sources(
     unseeded_session_factory: Factory,
 ) -> None:
-    service = ChatTurnsService(unseeded_session_factory)
+    service = ChatHistoryTurnsService(unseeded_session_factory)
     owner = await add_account(unseeded_session_factory)
     guard_chunks = await add_chunks(unseeded_session_factory, GUARDS, count=2)
     pipe_chunks = await add_chunks(unseeded_session_factory, PIPES)
@@ -118,7 +120,7 @@ async def test_the_turns_come_back_oldest_first_with_their_sources(
 async def test_the_sources_of_a_replaced_file_are_still_listed(
     unseeded_session_factory: Factory,
 ) -> None:
-    service = ChatTurnsService(unseeded_session_factory)
+    service = ChatHistoryTurnsService(unseeded_session_factory)
     owner = await add_account(unseeded_session_factory)
     chunk_ids = await add_chunks(unseeded_session_factory, GUARDS)
     session_id = (
@@ -138,7 +140,7 @@ async def test_the_sources_of_a_replaced_file_are_still_listed(
 async def test_the_chats_are_the_account_s_own_most_recently_used_first(
     unseeded_session_factory: Factory,
 ) -> None:
-    service = ChatTurnsService(unseeded_session_factory)
+    service = ChatHistoryTurnsService(unseeded_session_factory)
     owner = await add_account(unseeded_session_factory)
     other = await add_account(unseeded_session_factory)
     first = (await service.record_turn(owner, None, "first", "a", [])).session_id
@@ -162,7 +164,7 @@ async def test_the_chats_are_the_account_s_own_most_recently_used_first(
 async def test_a_chat_of_another_account_or_a_deleted_one_is_not_found(
     unseeded_session_factory: Factory,
 ) -> None:
-    service = ChatTurnsService(unseeded_session_factory)
+    service = ChatHistoryTurnsService(unseeded_session_factory)
     owner = await add_account(unseeded_session_factory)
     other = await add_account(unseeded_session_factory)
     theirs = (await service.record_turn(other, None, "q", "a", [])).session_id
@@ -187,7 +189,7 @@ async def test_a_chat_of_another_account_or_a_deleted_one_is_not_found(
 async def test_a_deleted_or_unknown_account_is_not_live(
     unseeded_session_factory: Factory,
 ) -> None:
-    service = ChatTurnsService(unseeded_session_factory)
+    service = ChatHistoryTurnsService(unseeded_session_factory)
     live = await add_account(unseeded_session_factory)
     gone = await add_account(unseeded_session_factory, deleted=True)
 
@@ -199,7 +201,7 @@ async def test_a_deleted_or_unknown_account_is_not_live(
 async def test_a_turn_that_cannot_be_stored_leaves_nothing_behind(
     unseeded_session_factory: Factory, caplog: pytest.LogCaptureFixture
 ) -> None:
-    service = ChatTurnsService(unseeded_session_factory)
+    service = ChatHistoryTurnsService(unseeded_session_factory)
     owner = await add_account(unseeded_session_factory)
     caplog.set_level(logging.DEBUG)
 
@@ -217,7 +219,7 @@ async def test_two_turns_finishing_at_once_do_not_mix_their_messages(
     unseeded_session_factory: Factory,
 ) -> None:
     owner = await add_account(unseeded_session_factory)
-    service = ChatTurnsService(unseeded_session_factory)
+    service = ChatHistoryTurnsService(unseeded_session_factory)
     session_id = (await service.record_turn(owner, None, "q0", "a0", [])).session_id
     engine: AsyncEngine = unseeded_session_factory.kw["bind"]
     question_stored = asyncio.Event()
@@ -235,7 +237,7 @@ async def test_two_turns_finishing_at_once_do_not_mix_their_messages(
                 await resume.wait()
             await super().flush()
 
-    slow = ChatTurnsService(
+    slow = ChatHistoryTurnsService(
         async_sessionmaker(engine, class_=PausingSession, expire_on_commit=False)
     )
     first = asyncio.create_task(slow.record_turn(owner, session_id, "q1", "a1", []))
@@ -256,7 +258,7 @@ async def test_two_turns_finishing_at_once_do_not_mix_their_messages(
 async def test_the_last_turns_come_back_oldest_first_and_no_more_than_asked(
     unseeded_session_factory: Factory,
 ) -> None:
-    service = ChatTurnsService(unseeded_session_factory)
+    service = ChatHistoryTurnsService(unseeded_session_factory)
     owner = await add_account(unseeded_session_factory)
     chat = (await service.record_turn(owner, None, "q1", "a1", [])).session_id
     for number in (2, 3, 4):
@@ -274,7 +276,7 @@ async def test_the_last_turns_come_back_oldest_first_and_no_more_than_asked(
 async def test_a_chat_with_fewer_turns_than_asked_gives_all_of_them(
     unseeded_session_factory: Factory,
 ) -> None:
-    service = ChatTurnsService(unseeded_session_factory)
+    service = ChatHistoryTurnsService(unseeded_session_factory)
     owner = await add_account(unseeded_session_factory)
     chat = (await service.record_turn(owner, None, "q1", "a1", [])).session_id
 
@@ -284,7 +286,7 @@ async def test_a_chat_with_fewer_turns_than_asked_gives_all_of_them(
 async def test_a_question_without_a_stored_answer_is_not_a_turn(
     unseeded_session_factory: Factory,
 ) -> None:
-    service = ChatTurnsService(unseeded_session_factory)
+    service = ChatHistoryTurnsService(unseeded_session_factory)
     owner = await add_account(unseeded_session_factory)
     chat = (await service.record_turn(owner, None, "q1", "a1", [])).session_id
     async with unseeded_session_factory() as session, session.begin():
@@ -298,7 +300,7 @@ async def test_a_question_without_a_stored_answer_is_not_a_turn(
 async def test_the_turns_of_another_account_s_chat_or_a_deleted_one_are_not_found(
     unseeded_session_factory: Factory,
 ) -> None:
-    service = ChatTurnsService(unseeded_session_factory)
+    service = ChatHistoryTurnsService(unseeded_session_factory)
     owner = await add_account(unseeded_session_factory)
     other = await add_account(unseeded_session_factory)
     theirs = (await service.record_turn(other, None, "q", "a", [])).session_id
@@ -315,7 +317,7 @@ async def test_the_turns_of_another_account_s_chat_or_a_deleted_one_are_not_foun
 async def test_asking_for_no_turns_reads_nothing(
     unseeded_session_factory: Factory,
 ) -> None:
-    service = ChatTurnsService(unseeded_session_factory)
+    service = ChatHistoryTurnsService(unseeded_session_factory)
     owner = await add_account(unseeded_session_factory)
 
     assert await service.recent_turns(owner, "no-such-chat", 0) == []
@@ -325,7 +327,7 @@ async def test_the_recorded_turn_names_the_seq_of_its_answer_and_nothing_else(
     unseeded_session_factory: Factory,
 ) -> None:
     # RAG-6.13: the turn event carries this `seq`, and the extractor finds the turn by it.
-    service = ChatTurnsService(unseeded_session_factory)
+    service = ChatHistoryTurnsService(unseeded_session_factory)
     owner = await add_account(unseeded_session_factory)
 
     first = await service.record_turn(owner, None, "q1", "a1", [])
@@ -347,7 +349,7 @@ async def test_the_recorded_turn_names_the_seq_of_its_answer_and_nothing_else(
 async def test_read_turn_finds_the_turn_by_the_seq_record_turn_returned(
     unseeded_session_factory: Factory,
 ) -> None:
-    service = ChatTurnsService(unseeded_session_factory)
+    service = ChatHistoryTurnsService(unseeded_session_factory)
     owner = await add_account(unseeded_session_factory)
     first = await service.record_turn(owner, None, "q1", "a1", [])
     second = await service.record_turn(owner, first.session_id, "q2", "a2", [])
@@ -363,7 +365,7 @@ async def test_read_turn_finds_the_turn_by_the_seq_record_turn_returned(
 async def test_read_turn_finds_nothing_for_another_account_a_deleted_account_chat_or_message(
     unseeded_session_factory: Factory,
 ) -> None:
-    service = ChatTurnsService(unseeded_session_factory)
+    service = ChatHistoryTurnsService(unseeded_session_factory)
     owner = await add_account(unseeded_session_factory)
     other = await add_account(unseeded_session_factory)
     live = await service.record_turn(owner, None, "q", "a", [])
@@ -412,7 +414,7 @@ async def test_read_turn_finds_nothing_for_another_account_a_deleted_account_cha
 async def test_read_turn_finds_nothing_when_only_the_question_was_deleted(
     unseeded_session_factory: Factory,
 ) -> None:
-    service = ChatTurnsService(unseeded_session_factory)
+    service = ChatHistoryTurnsService(unseeded_session_factory)
     owner = await add_account(unseeded_session_factory)
     first = await service.record_turn(owner, None, "q1", "a1", [])
     second = await service.record_turn(owner, first.session_id, "q2", "a2", [])

@@ -13,7 +13,7 @@ class StoredTurn:
 
 
 class TurnReader(Protocol):
-    """The two reads `ChatMemory` makes of the stored chats: `ChatTurnsService` has them, and so does the fake of the route tests."""
+    """The two reads `ChatMemory` makes of the stored chats: `ChatHistoryTurnsService` has them, and so does the fake of the route tests."""
 
     async def count_turns(self, account_id: str, session_id: str) -> int: ...
 

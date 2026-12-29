@@ -1,4 +1,4 @@
-"""The conversation graph on a real Postgres: the Postgres saver and the real `ChatTurnsService`. Task: RAG-6.12 (ADR-150).
+"""The conversation graph on a real Postgres: the Postgres saver and the real `ChatHistoryTurnsService`. Task: RAG-6.12 (ADR-150).
 
 Each test has its own database (`unseeded_database_url`): the service commits, and the saver writes through its own pool.
 """
@@ -31,8 +31,10 @@ from app.graph.memory.summarize.utils.thread_locks import ThreadLocks
 from app.graph.memory.summarize.utils.token_budget import PromptBudget
 from app.graph.state import TokenEvent, TurnContext
 from app.services.chat.chat import ChatService
+from app.services.chat.chat_history.chat_history_turns_service import (
+    ChatHistoryTurnsService,
+)
 from app.services.chat.chat_history.chat_memory import ChatMemory, StoredTurn
-from app.services.chat.chat_history.chat_turns_service import ChatTurnsService
 
 pytestmark = pytest.mark.db
 
@@ -45,7 +47,7 @@ class Chats:
         engine = create_engine(self.settings)
         assert engine is not None
         self.engine: AsyncEngine = engine
-        self.history = ChatTurnsService(create_session_factory(engine))
+        self.history = ChatHistoryTurnsService(create_session_factory(engine))
         self.account_id = ""
         self._pools: list[AsyncConnectionPool[AsyncConnection[DictRow]]] = []
 

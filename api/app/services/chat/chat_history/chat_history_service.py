@@ -56,7 +56,7 @@ class ChatHistoryService:
         # lives until the response ends, and `POST /chat/stream` ends only when the model has finished. The checks it
         # runs before the answer would open a transaction that holds a pooled connection all that time, so a few chats
         # could use up the pool. The two read routes do not need this; they share it, as
-        # `ChatTurnsService` does.
+        # `ChatHistoryTurnsService` does.
         try:
             async with self._session_factory() as session:
                 yield session
