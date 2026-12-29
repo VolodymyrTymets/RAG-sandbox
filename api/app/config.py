@@ -155,6 +155,9 @@ class Settings(BaseSettings):
     ] = Field(default_factory=lambda: list(DEFAULT_CORS_ORIGINS))
     # Task 8.1: the upload limits `FileAssertService` enforces. Bytes; the body limit above stays larger.
     file_max_size: int = Field(default=10_485_760, gt=0)
+    # RAG-7.1 (ADR-152): the most bytes one admin upload of a Markdown file may have. The largest corpus file is 249,820 bytes.
+    # Under `max_request_body_bytes`, so this route's own 413 answers first.
+    document_upload_max_size: int = Field(default=1_048_576, gt=0)
     # An unset variable means the defaults; one that is set but holds no type is refused, because an
     # empty allow-list would reject every upload without saying why.
     file_allowed_mime_types: Annotated[

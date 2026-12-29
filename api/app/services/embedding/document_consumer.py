@@ -140,9 +140,10 @@ class DocumentConsumerService:
             logger.info("already stored %s", added.source_path)
             return _NotStored.ALREADY_STORED
         try:
-            # Reading and cutting a file is blocking work (python-core rule 6).
+            data = await self._read(added)
+            # Cutting a file is blocking work (python-core rule 6).
             drafts = await asyncio.to_thread(
-                self._load, added.source_path, added.content_hash
+                self._chunk, added.source_path, added.content_hash, data
             )
             vectors = await self._embed(drafts)
             await self._store.save(
@@ -151,7 +152,7 @@ class DocumentConsumerService:
         except (_SkipError, DocumentRejectedError) as skip:
             logger.warning("skipped %s: %s", added.source_path, skip)
             return _NotStored.SKIPPED
-        # An old event of a changed file never gets here: `_load` refuses a file that does not match its event.
+        # An old event of a changed file never gets here: `_chunk` refuses a file that does not match its event.
         logger.info(
             "%s %s: chunks=%d",
             "stored" if stored is None else "replaced",
@@ -206,20 +207,34 @@ class DocumentConsumerService:
         except DEPENDENCY_ERRORS as error:
             raise EmbeddingUnavailableError(error) from error
 
-    def _load(self, source_path: str, content_hash: str) -> list[ChunkDraft]:
+    async def _read(self, added: DocumentAdded) -> bytes:
+        """The bytes the event names: an upload's from Postgres (RAG-7.1, ADR-152), a corpus file's from the folder."""
+        if added.file_id is None:
+            # Reading a file is blocking work (python-core rule 6).
+            return await asyncio.to_thread(self._read_corpus_file, added.source_path)
+        data = await self._store.read_upload(added.file_id, added.source_path)
+        if data is None:
+            raise _SkipError("no upload with this id and name")
+        return data
+
+    def _read_corpus_file(self, source_path: str) -> bytes:
         root = self._corpus_dir.resolve()
         try:
             # `DocumentAdded` refuses `..` and absolute paths; a symlink can still lead out, so the resolved path is checked.
             path = (root / source_path).resolve()
             if not path.is_relative_to(root):
                 raise _SkipError("it is outside the corpus folder")
-            data = path.read_bytes()
+            return path.read_bytes()
         except ValueError as error:
             # The schema only asks for a string, and the operating system refuses some (a NUL byte). Uncaught, this ends
             # the process before the commit and a restart reads the same event again for ever.
             raise _SkipError("its path is not valid") from error
         except OSError as error:
             raise _SkipError(f"it cannot be read ({type(error).__name__})") from error
+
+    def _chunk(
+        self, source_path: str, content_hash: str, data: bytes
+    ) -> list[ChunkDraft]:
         if hashlib.sha256(data).hexdigest() != content_hash:
             # A newer event carries the new hash (ADR-121).
             raise _SkipError("its content hash differs from the event")

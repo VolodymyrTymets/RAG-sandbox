@@ -37,12 +37,14 @@ from app.routers import (
     account_role,
     auth,
     chat,
+    documents,
     files,
     health,
     memories,
     search,
 )
 from app.services.chat.turn_publisher import TurnPublisher
+from app.services.embedding.document_publisher import DocumentPublisher
 from app.services.retrievals.corrective.chunk_grader import ChunkGrader
 from app.services.retrievals.corrective.query_reformulator import QueryReformulator
 from app.services.retrievals.graph_rag.planning import GraphRag
@@ -62,6 +64,7 @@ ROUTERS = (
     account_role,
     auth,
     chat,
+    documents,
     files,
     health,
     memories,
@@ -76,6 +79,10 @@ TAGS = [
     {"name": "account_role", "description": "Roles of an account."},
     {"name": "auth", "description": "Sign-in, tokens and passwords."},
     {"name": "chat", "description": "Ask a question, get the answer streamed."},
+    {
+        "name": "documents",
+        "description": "Admin upload of Markdown files into the searchable docs.",
+    },
     {"name": "files", "description": "File upload and download."},
     {"name": "health", "description": "State of the service and its dependencies."},
     {
@@ -125,6 +132,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     summary_tasks: SummaryTasks = app.state.summary_tasks
     turn_tasks: SummaryTasks = app.state.turn_tasks
     turn_sender: TurnPublisher = app.state.turn_publisher
+    document_publisher: DocumentPublisher = app.state.document_publisher
     logger.info("application startup")
     try:
         yield
@@ -134,6 +142,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # RAG-6.13: before the bus closes; a send that is blocked on a dead broker is cut here and not waited for.
         await turn_tasks.close()
         await turn_sender.close()
+        await document_publisher.close()
         if checkpoint_pool is not None:
             await checkpoint_pool.close()
         await queue.close()
@@ -202,6 +211,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.turn_tasks = SummaryTasks("turn event", TURN_EVENT_GRACE_SECONDS)
     app.state.turn_publisher = TurnPublisher(
         KafkaEventPublisher(settings), settings.kafka_turn_completed_topic
+    )
+    # RAG-7.1: the same, for the events of admin uploads.
+    app.state.document_publisher = DocumentPublisher(
+        KafkaEventPublisher(settings), settings.kafka_document_added_topic
     )
     # Added before CORS on purpose: the last middleware added is the outermost, and a 413
     # must still carry the CORS headers or a browser reports a CORS error instead.

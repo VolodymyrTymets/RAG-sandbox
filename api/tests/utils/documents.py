@@ -26,6 +26,8 @@ class FakeDocumentStore:
         read_error: Exception | None = None,
         save_error: Exception | None = None,
         soft_deleted: Collection[str] = (),
+        uploads: dict[str, bytes] | None = None,
+        upload_error: Exception | None = None,
     ) -> None:
         self._hashes = dict(stored or {})
         self._soft_deleted = frozenset(soft_deleted)
@@ -33,6 +35,10 @@ class FakeDocumentStore:
         self._save_error = save_error
         self._saved: list[SavedDocument] = []
         self._closed = False
+        # `file_id` to the bytes of the upload; the name is not checked here, the real store's test does that.
+        self._uploads = dict(uploads or {})
+        self._upload_error = upload_error
+        self.upload_reads: list[tuple[str, str]] = []
 
     async def find(self, source_path: str) -> StoredFile | None:
         if self._read_error is not None:
@@ -55,6 +61,12 @@ class FakeDocumentStore:
         self._saved.append(
             SavedDocument(source_path, content_hash, list(drafts), list(embeddings))
         )
+
+    async def read_upload(self, file_id: str, source_path: str) -> bytes | None:
+        self.upload_reads.append((file_id, source_path))
+        if self._upload_error is not None:
+            raise self._upload_error
+        return self._uploads.get(file_id)
 
     async def close(self) -> None:
         self._closed = True

@@ -47,6 +47,8 @@ from app.services.chat.long_term_memory.memory_recall import (
 from app.services.chat.tracing.trace_observer import TraceObserver
 from app.services.chat.tracing.turn_trace import TurnTrace
 from app.services.chat.turn_publisher import TurnPublisher
+from app.services.embedding.document_publisher import DocumentPublisher
+from app.services.embedding.document_upload import DocumentUploadService
 from app.services.files.file_assert import FileAssertService
 from app.services.files.files import FilesService
 from app.services.health import HealthService
@@ -268,6 +270,20 @@ def get_files_service(
 ) -> FilesService:
     """The `FilesService`; its `FileAssertService` is a provider too, so a test may replace either (ADR-0025)."""
     return FilesService(session, file_assert)
+
+
+def get_document_upload_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(app_settings)],
+) -> DocumentUploadService:
+    """The admin upload's service on the request's session, with the size limit of the app's settings (RAG-7.1)."""
+    return DocumentUploadService(session, settings.document_upload_max_size)
+
+
+def get_document_publisher(request: Request) -> DocumentPublisher:
+    """The sender of `document.added` events, built once at startup; it opens no connection until the first send (RAG-7.1)."""
+    document_publisher: DocumentPublisher = request.app.state.document_publisher
+    return document_publisher
 
 
 def get_account_profile_service(
