@@ -5,7 +5,7 @@ The values come from the service object and not from `Settings`: a second copy o
 """
 
 from app.config import Settings
-from app.schemas.eval.score_history import RunSettings
+from app.schemas.eval.score_history import PROMPT_SETTING, RunSettings
 from app.services.embedding.context_writer import (
     NUM_CTX,
     NUM_PREDICT,
@@ -20,6 +20,7 @@ from app.services.retrievals.graph_rag.reader import (
 )
 from app.services.retrievals.service import RetrievalService
 from utils.eval.preflight import RerankPreflight
+from utils.prompt_literals import PromptLiterals
 
 
 class RunSettingsBuilder:
@@ -88,48 +89,64 @@ class RunSettingsBuilder:
         rerank_model: str | None,
         graph_failed_chunks: int | None = None,
     ) -> RunSettings:
+        values: dict[str, object] = {
+            "chunk_size": settings.chunk_size,
+            "chunk_overlap": settings.chunk_overlap,
+            "stored_chunks": stored_chunks,
+            "corpus_digest": corpus_digest,
+            "embedding_model": settings.ollama_emb_model,
+            "chat_model": settings.ollama_llm_model,
+            "judge_model": settings.ollama_llm_model,
+            "top_k": settings.retrieval_top_k,
+            "max_distance": settings.retrieval_max_distance,
+            "k": k,
+            "ragas_version": ragas_version,
+            # What the answering model and the judge were asked for (RAG-6.12): the one value every chat-model call of the run sends.
+            "num_ctx": settings.chat_num_ctx,
+            **RunSettingsBuilder.technique(service, rerank_model),
+            # Left out without the graph; with it and no count, `RunSettings` refuses the run ("is required"), not a guess.
+            **(
+                {"graph_failed_chunks": graph_failed_chunks}
+                if service.graph_rag is not None
+                else {}
+            ),
+            # The grader is built from the settings (`ChunkGrader.from_settings`), so this is where the answers' loop is read from.
+            **(
+                {
+                    "corrective": True,
+                    "corrective_max_retries": settings.chat_corrective_max_retries,
+                }
+                if settings.chat_corrective
+                else {}
+            ),
+            # The sizes are read when the children are built, so they come from the settings and not from the service.
+            **(
+                {
+                    "child_chunk_size": settings.child_chunk_size,
+                    "child_chunk_overlap": settings.child_chunk_overlap,
+                }
+                if service.small_to_big
+                else {}
+            ),
+        }
+        # RAG-7.5 (ADR-154): read from the prompts themselves, once the settings that say which of them the run used are known.
         return RunSettings.model_validate(
-            {
-                "chunk_size": settings.chunk_size,
-                "chunk_overlap": settings.chunk_overlap,
-                "stored_chunks": stored_chunks,
-                "corpus_digest": corpus_digest,
-                "embedding_model": settings.ollama_emb_model,
-                "chat_model": settings.ollama_llm_model,
-                "judge_model": settings.ollama_llm_model,
-                "top_k": settings.retrieval_top_k,
-                "max_distance": settings.retrieval_max_distance,
-                "k": k,
-                "ragas_version": ragas_version,
-                # What the answering model and the judge were asked for (RAG-6.12): the one value every chat-model call of the run sends.
-                "num_ctx": settings.chat_num_ctx,
-                **RunSettingsBuilder.technique(service, rerank_model),
-                # Left out without the graph; with it and no count, `RunSettings` refuses the run ("is required"), not a guess.
-                **(
-                    {"graph_failed_chunks": graph_failed_chunks}
-                    if service.graph_rag is not None
-                    else {}
-                ),
-                # The grader is built from the settings (`ChunkGrader.from_settings`), so this is where the answers' loop is read from.
-                **(
-                    {
-                        "corrective": True,
-                        "corrective_max_retries": settings.chat_corrective_max_retries,
-                    }
-                    if settings.chat_corrective
-                    else {}
-                ),
-                # The sizes are read when the children are built, so they come from the settings and not from the service.
-                **(
-                    {
-                        "child_chunk_size": settings.child_chunk_size,
-                        "child_chunk_overlap": settings.child_chunk_overlap,
-                    }
-                    if service.small_to_big
-                    else {}
-                ),
-            }
+            {**values, "prompts": RunSettingsBuilder.prompts(values)}
         )
+
+    @staticmethod
+    def prompts(values: dict[str, object]) -> dict[str, int]:
+        """The version of each prompt the run used whose wording is not run 0's: the answer prompts always, the others with their technique on."""
+        return {
+            prompt.name: prompt.version
+            for prompt in PromptLiterals.prompts()
+            if prompt.name in PROMPT_SETTING
+            and prompt.version != 1
+            and (
+                PROMPT_SETTING[prompt.name] is None
+                or values.get(PROMPT_SETTING[prompt.name] or "")
+            )
+        }
 
     @staticmethod
     def corrective_retries(settings: Settings) -> int | None:

@@ -307,3 +307,25 @@ def test_a_new_run_0_is_not_held_against_the_runs_before_its_marker() -> None:
 
 def test_without_the_source_runs_in_the_history_there_is_no_series() -> None:
     assert ScoreRegression.baseline_series(a_baseline(), [run_on(9)]) == []
+
+
+def test_a_reworded_prompt_is_not_comparable_with_the_run_before_without_a_reason() -> (
+    None
+):
+    # RAG-7.5 (ADR-154): the wording is a setting of the run (P2).
+    reworded = SETTINGS.model_copy(update={"prompts": {"chat-answer-rules": 2}})
+
+    (problem,) = ScoreRegression.problems(PREVIOUS, score_entry(settings=reworded))
+
+    assert problem.startswith("not comparable, prompts changed")
+
+
+def test_a_reworded_prompt_with_a_reason_starts_a_new_series_and_is_not_compared() -> (
+    None
+):
+    reworded = SETTINGS.model_copy(update={"prompts": {"chat-answer-rules": 2}})
+    newest = score_entry(
+        settings=reworded, recall_at_5=0.1, new_baseline_reason="answer prompt v2"
+    )
+
+    assert ScoreRegression.problems(PREVIOUS, newest) == []
