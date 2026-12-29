@@ -10,6 +10,8 @@ export type TokenPair = {
 export type AccountSummary = {
   readonly name: string | null;
   readonly email: string | null;
+  // Only decides whether a link is shown (RAG-7.2, ADR-153): the API checks the role again on every route.
+  readonly isAdmin: boolean;
 };
 
 export type FieldErrors = {
@@ -41,13 +43,19 @@ export function parseTokenResponse(body: unknown): TokenPair | null {
   return { accessToken, refreshToken };
 }
 
+// The API sends the role values ("ADMIN", "CLIENT"). A body without them, or with anything else in them, is not an admin.
+function holdsAdminRole(roles: unknown): boolean {
+  return Array.isArray(roles) && roles.includes("ADMIN");
+}
+
 export function parseAccount(body: unknown): AccountSummary | null {
   if (!isRecord(body)) {
     return null;
   }
+  const isAdmin = holdsAdminRole(body.roles);
   const profile = body.profile;
   if (profile === null) {
-    return { name: null, email: null };
+    return { name: null, email: null, isAdmin };
   }
   if (!isRecord(profile)) {
     return null;
@@ -55,7 +63,7 @@ export function parseAccount(body: unknown): AccountSummary | null {
   const name = [nonEmptyString(profile.firstName), nonEmptyString(profile.lastName)]
     .filter((part): part is string => part !== null)
     .join(" ");
-  return { name: name === "" ? null : name, email: nonEmptyString(profile.email) };
+  return { name: name === "" ? null : name, email: nonEmptyString(profile.email), isAdmin };
 }
 
 // The wrong fields of a 422 (`details[].field`), each with the API's own message, which never holds the submitted value.

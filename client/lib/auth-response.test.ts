@@ -38,19 +38,49 @@ for (const { name, input, expected } of tokenCases) {
 
 const accountCases: readonly Case<unknown, ReturnType<typeof parseAccount>>[] = [
   {
-    name: "a full profile gives name and email",
+    name: "a full profile gives name and email, and a missing roles key is not an admin",
     input: { profile: { firstName: "Admin", lastName: "User", email: "admin+d1@example.com" } },
-    expected: { name: "Admin User", email: "admin+d1@example.com" },
+    expected: { name: "Admin User", email: "admin+d1@example.com", isAdmin: false },
+  },
+  {
+    name: "the ADMIN role makes an admin",
+    input: { profile: { firstName: "Admin", lastName: "User", email: "a@example.com" }, roles: ["ADMIN"] },
+    expected: { name: "Admin User", email: "a@example.com", isAdmin: true },
+  },
+  {
+    name: "the CLIENT role alone is not an admin",
+    input: { profile: { firstName: "John", lastName: "Doe", email: "c@example.com" }, roles: ["CLIENT"] },
+    expected: { name: "John Doe", email: "c@example.com", isAdmin: false },
+  },
+  {
+    name: "both roles make an admin",
+    input: { profile: { firstName: "Both", lastName: null, email: null }, roles: ["ADMIN", "CLIENT"] },
+    expected: { name: "Both", email: null, isAdmin: true },
+  },
+  {
+    name: "a lower-case role is not the API's value",
+    input: { profile: { firstName: "X", lastName: null, email: null }, roles: ["admin"] },
+    expected: { name: "X", email: null, isAdmin: false },
+  },
+  {
+    name: "roles that are not a list give no admin",
+    input: { profile: { firstName: "X", lastName: null, email: null }, roles: "ADMIN" },
+    expected: { name: "X", email: null, isAdmin: false },
+  },
+  {
+    name: "an admin with a null profile is still an admin",
+    input: { profile: null, roles: ["ADMIN"] },
+    expected: { name: null, email: null, isAdmin: true },
   },
   {
     name: "a null profile still parses, with nothing to show",
     input: { profile: null },
-    expected: { name: null, email: null },
+    expected: { name: null, email: null, isAdmin: false },
   },
   {
     name: "a null email keeps the name",
     input: { profile: { firstName: "Admin", lastName: null, email: null } },
-    expected: { name: "Admin", email: null },
+    expected: { name: "Admin", email: null, isAdmin: false },
   },
   { name: "a missing profile key is refused", input: {}, expected: null },
   { name: "a string profile is refused", input: { profile: "x" }, expected: null },
