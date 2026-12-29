@@ -11,18 +11,24 @@ import uuid
 from collections.abc import Iterator
 from pathlib import Path
 
+import httpx
 import pytest
 from aiokafka import AIOKafkaProducer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from utils.auth import sign_in
+from utils.client import running_client
+from utils.jwt import ACCESS_KEY, REFRESH_KEY
 from utils.kafka import KafkaTarget
 from utils.word_embeddings import WordEmbeddings
 
 from app.cli.consume_documents import run_document_consumer, sql_store
 from app.config import Settings
 from app.core.events import ConsumedEvent, KafkaEventConsumer, KafkaEventPublisher
+from app.main import create_app
 from app.models import Chunk, Document
 from app.schemas.embedding.document_events import DocumentAdded
+from app.seeds.items.init_admin import ADMINS, DEV_SEED_PASSWORD
 from app.services.embedding.corpus_publisher import CorpusPublisherService
 
 WAIT_SECONDS = 30
@@ -50,6 +56,9 @@ def ingest_settings(
         kafka_ingest_group_id=f"ingest.{suffix}",
         kafka_poll_seconds=0.5,
         corpus_dir=corpus,
+        app_env="test",
+        jwt_secret=ACCESS_KEY,
+        jwt_refresh_token_secret=REFRESH_KEY,
     )
 
 
@@ -268,3 +277,105 @@ async def test_an_invalid_event_is_skipped_and_the_next_one_is_stored(
         1,
         f"consumed 2 events, {len(stored[name])} chunks, 0 already stored, 1 skipped",
     )
+
+
+UPLOAD_PATH = "/api/v1/documents"
+
+
+async def admin_uploads(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, name: str, *bodies: str
+) -> list[httpx.Response]:
+    """Signs in as the seeded admin and uploads `name` once for each body, through an app wired to the real publisher."""
+    # The autouse `offline_turn_events` fixture puts a fake bus in `app.main`; this flow is about the real one.
+    monkeypatch.setattr("app.main.KafkaEventPublisher", KafkaEventPublisher)
+    answers: list[httpx.Response] = []
+    async with running_client(create_app(settings)) as client:
+        tokens = await sign_in(client, ADMINS[0]["email"], DEV_SEED_PASSWORD)
+        for body in bodies:
+            answers.append(
+                await client.post(
+                    UPLOAD_PATH,
+                    headers=tokens.headers,
+                    files={"file": (name, body.encode(), "application/octet-stream")},
+                )
+            )
+    return answers
+
+
+async def chunks_of(
+    db_engine: AsyncEngine, source_path: str
+) -> list[tuple[str, bool, str]]:
+    """(id, deleted, content) of every chunk of the document, deleted ones included, in reading order."""
+    async with AsyncSession(db_engine) as session:
+        rows = await session.execute(
+            select(Chunk.id, Chunk.deleted, Chunk.content)
+            .join(Document, Chunk.document_id == Document.id)
+            .where(Document.source_path == source_path)
+            .order_by(Chunk.created_at, Chunk.chunk_index)
+        )
+        return [(row.id, row.deleted, row.content) for row in rows]
+
+
+def upload_names(settings: Settings) -> tuple[str, str]:
+    """The file name an upload of this test uses, and a word that only its text holds."""
+    suffix = settings.kafka_ingest_group_id.removeprefix("ingest.")
+    return f"notes-{suffix}.md", suffix
+
+
+async def test_an_admin_upload_is_stored_by_the_consumer_from_a_real_broker(
+    ingest_settings: Settings,
+    db_engine: AsyncEngine,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    name, word = upload_names(ingest_settings)
+
+    (answer,) = await admin_uploads(
+        ingest_settings,
+        monkeypatch,
+        name,
+        f"# Notes\n\nThe word {word} is only here.\n",
+    )
+    summary = await run_ingest(ingest_settings, 1, capsys)
+
+    stored = await chunks_of(db_engine, f"uploads/{name}")
+    assert (answer.status_code, answer.json()["sourcePath"]) == (202, f"uploads/{name}")
+    assert [(deleted, word in content) for _, deleted, content in stored] == [
+        (False, True)
+    ]
+    assert summary == "consumed 1 events, 1 chunks, 0 already stored, 0 skipped"
+
+
+async def test_a_second_upload_of_a_name_replaces_the_chunks_and_an_old_event_cannot_bring_them_back(
+    ingest_settings: Settings,
+    db_engine: AsyncEngine,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    name, word = upload_names(ingest_settings)
+    path = f"uploads/{name}"
+    first = f"# Notes\n\nThe word {word}-old is only here.\n"
+    second = f"# Notes\n\nThe word {word}-new is only here.\n"
+
+    (first_answer,) = await admin_uploads(ingest_settings, monkeypatch, name, first)
+    await run_ingest(ingest_settings, 1, capsys)
+    (second_answer,) = await admin_uploads(ingest_settings, monkeypatch, name, second)
+    replaced = await run_ingest(ingest_settings, 1, capsys)
+    after_replace = await chunks_of(db_engine, path)
+    # The first event is still on the topic and its hash is no longer the stored file's: a new group reads both again.
+    replayed = await run_ingest(
+        ingest_settings,
+        2,
+        capsys,
+        group_id=f"{ingest_settings.kafka_ingest_group_id}.replay",
+    )
+    after_replay = await chunks_of(db_engine, path)
+
+    assert (first_answer.status_code, second_answer.status_code) == (202, 202)
+    assert replaced == "consumed 1 events, 1 chunks, 0 already stored, 0 skipped"
+    assert [(deleted, f"{word}-old" in text) for _, deleted, text in after_replace] == [
+        (True, True),
+        (False, False),
+    ]
+    assert replayed == "consumed 2 events, 0 chunks, 1 already stored, 1 skipped"
+    assert after_replay == after_replace
