@@ -12,6 +12,7 @@ Run on 2026-12-29 against the compose stack (`docker compose up -d --build api i
 - `pnpm --dir client lint` → eslint, no output
 - `pnpm --dir client exec tsc --noEmit` → no output
 - `pnpm --dir client test` → 135 tests, 135 pass
+- after the self-review fixes, lint, `tsc --noEmit`, test (135 pass) and `pnpm --dir client build` were run again with the same results
 - `pnpm --dir client build` → compiled; `/upload` listed as a partially prerendered route
 
 ## Executed
@@ -24,7 +25,7 @@ Run on 2026-12-29 against the compose stack (`docker compose up -d --build api i
 - AC5: `.txt` and a name with spaces → the name message; blank file → "The file has no text." (API `document_empty`); non-UTF-8 → "The file must be UTF-8 text without NUL characters." (API `document_not_utf8`).
 - Over the Server Action limit, JavaScript on and the page check skipped (the file swapped after the page had read the small one): a 3.2 MB file → `error.tsx`, "The file could not be sent. It may be larger than 1 MiB."
 - Over the limit with a form that posts without JavaScript (a listener-free clone of the form): 1,048,577 bytes → `?notice=too-large` from the action; 3.2 MB → Next's own "Body exceeded 2mb limit" error (the dev overlay with a call stack, in development mode; no file text in it).
-- AC6: Kafka stopped, upload → "The server could not finish the upload. Try again in a moment: sending the same file again is safe."; Kafka started, same upload → accepted, ingest logged `stored uploads/rag-7-2-check-kafka.md: chunks=1` and then `already stored …` (at-least-once, as in RAG-7.1). API stopped, submit from the open page → "The server is not reachable."
+- AC6: Kafka stopped, upload → "The server could not finish the upload. Try again in a moment: sending the same file again is safe."; Kafka started, same upload → accepted, ingest logged `stored uploads/rag-7-2-check-kafka.md: chunks=1` and then `already stored …` (at-least-once, as in RAG-7.1). API stopped, sending from the open page → "The server is not reachable." After the self-review the notice was lengthened and the run repeated: the page now says "The server is not reachable. Try again in a moment: sending the same file again is safe." (the upload page uses this text for its own unreachable screen too, because with the API down the page reload cannot reach it either).
 
 ## Not verified
 - The 3 MB cases were run on the development server, not on `next start` after a build (which the plan preferred): the response with JavaScript off in production may differ from the dev overlay (no stack trace is expected there).

@@ -4,7 +4,7 @@ import { Suspense } from "react";
 
 import { loadUpload } from "@/app/upload/load-upload";
 import { UploadForm } from "@/app/upload/upload-form";
-import { UNEXPECTED_MESSAGE, UNREACHABLE_MESSAGE } from "@/lib/auth-response";
+import { UNEXPECTED_MESSAGE } from "@/lib/auth-response";
 import { doneName, noticeFor, UPLOAD_NOTICES } from "@/lib/documents";
 import { getAccessToken, hasRefreshToken } from "@/lib/session";
 
@@ -18,7 +18,7 @@ async function Result({ searchParams }: { searchParams: SearchParams }) {
   if (done !== null) {
     return (
       <p role="status" className="text-sm text-[#b7e4c7]">
-        Accepted as uploads/{done}. It is searchable once the ingest service has read it, usually within a minute.
+        Accepted as uploads/{done}. It is searchable once the ingest service has read it: a small file takes seconds, a large one a few minutes.
       </p>
     );
   }
@@ -48,7 +48,7 @@ async function Upload({ searchParams }: { searchParams: SearchParams }) {
   if (token === null) {
     // A refresh token with no access token means the proxy could not reach the API to renew it: keep the session.
     if (await hasRefreshToken()) {
-      return <Problem message={UNREACHABLE_MESSAGE} />;
+      return <Problem message={UPLOAD_NOTICES.unreachable} />;
     }
     redirect("/session/expired");
   }
@@ -57,7 +57,7 @@ async function Upload({ searchParams }: { searchParams: SearchParams }) {
     case "expired":
       redirect("/session/expired");
     case "unreachable":
-      return <Problem message={UNREACHABLE_MESSAGE} />;
+      return <Problem message={UPLOAD_NOTICES.unreachable} />;
     case "unexpected":
       return <Problem message={UNEXPECTED_MESSAGE} />;
     case "not-admin":

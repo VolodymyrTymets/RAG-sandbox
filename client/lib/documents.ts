@@ -15,7 +15,7 @@ export const UPLOAD_NOTICES = {
   "not-text": "The file must be UTF-8 text without NUL characters.",
   "not-admin": "Only admins can add documents.",
   "try-again": "The server could not finish the upload. Try again in a moment: sending the same file again is safe.",
-  unreachable: "The server is not reachable. Try again in a moment.",
+  unreachable: "The server is not reachable. Try again in a moment: sending the same file again is safe.",
   failed: "The file could not be added.",
 } as const;
 
@@ -29,8 +29,8 @@ export function noticeFor(value: string | string[] | undefined): string | null {
   return typeof value === "string" && isNoticeKey(value) ? UPLOAD_NOTICES[value] : null;
 }
 
-// The name of an accepted file as the address carries it. Only a name the API could have accepted is shown, so a crafted link cannot
-// put its own words on the page as "accepted".
+// The name of an accepted file as the address carries it. Only text in the shape of a file name the API could accept is shown (at most
+// 104 characters, no spaces, no markup), so a crafted link can put only a short word-like string on the page, as an admin's own page.
 export function doneName(value: string | string[] | undefined): string | null {
   return typeof value === "string" && UPLOAD_NAME.test(value) ? value : null;
 }
