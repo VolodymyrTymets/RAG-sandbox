@@ -165,8 +165,8 @@ def test_the_factory_builds_self_query_when_it_has_an_extractor() -> None:
         fixed_embed,
         VectorSearch(),
         60,
-        extractor=FakeSectionExtractor(),
-        sections=FakeSectionsExtractor(),
+        section_extractor=FakeSectionExtractor(),
+        sections_reader=FakeSectionsExtractor(),
     )
 
     assert isinstance(planning, SelfQueryPlanning)
@@ -186,8 +186,8 @@ def test_the_factory_refuses_self_query_next_to_another_planning(
             fixed_embed,
             VectorSearch(),
             60,
-            extractor=FakeSectionExtractor(),
-            sections=FakeSectionsExtractor(),
+            section_extractor=FakeSectionExtractor(),
+            sections_reader=FakeSectionsExtractor(),
         )
 
 

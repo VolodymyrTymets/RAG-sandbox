@@ -63,10 +63,10 @@ class GraphRagPlanning(FusedPlanning):
     def __init__(
         self,
         graph: GraphRag,
-        ranking: FirstStageSearch,
+        first_stage_search: FirstStageSearch,
         rrf_k: int,
     ) -> None:
-        super().__init__(ranking, rrf_k)
+        super().__init__(first_stage_search, rrf_k)
         self._graph = graph
 
     async def queries(self, question: str) -> list[QueryVector]:

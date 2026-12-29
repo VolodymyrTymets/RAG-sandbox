@@ -85,7 +85,7 @@ class Chats:
             FakeModel(["an answer"]),
             top_k=3,
             max_distance=0.5,
-            rewriter=rewriter,
+            query_rewriter=rewriter,
         )
         return TurnContext(
             chat,

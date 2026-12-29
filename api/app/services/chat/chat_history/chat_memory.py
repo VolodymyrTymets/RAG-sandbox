@@ -28,13 +28,17 @@ class ChatMemory:
     The route has already checked that the chat is the account's (`require_session`). It is the `TurnMemory` of `app/graph/state.py`.
     """
 
-    def __init__(self, history: TurnReader, account_id: str, session_id: str) -> None:
-        self._history = history
+    def __init__(
+        self, turn_reader: TurnReader, account_id: str, session_id: str
+    ) -> None:
+        self._turn_reader = turn_reader
         self._account_id = account_id
         self._session_id = session_id
 
     async def count_turns(self) -> int:
-        return await self._history.count_turns(self._account_id, self._session_id)
+        return await self._turn_reader.count_turns(self._account_id, self._session_id)
 
     async def recent_turns(self, n: int) -> list[StoredTurn]:
-        return await self._history.recent_turns(self._account_id, self._session_id, n)
+        return await self._turn_reader.recent_turns(
+            self._account_id, self._session_id, n
+        )

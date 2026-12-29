@@ -44,16 +44,16 @@ class ThreadSummarizer:
         graph: CompiledStateGraph[
             ConversationState, TurnContext, ConversationState, ConversationState
         ],
-        writer: SummaryWriting,
-        budget: PromptBudget,
-        locks: ThreadLocks,
+        summary_writer: SummaryWriting,
+        prompt_budget: PromptBudget,
+        thread_locks: ThreadLocks,
         keep_turns: int,
         above: int,
     ) -> None:
         self._graph = graph
-        self._writer = writer
-        self._budget = budget
-        self._locks = locks
+        self._summary_writer = summary_writer
+        self._prompt_budget = prompt_budget
+        self._thread_locks = thread_locks
         self._keep_turns = keep_turns
         self._above = above
 
@@ -64,7 +64,7 @@ class ThreadSummarizer:
         graph: CompiledStateGraph[
             ConversationState, TurnContext, ConversationState, ConversationState
         ],
-        locks: ThreadLocks,
+        thread_locks: ThreadLocks,
     ) -> ThreadSummarizer | None:
         """The summarizer of the app, or `None` while `CHAT_QUERY_REWRITE` is off: nothing reads a summary then, so none is written."""
         if not settings.chat_query_rewrite:
@@ -73,7 +73,7 @@ class ThreadSummarizer:
             graph,
             SummaryWriter.from_settings(settings),
             PromptBudget.from_settings(settings),
-            locks,
+            thread_locks,
             settings.chat_rewrite_history_turns,
             settings.chat_summary_above,
         )
@@ -114,19 +114,21 @@ class ThreadSummarizer:
             return
         taken = PromptBudget.take_oldest(
             turns,
-            self._budget.summary_allowance(SummaryWriter.INSTRUCTIONS, old_summary),
+            self._prompt_budget.summary_allowance(
+                SummaryWriter.INSTRUCTIONS, old_summary
+            ),
             ANSWER_LIMIT,
         )
         if taken == 0:
             logger.warning("summary: the oldest turn does not fit one summary call")
             return
         try:
-            summary = await self._writer.write(old_summary, turns[:taken])
+            summary = await self._summary_writer.write(old_summary, turns[:taken])
         except SummaryUnavailable:
             # Logged by the writer; the turn is done and the history is trimmed by budget meanwhile.
             return
         batch = [message for pair in older[:taken] for message in pair]
-        async with self._locks.hold(thread_id):
+        async with self._thread_locks.hold(thread_id):
             now = (await self._graph.aget_state(config)).values
             present = {m.id for m in now.get("messages", [])}
             if (

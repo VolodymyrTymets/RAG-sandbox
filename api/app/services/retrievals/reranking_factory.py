@@ -19,7 +19,7 @@ class RerankingFactory:
         *,
         mmr_lambda: float | None,
         mmr_candidates: int,
-        embeddings: ChunkEmbeddingsReading,
+        chunk_embeddings_reader: ChunkEmbeddingsReading,
     ) -> Reranking:
         """MMR with a lambda, else the cross-encoder, which with no reranker returns the pool as it is."""
         if mmr_lambda is None:
@@ -27,4 +27,4 @@ class RerankingFactory:
         # `Settings` refuses the pair from the environment; a service built by hand must not drop one of them silently.
         if reranker is not None:
             raise ValueError("only one of a reranker and MMR can be given")
-        return MmrReranking(embeddings, mmr_lambda, mmr_candidates)
+        return MmrReranking(chunk_embeddings_reader, mmr_lambda, mmr_candidates)

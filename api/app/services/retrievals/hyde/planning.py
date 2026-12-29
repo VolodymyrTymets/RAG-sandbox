@@ -15,20 +15,20 @@ from app.services.retrievals.strategies import FirstStageSearch, QueryVector
 class HydePlanning(FusedPlanning):
     def __init__(
         self,
-        generator: PassageGenerating,
+        passage_generator: PassageGenerating,
         embed: Callable[[str], Awaitable[list[float]]],
-        ranking: FirstStageSearch,
+        first_stage_search: FirstStageSearch,
         rrf_k: int,
     ) -> None:
-        super().__init__(ranking, rrf_k)
-        self._generator = generator
+        super().__init__(first_stage_search, rrf_k)
+        self._passage_generator = passage_generator
         # The service's own embedding of a query, so the passage is embedded, checked and mapped to a 503 like the question.
         self._embed = embed
 
     async def queries(self, question: str) -> list[QueryVector]:
         """The passage that answers `question`, with its embedding. Runs before any database session opens."""
         try:
-            passage = await self._generator.generate(question)
+            passage = await self._passage_generator.generate(question)
         except PassageUnavailable as error:
             raise ServiceUnavailableError from error
         return [QueryVector(passage, await self._embed(passage))]

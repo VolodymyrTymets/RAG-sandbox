@@ -50,14 +50,14 @@ class RunSettingsBuilder:
                 "context_num_ctx": NUM_CTX,
                 "context_num_predict": NUM_PREDICT,
             }
-        if service.expander is not None:
+        if service.query_expander is not None:
             values |= {
                 "multi_query": True,
-                "multi_query_variants": service.expander.variants,
+                "multi_query_variants": service.query_expander.variants,
             }
-        if service.hyde is not None:
+        if service.passage_generator is not None:
             values["hyde"] = True
-        if service.self_query is not None:
+        if service.section_extractor is not None:
             values["self_query"] = True
         if service.graph_rag is not None:
             # The chunks the extraction left out are read from the build, which the service does not know: `build` adds `graph_failed_chunks`.
@@ -158,11 +158,11 @@ class RunSettingsBuilder:
             parts.append("small-to-big")
         if service.contextual:
             parts.append(f"contextual (prompt {PROMPT_VERSION})")
-        if service.expander is not None:
-            parts.append(f"multi-query of {service.expander.variants} variants")
-        if service.hyde is not None:
+        if service.query_expander is not None:
+            parts.append(f"multi-query of {service.query_expander.variants} variants")
+        if service.passage_generator is not None:
             parts.append("HyDE")
-        if service.self_query is not None:
+        if service.section_extractor is not None:
             parts.append("self-query")
         if service.graph_rag is not None:
             parts.append(f"graph (prompt {GRAPH_PROMPT})")

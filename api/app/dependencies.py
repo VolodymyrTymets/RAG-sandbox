@@ -107,11 +107,11 @@ def get_retrieval_service(
         # Built once at startup (app/main.py), never per request: it owns a connection pool.
         request.app.state.reranker,
         # Built once at startup (app/main.py), None while RETRIEVAL_MULTI_QUERY is off.
-        expander=request.app.state.query_expander,
+        query_expander=request.app.state.query_expander,
         # Built once at startup (app/main.py), None while RETRIEVAL_HYDE is off.
-        hyde=request.app.state.hypothetical_passage,
+        passage_generator=request.app.state.hypothetical_passage,
         # Built once at startup (app/main.py), None while RETRIEVAL_SELF_QUERY is off.
-        self_query=request.app.state.section_extractor,
+        section_extractor=request.app.state.section_extractor,
         # Built once at startup (app/main.py), None while RETRIEVAL_GRAPH is off.
         graph_rag=request.app.state.graph_rag,
     )

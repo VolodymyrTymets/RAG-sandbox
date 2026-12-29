@@ -205,7 +205,7 @@ def rewriting_service(rewriter: FakeQueryRewriter) -> ChatService:
         FakeModel([]),
         top_k=3,
         max_distance=0.5,
-        rewriter=rewriter,
+        query_rewriter=rewriter,
     )
 
 

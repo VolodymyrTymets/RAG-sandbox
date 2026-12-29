@@ -19,22 +19,22 @@ from app.services.retrievals.strategies import FirstStageSearch, QueryVector
 class MultiQueryPlanning(FusedPlanning):
     def __init__(
         self,
-        expander: QueryExpanding | None,
+        query_expander: QueryExpanding | None,
         embed: Callable[[str], Awaitable[list[float]]],
-        ranking: FirstStageSearch,
+        first_stage_search: FirstStageSearch,
         rrf_k: int,
     ) -> None:
-        self._expander = expander
+        self._query_expander = query_expander
         # The service's own embedding of a query, so a wording is embedded, checked and mapped to a 503 like the question.
         self._embed = embed
-        super().__init__(ranking, rrf_k)
+        super().__init__(first_stage_search, rrf_k)
 
     async def queries(self, question: str) -> list[QueryVector]:
         """The rewordings of `question` with their embeddings; none when multi-query is off. Runs before any database session opens."""
-        if self._expander is None:
+        if self._query_expander is None:
             return []
         try:
-            wordings = await self._expander.expand(question)
+            wordings = await self._query_expander.expand(question)
         except QueryExpansionUnavailable as error:
             raise ServiceUnavailableError from error
         return [

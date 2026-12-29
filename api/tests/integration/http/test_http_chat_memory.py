@@ -76,7 +76,9 @@ def make_app(
         app.dependency_overrides[get_memory_recall] = lambda: recall
     app.dependency_overrides[get_chat_history_service] = lambda: history
     app.dependency_overrides[get_chat_history_turns_service] = lambda: history
-    chat = ChatService(retriever, model, top_k=5, max_distance=0.55, rewriter=rewriter)
+    chat = ChatService(
+        retriever, model, top_k=5, max_distance=0.55, query_rewriter=rewriter
+    )
     app.dependency_overrides[get_chat_service] = lambda: chat
     return app
 

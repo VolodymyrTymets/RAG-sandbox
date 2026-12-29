@@ -337,9 +337,9 @@ def retrieval_service(
         create_session_factory(engine),
         create_embeddings(ingested_settings),
         reranker,
-        expander=query_expander,
-        hyde=hypothetical_passage,
-        self_query=section_extractor,
+        query_expander=query_expander,
+        passage_generator=hypothetical_passage,
+        section_extractor=section_extractor,
         graph_rag=graph_rag,
     )
 

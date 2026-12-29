@@ -83,7 +83,9 @@ def context(
     reformulator: FakeReformulator | None = None,
     rewriter: FakeQueryRewriter | None = None,
 ) -> TurnContext:
-    chat = ChatService(retriever, model, top_k=3, max_distance=0.5, rewriter=rewriter)
+    chat = ChatService(
+        retriever, model, top_k=3, max_distance=0.5, query_rewriter=rewriter
+    )
     return TurnContext(chat, grader, reformulator or FakeReformulator([OTHER]))
 
 

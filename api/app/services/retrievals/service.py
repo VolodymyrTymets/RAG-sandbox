@@ -32,8 +32,12 @@ from app.services.retrievals.multi_query.query_expander import QueryExpanding
 from app.services.retrievals.planning import PlanningFactory
 from app.services.retrievals.reranking.cross_encoder import CrossEncoderReranking
 from app.services.retrievals.reranking_factory import RerankingFactory
-from app.services.retrievals.self_query.extractor import SectionExtracting
-from app.services.retrievals.self_query.sections_extractor import SectionsExtractor
+from app.services.retrievals.self_query.extractor import (
+    SectionExtracting,
+)
+from app.services.retrievals.self_query.sections_extractor import (
+    SectionsExtractor,
+)
 from app.services.retrievals.strategies import (
     FirstStageSearch,
     QueryPlanning,
@@ -60,9 +64,9 @@ class RetrievalService:
         candidates: int = 20,
         reranker: Reranker | None = None,
         rerank_candidates: int = 20,
-        expander: QueryExpanding | None = None,
-        hyde: PassageGenerating | None = None,
-        self_query: SectionExtracting | None = None,
+        query_expander: QueryExpanding | None = None,
+        passage_generator: PassageGenerating | None = None,
+        section_extractor: SectionExtracting | None = None,
         mmr_lambda: float | None = None,
         mmr_candidates: int = 20,
         small_to_big: bool = False,
@@ -96,25 +100,25 @@ class RetrievalService:
             rerank_candidates,
             mmr_lambda=mmr_lambda,
             mmr_candidates=mmr_candidates,
-            embeddings=ChunkEmbeddingsReader(session_factory),
+            chunk_embeddings_reader=ChunkEmbeddingsReader(session_factory),
         )
         # `RETRIEVAL_MULTI_QUERY` (ADR-137). No expander is the baseline: the question is embedded and ranked once.
-        self._expander = expander
+        self._query_expander = query_expander
         # `RETRIEVAL_HYDE` (ADR-142). No generator is the baseline too: no passage is asked for.
-        self._hyde = hyde
+        self._passage_generator = passage_generator
         # `RETRIEVAL_SELF_QUERY` (ADR-143). No extractor is the baseline too: no section is read and none is asked for.
-        self._self_query = self_query
+        self._section_extractor = section_extractor
         # `RETRIEVAL_GRAPH` (ADR-149). No graph is the baseline too: Neo4j is not touched and no entity is asked for.
         self._graph_rag = graph_rag
         # Always built; with no expander, generator, extractor or graph it plans no query and never calls anything.
         self._planning: QueryPlanning = PlanningFactory.create(
-            expander,
-            hyde,
+            query_expander,
+            passage_generator,
             self._embed_query,
             self._first_stage,
             rrf_k,
-            extractor=self_query,
-            sections=SectionsExtractor(session_factory),
+            section_extractor=section_extractor,
+            sections_reader=SectionsExtractor(session_factory),
             graph_rag=graph_rag,
         )
 
@@ -125,9 +129,9 @@ class RetrievalService:
         session_factory: async_sessionmaker[AsyncSession],
         embeddings: Embeddings,
         reranker: Reranker | None,
-        expander: QueryExpanding | None = None,
-        hyde: PassageGenerating | None = None,
-        self_query: SectionExtracting | None = None,
+        query_expander: QueryExpanding | None = None,
+        passage_generator: PassageGenerating | None = None,
+        section_extractor: SectionExtracting | None = None,
         graph_rag: GraphRag | None = None,
     ) -> Self:
         """The one place that turns the retrieval settings into a service, for the app and for the eval (ADR-136).
@@ -139,15 +143,15 @@ class RetrievalService:
             raise RuntimeError(
                 "RETRIEVAL_RERANK and the reranker disagree: a run would not measure what its settings say"
             )
-        if settings.retrieval_multi_query != (expander is not None):
+        if settings.retrieval_multi_query != (query_expander is not None):
             raise RuntimeError(
                 "RETRIEVAL_MULTI_QUERY and the expander disagree: a run would not measure what its settings say"
             )
-        if settings.retrieval_hyde != (hyde is not None):
+        if settings.retrieval_hyde != (passage_generator is not None):
             raise RuntimeError(
                 "RETRIEVAL_HYDE and the passage generator disagree: a run would not measure what its settings say"
             )
-        if settings.retrieval_self_query != (self_query is not None):
+        if settings.retrieval_self_query != (section_extractor is not None):
             raise RuntimeError(
                 "RETRIEVAL_SELF_QUERY and the section extractor disagree: a run would not measure what its settings say"
             )
@@ -164,9 +168,9 @@ class RetrievalService:
             candidates=settings.retrieval_candidates,
             reranker=reranker,
             rerank_candidates=settings.retrieval_rerank_candidates,
-            expander=expander,
-            hyde=hyde,
-            self_query=self_query,
+            query_expander=query_expander,
+            passage_generator=passage_generator,
+            section_extractor=section_extractor,
             mmr_lambda=settings.retrieval_mmr_lambda
             if settings.retrieval_mmr
             else None,
@@ -221,16 +225,16 @@ class RetrievalService:
         return self._contextual
 
     @property
-    def expander(self) -> QueryExpanding | None:
-        return self._expander
+    def query_expander(self) -> QueryExpanding | None:
+        return self._query_expander
 
     @property
-    def hyde(self) -> PassageGenerating | None:
-        return self._hyde
+    def passage_generator(self) -> PassageGenerating | None:
+        return self._passage_generator
 
     @property
-    def self_query(self) -> SectionExtracting | None:
-        return self._self_query
+    def section_extractor(self) -> SectionExtracting | None:
+        return self._section_extractor
 
     @property
     def graph_rag(self) -> GraphRag | None:

@@ -62,7 +62,7 @@ class RagNodes:
             "search_query": standalone,
             "tried": [standalone],
             "attempts": 0,
-            "max_retries": context.grader.max_retries,
+            "max_retries": context.chunk_grader.max_retries,
             "repeat": False,
         }
 
@@ -81,7 +81,7 @@ class RagNodes:
         if runtime.context.stop.is_set():
             return {"accepted": False, "abandoned": True}
         try:
-            accepted = await runtime.context.grader.grade(
+            accepted = await runtime.context.chunk_grader.grade(
                 state["standalone"], state["chunks"]
             )
         except ChunkGradeUnavailable as error:
@@ -93,7 +93,7 @@ class RagNodes:
         if runtime.context.stop.is_set():
             return {"abandoned": True, "repeat": True}
         try:
-            query = await runtime.context.reformulator.reformulate(
+            query = await runtime.context.query_reformulator.reformulate(
                 state["standalone"], state["tried"]
             )
         except QueryReformulationUnavailable as error:

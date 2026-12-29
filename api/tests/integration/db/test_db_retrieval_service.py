@@ -758,7 +758,7 @@ def multi_query_service(
         mode="hybrid" if mode == "hybrid" else "vector",
         reranker=reranker,
         rerank_candidates=rerank_candidates,
-        expander=expander,
+        query_expander=expander,
     )
 
 
@@ -969,7 +969,7 @@ def hyde_service(
         mode="hybrid" if mode == "hybrid" else "vector",
         reranker=reranker,
         rerank_candidates=rerank_candidates,
-        hyde=generator,
+        passage_generator=generator,
     )
 
 
@@ -1146,7 +1146,7 @@ def self_query_service(
         mode=mode,
         reranker=reranker,
         rerank_candidates=2,
-        self_query=extractor,
+        section_extractor=extractor,
     )
 
 
@@ -1248,7 +1248,7 @@ async def test_self_query_embeds_the_question_once(
         unseeded_session_factory,
         embeddings,
         DIMENSION,
-        self_query=FakeSectionExtractor("inside"),
+        section_extractor=FakeSectionExtractor("inside"),
     ).search(QUESTION, 2)
 
     assert embeddings.calls == [QUESTION]

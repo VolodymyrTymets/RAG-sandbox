@@ -75,7 +75,7 @@ class TurnSummary:
 class TurnConsumerService:
     def __init__(
         self,
-        consumer: EventConsumer,
+        event_consumer: EventConsumer,
         turn_reader: TurnReading,
         memory_recall: MemoryRecalling,
         memory_extractor: MemoryExtracting,
@@ -85,7 +85,7 @@ class TurnConsumerService:
         chat_tracer: ChatTracer | None = None,
     ) -> None:
         self._chat_tracer: ChatTracer = chat_tracer or NoopTracer()
-        self._consumer = consumer
+        self._event_consumer = event_consumer
         self._turn_reader = turn_reader
         self._memory_recall = memory_recall
         self._memory_extractor = memory_extractor
@@ -99,7 +99,7 @@ class TurnConsumerService:
         """
         handled = remembered = skipped = 0
         while not stop.is_set():
-            event = await self._consumer.poll(self._poll_seconds)
+            event = await self._event_consumer.poll(self._poll_seconds)
             if event is None:
                 continue
             outcome = await self._handle(event)
@@ -110,7 +110,7 @@ class TurnConsumerService:
                 remembered += outcome
             # Committed after the event is handled, so a crash in between reads it again. A skipped event is committed too: one bad turn must not
             # block the partition.
-            await self._consumer.commit(event)
+            await self._event_consumer.commit(event)
         return TurnSummary(handled, remembered, skipped)
 
     async def _guarded[T](self, step: Callable[[], Awaitable[T]]) -> T:
