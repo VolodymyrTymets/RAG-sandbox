@@ -158,6 +158,9 @@ export function ChatView({ userName, initialChats, initialChat, missing }: Props
             </Link>
           ))}
         </nav>
+        <Link href="/memories" prefetch={false} className="px-2.5 text-sm text-[#8a94a3]">
+          What the chat remembers
+        </Link>
         <form action={signOut} className="flex items-center gap-2.5 border-t border-[#2a323d] px-2.5 pt-3">
           <span className="truncate text-sm">{userName}</span>
           <button type="submit" className="ml-auto shrink-0 text-[13px] text-[#8a94a3]">

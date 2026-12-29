@@ -132,6 +132,8 @@ docker compose --profile tracing rm -sf langfuse-web langfuse-worker langfuse-db
 docker volume rm <project>_langfuse_pgdata <project>_langfuse_clickhousedata <project>_langfuse_clickhouselogs <project>_langfuse_redisdata <project>_langfuse_miniodata
 ```
 
+**Memories in traces (RAG-6.13, ADR-151):** a `chat` trace of a user who has memories also has a `recall` step (the memories found, their keys and text, and `duration_ms` in its metadata; it sits under `chat`, not inside `retrieval`, because the rewrite runs before the trace starts, ADR-139). The `memory` service writes one `memory-extract` trace per turn: its input is the question, its `write` step shows the memories the extractor was shown, the operations it proposed and how many the writer applied or dropped; a turn that ended without a plan has level ERROR and a `note`. The `memory` service needs the same three `LANGFUSE_*` settings (it reads `api/.env.development`); with none, nothing is traced. This text is a third copy of what the user said: delete the traces with the data above.
+
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | No trace, and the API logs `Failed to export spans` | Langfuse is stopped, or `LANGFUSE_BASE_URL` says `localhost` inside the container | start the services; use `http://langfuse-web:3000`, then `docker compose up -d api` |

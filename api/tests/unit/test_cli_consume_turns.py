@@ -4,6 +4,7 @@ import pytest
 from utils.events import FakeEventConsumer, FakeEventPublisher
 from utils.memory_recall import FakeMemoryRecall
 from utils.memory_store import new_store
+from utils.tracing import FakeTracer
 
 from app.cli import consume_turns, main
 from app.cli.consume_turns import run_turn_consumer
@@ -45,7 +46,9 @@ class Extractor:
         return MemoryPlan(ops=[MemoryOp(action="add", text="The user uses NestJS 11.")])
 
 
-async def run(fake: FakeEventConsumer, extractor: Extractor) -> int:
+async def run(
+    fake: FakeEventConsumer, extractor: Extractor, tracer: FakeTracer | None = None
+) -> int:
     return await run_turn_consumer(
         fake,
         Turns(),
@@ -54,6 +57,7 @@ async def run(fake: FakeEventConsumer, extractor: Extractor) -> int:
         MemoryWriter(new_store(), 100, 300),
         fake.stop,
         0,
+        tracer,
     )
 
 
@@ -142,3 +146,11 @@ def test_a_wrong_combination_is_a_usage_error(argv: list[str]) -> None:
         main(argv)
 
     assert raised.value.code == 2
+
+
+async def test_the_tracer_it_is_given_traces_each_turn() -> None:
+    tracer = FakeTracer()
+
+    await run(FakeEventConsumer([event_of()]), Extractor(), tracer)
+
+    assert [trace.outcome for trace in tracer.memory_traces] == ["ok"]

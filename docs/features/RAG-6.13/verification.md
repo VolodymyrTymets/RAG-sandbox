@@ -136,3 +136,33 @@ Blocking: one text the embedding model always refuses would have looped the cons
 Gates after the fixes: ruff, format and mypy clean; `pytest -m "not e2e and not redis"` 2811 passed before the OpenAPI file was regenerated for the key pattern, and the two OpenAPI tests pass after it. Real service rebuilt and run again: a seeded turn gave "1 memories added" (and the memory in `store`), an event with `seq` 9223372036854775808 was logged as invalid, skipped and committed. The test memory and chat were removed or flagged afterwards.
 
 Not run: the real refusal path of the embedding model (a text bge-m3 answers with an error); it is covered with fakes only.
+
+## R6: the client page (PR B)
+Read first: `client/AGENTS.md` and the Next docs "Mutating Data" and `revalidatePath` in `client/node_modules/next/dist/docs/` (a Server Function is reachable by a direct POST, so it checks the session itself; forms in a Server Component work without JavaScript).
+
+Gates: `pnpm --dir client lint` clean, `pnpm --dir client exec tsc --noEmit` clean, `pnpm --dir client test` 89 passed (`lib/memories.test.ts` is new: parsing, refusals, the key check, the UTC date), `pnpm --dir client build` succeeds and lists `/memories`.
+
+**Executed** (`next dev` on port 3100 against the real API on 3001, two seeded accounts, script `check_page.py` in the scratchpad; the page was fetched and its form posted as a browser without JavaScript does):
+
+| Request | Result |
+|---------|--------|
+| `GET /memories`, no cookies | 307 to `/sign-in` |
+| `GET /memories` with the access cookie, two memories seeded | 200, both listed; a memory holding `<b>bold</b> & [link](http://x.example)` is shown as that text (escaped in the HTML, no `<b>`) |
+| the form's own action (`$ACTION_ID_...` and `key`) posted | 200; the page then lists one memory, and the API lists one (the deleted key is gone) |
+| `GET /memories` with only a refresh cookie | 200, `Set-Cookie` for `rag_access` and `rag_refresh` (the proxy renewed the session) |
+| `GET /memories` with a garbage access cookie | the page streams a redirect to `/session/expired`, as the chat page does |
+| the action posted with no cookie | 303 redirect, nothing deleted |
+
+The two rows seeded by the script were deleted through the API route afterwards.
+
+**Not verified here:** the look of the page, the empty state and the delete button in a browser. The browser tool is not in `docs/AGENT_TOOLING.md` (G1) and the page shows recorded user data, so the maintainer opens `/memories` and attaches screenshots: the list, a delete, the empty state and the failure notice.
+
+## R7: recall and remember in Langfuse (PR B)
+Gates (from the repo root): `ruff check .` passed, `ruff format` left 495 files unchanged, `mypy` no issues in 491 files, `pytest -m "not e2e and not redis"` 2824 passed (before the last lint fix; the five affected files were rerun after it: 65 passed). New tests: `tests/unit/test_turn_trace.py` (recall held until the trace starts; none means a trace as before, AC3), four in `test_tracing.py` (the `recall` span, the `memory-extract` and `write` spans, an early end with a note, the no-op tracer) and four in `test_turn_consumer.py` (a handled turn, a garbled turn, a dead model, an invalid event not traced). Existing test fakes gained the new report (`FakeTrace`, the two observers of `test_graph.py`).
+
+**Executed:** the real `TraceObserver` and `LangfuseTracer` with the SDK's in-memory exporter (scratchpad `run_trace.py`), a recall reported, a 50 ms wait standing for the rewrite, then the first search. Spans: `chat`, `retrieval` (started after the wait, so its time still excludes the rewrite), `recall` (child of `chat`, output the memory, `duration_ms` 123 in its metadata).
+
+**Not verified:** the two traces in the Langfuse UI against a real chat and a real `memory` turn (needs the tracing profile, about 3 GiB, beside the stack): the maintainer reads one `chat` trace with a `recall` step and one `memory-extract` trace and attaches screenshots. The `recall` span is a child of `chat` that starts when the trace starts; the SDK cannot back-date it, so its real time is in `duration_ms`.
+
+### Self-review of PR B
+The reviewer found 0 blocking and 3 should-fix, all fixed: the delete action now redirects to `/memories` after success (an old failure notice no longer sticks) and keeps the session when only a refresh cookie is left (ADR-126); two graph tests and one CLI test now cover the `recalled` report and the tracer handed to the consumer. Nits fixed: a strict key pattern (no `..`), `Object.hasOwn` for notices, a note on a trace ended by a dead service, and the comments. Gates after the fixes: ruff, format and mypy clean; `pytest -m "not e2e and not redis"` 2827 passed; client lint and `tsc` clean, 89 client tests passed. The action's fail-then-retry path was not run in a browser (Not verified; part of the maintainer's screenshots).

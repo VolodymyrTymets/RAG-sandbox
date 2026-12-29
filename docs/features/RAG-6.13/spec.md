@@ -17,11 +17,11 @@ Goal 1 (learn RAG): the second half of the memory chapter of the guide (section 
 - [x] AC3 Given no memory for the account, the whole turn (prompt, search, stored turn, trace shape) is as before 6.13, so run 0 and the eval are unchanged.
 - [x] AC12 A recalled memory's text is written to no checkpoint table, so deleting a memory removes it everywhere but Langfuse.
 - [x] AC4 Given two accounts, recall, the list route and the delete route never return or touch the other's memories (tested with real Postgres).
-- [ ] AC5 (the routes are done in PR A; the page is PR B) `GET /api/v1/memories` lists the signed-in account's memories; `DELETE /api/v1/memories/{key}` removes one (404 for another account's key); the client page `/memories` shows them and deletes one.
+- [x] AC5 (the routes are done in PR A; the page is PR B) `GET /api/v1/memories` lists the signed-in account's memories; `DELETE /api/v1/memories/{key}` removes one (404 for another account's key); the client page `/memories` shows them and deletes one.
 - [x] AC6 The extractor sees the turn and the existing memories nearest to it (at most 10, inside `num_ctx`) and returns add, update or delete operations; an operation naming a key the account does not hold is dropped and logged, never applied.
 - [x] AC7 A turn that fails to store or whose client left sends no event; the send runs in the background, so a dead or slow Kafka neither delays `done` nor fails the turn nor stops the app booting (logged by error class).
 - [x] AC8 `done` does not wait for the extractor; the extractor is a separate process (`memory` service) and a dead Ollama or Postgres leaves the event uncommitted.
-- [ ] AC9 (PR B) Recall and remember each appear in Langfuse (recall inside the chat trace, remember as its own trace) with the memories found or written; with tracing off nothing changes.
+- [x] AC9 (PR B) Recall and remember each appear in Langfuse (recall inside the chat trace, remember as its own trace) with the memories found or written; with tracing off nothing changes.
 - [x] AC10 The store tables are made by the one-off `migrate` step (`--setup-memory-store`), never by the app (ADR-147); Alembic ignores them.
 - [ ] AC11 (not met as written: ADR-151 accepts the health residual risk) No instruction, secret or sensitive personal data is written (prompt rule plus a check of the extractor on a hand-written set); the stored text is a short fact, at most 300 characters.
 
