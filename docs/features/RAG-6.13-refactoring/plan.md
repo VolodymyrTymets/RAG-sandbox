@@ -6,8 +6,8 @@ Needs your sign-off before any code (F4): I will not start until you say so.
 
 Approved-by: Volodymyr · 2026-12-29
 
-## 1. Rename ChatHistoryTurnsService to ChatHistoryTurnsService
-- File `api/app/services/chat/chat_history/chat_history_turns_service.py` becomes `chat_history_turns_service.py`.
+## 1. Rename ChatTurnsService to ChatHistoryTurnsService
+- File `api/app/services/chat/chat_history/chat_turns_service.py` becomes `chat_history_turns_service.py`.
 - Update about 12 files that mention it: `dependencies.py`, `routers/chat.py`, `cli/consume_turns.py`, `chat_history_service.py`, `chat_memory.py`, `tests/utils/chat.py`, the unit and integration tests.
 - Update docs: ARCHITECTURE, DOMAIN_GLOSSARY, `api-conventions.md`, `api-project-structure.md`, ADR-150.
 - Do not rewrite ADR text beyond the name. Add a short "renamed in RAG-6.13-refactoring" note instead.
@@ -35,7 +35,7 @@ Approved-by: Volodymyr · 2026-12-29
 
 ## Verification
 - `ruff check`, `ruff format --check`, `mypy`, `pytest -m "not e2e and not redis"` all pass.
-- Grep shows no `ChatHistoryTurnsService` left, and that `api/openapi.json` is unchanged.
+- Grep shows no `ChatTurnsService` left, and that `api/openapi.json` is unchanged.
 - No behaviour change, so no new tests; the existing ones prove the rename.
 
 ## Out of scope

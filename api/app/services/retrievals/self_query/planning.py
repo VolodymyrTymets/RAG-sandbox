@@ -28,9 +28,9 @@ class SelfQueryPlanning(FusedPlanning):
 
     async def queries(self, question: str) -> list[QueryVector]:
         """`question` with the section it points to, or nothing. Runs before the search's database session opens."""
-        sections_reader = await self._sections_reader.extract()
+        sections = await self._sections_reader.extract()
         try:
-            section = await self._section_extractor.extract(question, sections_reader)
+            section = await self._section_extractor.extract(question, sections)
         except SectionExtractionUnavailable as error:
             raise ServiceUnavailableError from error
         if section is None:

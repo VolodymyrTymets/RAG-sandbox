@@ -55,7 +55,7 @@ def kafka_consumer(settings: Settings) -> EventConsumer:
 
 
 async def run_turn_consumer(
-    events: EventConsumer,
+    event_consumer: EventConsumer,
     turn_reader: TurnReading,
     memory_recall: MemoryRecalling,
     memory_extractor: MemoryExtracting,
@@ -66,7 +66,7 @@ async def run_turn_consumer(
 ) -> int:
     """Handle each `chat.turn.completed` event until `stop` is set. Returns the exit status; an error is one line naming its class."""
     service = TurnConsumerService(
-        events,
+        event_consumer,
         turn_reader,
         memory_recall,
         memory_extractor,
@@ -86,7 +86,7 @@ async def run_turn_consumer(
         sys.stderr.write(f"{type(error).__name__}: {error}\n")
         return 1
     finally:
-        await events.close()
+        await event_consumer.close()
     sys.stdout.write(
         f"consumed {summary.events} events, {summary.remembered} memory operations, {summary.skipped} skipped\n"
     )
@@ -103,7 +103,7 @@ async def consume_until_stopped(
         raise MissingDatabaseError("DATABASE_URL is not set")
     await pool.open(wait=False)
     store = open_memory_store(pool, settings)
-    events = consumer_factory(settings)
+    event_consumer = consumer_factory(settings)
     # A no-op unless LANGFUSE_* is set (ADR-132); its traces hold what the user said, as the chat's do.
     chat_tracer = create_tracer(settings)
     stop = asyncio.Event()
@@ -113,7 +113,7 @@ async def consume_until_stopped(
         loop.add_signal_handler(sig, stop.set)
     try:
         return await run_turn_consumer(
-            events,
+            event_consumer,
             ChatHistoryTurnsService(create_session_factory(engine)),
             MemoryRecall(
                 store, settings.memory_extract_context, settings.memory_text_limit

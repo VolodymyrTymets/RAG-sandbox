@@ -32,12 +32,8 @@ from app.services.retrievals.multi_query.query_expander import QueryExpanding
 from app.services.retrievals.planning import PlanningFactory
 from app.services.retrievals.reranking.cross_encoder import CrossEncoderReranking
 from app.services.retrievals.reranking_factory import RerankingFactory
-from app.services.retrievals.self_query.extractor import (
-    SectionExtracting,
-)
-from app.services.retrievals.self_query.sections_extractor import (
-    SectionsExtractor,
-)
+from app.services.retrievals.self_query.extractor import SectionExtracting
+from app.services.retrievals.self_query.sections_extractor import SectionsExtractor
 from app.services.retrievals.strategies import (
     FirstStageSearch,
     QueryPlanning,

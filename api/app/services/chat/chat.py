@@ -44,7 +44,7 @@ class ChatService:
         top_k: int,
         max_distance: float,
         query_rewriter: QueryRewriting | None = None,
-        budget: PromptBudget | None = None,
+        prompt_budget: PromptBudget | None = None,
     ) -> None:
         self._retriever = retriever
         self._model = model
@@ -55,7 +55,7 @@ class ChatService:
             query_rewriter if query_rewriter is not None else QueryRewriter(None, 0)
         )
         # RAG-6.12: only checks the answering prompt against `num_ctx`; it never changes it (P3, P2).
-        self._budget = budget
+        self._prompt_budget = prompt_budget
 
     @property
     def history_turns(self) -> int:
@@ -126,8 +126,8 @@ class ChatService:
             yield NOT_FOUND_TEXT
             return
         messages = self.prompt(question, chunks)
-        if self._budget is not None:
-            self._budget.check_answer(messages)
+        if self._prompt_budget is not None:
+            self._prompt_budget.check_answer(messages)
         stream = self._model.astream(messages)
         answered = False
         try:

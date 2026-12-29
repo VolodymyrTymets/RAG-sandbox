@@ -265,7 +265,7 @@ BUDGET = PromptBudget(
 
 def budgeted(model: FakeModel, budget: PromptBudget | None) -> ChatService:
     return ChatService(
-        FakeRetriever([CHUNK]), model, top_k=3, max_distance=0.5, budget=budget
+        FakeRetriever([CHUNK]), model, top_k=3, max_distance=0.5, prompt_budget=budget
     )
 
 
