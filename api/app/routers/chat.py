@@ -126,7 +126,7 @@ async def chat_turn(
     turns: Annotated[ChatHistoryTurnsService, Depends(get_chat_history_turns_service)],
     observer: Annotated[TraceObserver, Depends(get_trace_observer)],
     locks: Annotated[ThreadLocks, Depends(get_thread_locks)],
-    recall: Annotated[MemoryRecalling, Depends(get_memory_recall)],
+    memory_recall: Annotated[MemoryRecalling, Depends(get_memory_recall)],
 ) -> AsyncIterator[ChatTurn]:
     """Start the turn graph and wait for its first token, so a failure before it is a 503 and no byte of the stream is sent (ADR-117, ADR-148).
 
@@ -148,7 +148,7 @@ async def chat_turn(
             observer,
             memory,
             account_id=claims.account_id,
-            recall=recall,
+            memory_recall=memory_recall,
         )
         run = GraphBuilder.run(graph, body.question, [], context, thread_id)
         try:
@@ -196,7 +196,7 @@ async def stream_chat(
     turns: Annotated[ChatHistoryTurnsService, Depends(get_chat_history_turns_service)],
     summarizer: Annotated[ThreadSummarizer | None, Depends(get_summarizer)],
     summary_tasks: Annotated[SummaryTasks, Depends(get_summary_tasks)],
-    publisher: Annotated[TurnPublisher, Depends(get_turn_publisher)],
+    turn_publisher: Annotated[TurnPublisher, Depends(get_turn_publisher)],
     turn_tasks: Annotated[SummaryTasks, Depends(get_turn_tasks)],
 ) -> AsyncIterable[ServerSentEvent]:
     """Answer a question from the docs. Events: `token` (many), `sources`, `done`; or `token`s and one `error`."""
@@ -252,7 +252,7 @@ async def stream_chat(
         summary_tasks.spawn(summarizer.run(turn.thread_id))
     # RAG-6.13: the memory extractor reads this event. Tracked and never awaited, so `sources`, `done` and the chat's lock do not wait for Kafka.
     turn_tasks.spawn(
-        publisher.publish(
+        turn_publisher.publish(
             ChatTurnCompleted(
                 account_id=turn.account_id,
                 session_id=session_id,

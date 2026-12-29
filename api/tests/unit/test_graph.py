@@ -434,7 +434,7 @@ async def test_the_observer_hears_the_recalled_memories_before_the_search() -> N
     )
     ctx.observer = observer
     ctx.account_id = "acct"
-    ctx.recall = FakeMemoryRecall([memory_of("The user uses Prisma.")])
+    ctx.memory_recall = FakeMemoryRecall([memory_of("The user uses Prisma.")])
 
     await collect(ctx)
 
@@ -448,7 +448,7 @@ async def test_a_turn_that_recalls_nothing_reports_no_recall() -> None:
     )
     ctx.observer = observer
     ctx.account_id = "acct"
-    ctx.recall = FakeMemoryRecall([])
+    ctx.memory_recall = FakeMemoryRecall([])
 
     await collect(ctx)
 

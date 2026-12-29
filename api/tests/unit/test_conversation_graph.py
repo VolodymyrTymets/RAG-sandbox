@@ -51,7 +51,7 @@ def turn_context(
         FakeReformulator([]),
         memory=memory,
         account_id=None if recall is None else ACCOUNT,
-        recall=recall,
+        memory_recall=recall,
     )
 
 

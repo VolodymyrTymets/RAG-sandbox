@@ -113,7 +113,7 @@ class Harness:
             self.extractor,
             MemoryWriter(writer_store or self.store, 100, 300),
             poll_seconds=0,
-            tracer=tracer,
+            chat_tracer=tracer,
         )
 
     async def run(self) -> TurnSummary:

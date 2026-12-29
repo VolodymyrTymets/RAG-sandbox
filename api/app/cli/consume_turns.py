@@ -56,23 +56,23 @@ def kafka_consumer(settings: Settings) -> EventConsumer:
 
 async def run_turn_consumer(
     events: EventConsumer,
-    turns: TurnReading,
-    recall: MemoryRecalling,
-    extractor: MemoryExtracting,
-    writer: MemoryWriter,
+    turn_reader: TurnReading,
+    memory_recall: MemoryRecalling,
+    memory_extractor: MemoryExtracting,
+    memory_writer: MemoryWriter,
     stop: asyncio.Event,
     poll_seconds: float,
-    tracer: ChatTracer | None = None,
+    chat_tracer: ChatTracer | None = None,
 ) -> int:
     """Handle each `chat.turn.completed` event until `stop` is set. Returns the exit status; an error is one line naming its class."""
     service = TurnConsumerService(
         events,
-        turns,
-        recall,
-        extractor,
-        writer,
+        turn_reader,
+        memory_recall,
+        memory_extractor,
+        memory_writer,
         poll_seconds=poll_seconds,
-        tracer=tracer,
+        chat_tracer=chat_tracer,
     )
     try:
         summary = await service.run(stop)
@@ -105,7 +105,7 @@ async def consume_until_stopped(
     store = open_memory_store(pool, settings)
     events = consumer_factory(settings)
     # A no-op unless LANGFUSE_* is set (ADR-132); its traces hold what the user said, as the chat's do.
-    tracer = create_tracer(settings)
+    chat_tracer = create_tracer(settings)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     signals = (signal.SIGTERM, signal.SIGINT)
@@ -124,7 +124,7 @@ async def consume_until_stopped(
             ),
             stop,
             settings.kafka_poll_seconds,
-            tracer,
+            chat_tracer,
         )
     except ServiceUnavailableError:
         # `MemoryRecall` reports a store that does not answer this way; the consumer maps it, so this is only a bug's net.
@@ -133,7 +133,7 @@ async def consume_until_stopped(
     finally:
         for sig in signals:
             loop.remove_signal_handler(sig)
-        await tracer.close()
+        await chat_tracer.close()
         await pool.close()
         await engine.dispose()
 

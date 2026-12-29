@@ -34,13 +34,15 @@ class RagNodes:
         """The user's long-term memories near the question (RAG-6.13), for the rewrite to read; none for a caller with no account."""
         context = runtime.context
         if (
-            context.recall is None
+            context.memory_recall is None
             or context.account_id is None
             or context.stop.is_set()
         ):
             return {"memories": []}
         started = time.perf_counter()
-        memories = await context.recall.recall(context.account_id, state["question"])
+        memories = await context.memory_recall.recall(
+            context.account_id, state["question"]
+        )
         if memories:
             context.observer.recalled(memories, time.perf_counter() - started)
         return {"memories": memories}

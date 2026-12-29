@@ -93,7 +93,7 @@ class Chats:
             FakeReformulator([]),
             memory=ChatMemory(self.history, self.account_id, thread),
             account_id=self.account_id if recall else None,
-            recall=recall,
+            memory_recall=recall,
         )
 
     async def turn(

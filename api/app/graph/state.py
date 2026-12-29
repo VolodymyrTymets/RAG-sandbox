@@ -136,5 +136,5 @@ class TurnContext:
     memory: TurnMemory | None = None
     # RAG-6.13: whose memories the `recall` step reads. `None` for a caller with no account (the eval): no embedding and no store read.
     account_id: str | None = None
-    recall: MemoryRecalling | None = None
+    memory_recall: MemoryRecalling | None = None
     stop: asyncio.Event = field(default_factory=asyncio.Event)
