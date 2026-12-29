@@ -47,6 +47,18 @@ curl -s localhost:3001/api/v1/chat/sessions/<session_id>/messages -H "authorizat
 ```
 Both take `limit` (20 by default, 100 at most) and `offset`; `total` counts all rows.
 
+## Adding a document as an admin (RAG-7.1, ADR-152)
+Needs the stack up, `ingest` rebuilt (`docker compose up -d --build`: an old image skips an event with a `file_id`), Ollama with `bge-m3`, and an admin's token (`TOKEN`, from the sign-in call above with a seeded admin).
+```bash
+curl -s -X POST localhost:3001/api/v1/documents -H "authorization: Bearer $TOKEN" -F 'file=@notes.md'
+```
+- 202 with `sourcePath` (`uploads/notes.md`), `contentHash` and `size`: stored and queued. The chunks come a moment later; `docker compose logs ingest` shows `stored uploads/notes.md: chunks=N` (or `replaced`, `already stored`, `skipped … : <why>`), and `POST /api/v1/search` then finds it.
+- 403 for a client, 401 with no token, 422 for a name that is not a plain `<name>.md` or text that is not UTF-8, 413 over `DOCUMENT_UPLOAD_MAX_SIZE` (1 MiB).
+- 503 means the bytes are stored and the event was not sent (Kafka down): start Kafka and upload the same file again.
+- The same name again replaces the text (the old chunks are soft-deleted, ADR-121). Every signed-in account can search an upload.
+- No route deletes an upload. Removing one by hand (soft-deleting its `File` and `documents` rows) is for good: a soft-deleted document is never revived, so that name is never ingested again and the route still answers 202.
+- An upload has no child chunks, context or graph entities. `RETRIEVAL_SMALL_TO_BIG` or `RETRIEVAL_CONTEXTUAL` on makes search a 503 once an upload is live (both are off and dropped), and `--build-contextual-chunks` stops at the first upload because it reads the corpus folder. Not fixed in 7.1.
+
 ## Searching from the command line
 Same needs as above, except the chat model. With `TOKEN` from the sign-in call above:
 ```bash

@@ -8,12 +8,14 @@
 | Account | `Account` | a person who can sign in | the profile |
 | Profile | `AccountProfile` | name, email and phone of an account | the account |
 | Identity | `AccountIdentity` | password and refresh token hashes of an account | the profile |
-| Admin | `AccountRoleType.ADMIN` | may (later) upload documents | |
+| Admin | `AccountRoleType.ADMIN` | may upload Markdown documents (`POST /api/v1/documents`, RAG-7.1); a client is refused | |
+| Upload (document) | `DocumentUploadService`, `POST /api/v1/documents`, `File` row with mime type `text/markdown` | one Markdown file an admin added: its bytes in one `File` row per name, updated in place when the name is uploaded again, then ingested like a corpus file (ADR-152) | `File` of an image sent to `/files` |
+| Upload source path | `uploads/<name>.md`, `UPLOAD_PREFIX` | the `documents.source_path` of an upload: `uploads/` and a plain `.md` name; the only paths that carry a `file_id` in their event | a corpus path, which is relative to the corpus folder |
 | Client (user) | `AccountRoleType.CLIENT` | a user who asks questions | `client/`, the Next.js app |
-| File | `File` | an uploaded image stored in Postgres | a corpus document |
+| File | `File` | an uploaded image stored in Postgres, or since RAG-7.1 the bytes of an admin's Markdown upload (told apart by name `uploads/…` and mime type `text/markdown`) | a corpus document |
 | Corpus | folder `api/assets/corpus/` | the pinned NestJS docs Markdown that gets ingested: 193 `.md` files fetched by `fetch-corpus.sh` | the `documents` and `chunks` tables, which hold what was ingested from it |
-| Document-added event | `DocumentAdded`, topic `document.added` | the Kafka message that says one corpus file is ready to ingest: its `source_path` and the sha256 `content_hash` of its bytes | a `Document` row, which the consumer writes |
-| Document | `Document` (table `documents`) | one Markdown file of the corpus, identified by its path in the corpus folder and a content hash | `File` |
+| Document-added event | `DocumentAdded`, topic `document.added` | the Kafka message that says one corpus file or admin upload is ready to ingest: its `source_path` and the sha256 `content_hash` of its bytes, and for an upload the `file_id` of the `File` row that holds them (absent for a corpus file) | a `Document` row, which the consumer writes |
+| Document | `Document` (table `documents`) | one Markdown file of the corpus or an admin upload, identified by its path (in the corpus folder, or `uploads/<name>.md`) and a content hash | `File` |
 | Chunk | `Chunk` (table `chunks`); before it is stored, `ChunkDraft` | a piece of a document with its embedding; the heading path is in its `metadata` as `{"headings": [...]}` (outermost first), `chunk_index` counts from 0 in reading order, `parent_id` is always empty: small-to-big keeps its pieces in `chunk_children` (ADR-145). Cut at headings first, then by `CHUNK_SIZE` characters with `CHUNK_OVERLAP` of overlap (ADR-118). When its file changes it is soft-deleted and new chunks take its place (ADR-121) | the database chunk of a file upload |
 | Child chunk | `ChunkChild` (table `chunk_children`), `ChildChunkBuilder` | a piece of about 300 characters of one chunk with its own embedding, matched by small-to-big; counts only while its parent is live (ADR-145) | a chunk, which is what a search returns |
 | Parent (small-to-big) | `ChunkChild.parent_id` | the chunk a child was cut from: today's chunk, unchanged | `Chunk.parent_id`, which is unused |

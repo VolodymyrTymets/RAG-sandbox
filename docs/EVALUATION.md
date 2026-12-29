@@ -182,6 +182,9 @@ Refused in runs 5, 5 repeated and 6: q017, q022, q028. In the three runs of run 
 
 Seven of the eight are how-to questions, and the same eight missed in every run, run 6 included. This is a count, not a diagnosis: no cause has been looked into. They are the misses of run 0 too (the three runs of 5.6 missed the same eight).
 
+## Admin uploads (RAG-7.1, ADR-152)
+Not measured, and no score moves: the eval ingests the corpus folder into its own database and never sees an upload, and `RunSettings` and `scores.json` are unchanged. What an upload does to the scores of the live database is the next ticket, 7.3.
+
 ## Limits to keep in mind
 - One source and one excerpt line per case: a question answered by another chunk of the docs than the labelled one counts as a miss.
 - The eval tests set no score floor (ADR-129). The floor against run 0 is in the unit tests and sees only a run that was committed (ADR-133).
