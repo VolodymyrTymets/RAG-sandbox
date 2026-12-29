@@ -11,13 +11,13 @@ Goal 1 (learn and practise RAG): the whole ingestion flow is reachable from the 
 - **out (explicit):** listing, downloading, deleting or replacing-with-confirmation of uploads (no API route exists); several files per call, drag and drop, progress bar; a "chunks are ready" status (the API answers 202 and has no status route); any other admin screen; non-Markdown formats; per-document visibility; a change to the upload route, its limits or `ingest`; automated tests of pages and Server Actions beyond what `lib/*.test.ts` can reach (ADR-116 says the client has none for them).
 
 ## Acceptance criteria
-- [ ] AC1 Given a signed-in admin, when the chat page loads, then it shows a link to `/upload`; given a client, it does not.
-- [ ] AC2 Given an admin on `/upload`, when it picks a valid `.md` file and sends it, then the page says the file was accepted as `uploads/<name>.md` and will be searchable in a moment, and `docker compose logs ingest` shows it stored.
-- [ ] AC3 Given a client that opens `/upload` or posts to its action directly, then it sees "only for admins" (403 from the API) and nothing is stored.
-- [ ] AC4 Given no session, `/upload` redirects to `/sign-in`; given an expired one, to `/session/expired`.
-- [ ] AC5 Given a bad file (no file, not `.md`, a path or space in the name, blank, over 1 MiB, not UTF-8), then a fixed message, no stack and no file text, and nothing is sent when the page or the action can see it is bad before the call (a file over 2 MB with JavaScript off gets Next's own generic error response, an accepted gap).
-- [ ] AC6 Given the API answers 503 or cannot be reached, then the message says to try again and that a repeat is safe.
-- [ ] AC7 Given `GET /account`, then `roles` lists the account's role values (`"ADMIN"`, `"CLIENT"`, sorted); `api/openapi.json` is regenerated; the API tests, `uv --directory api run ruff check .`, `ruff format --check .`, `mypy`, `pnpm --dir client lint`, `pnpm --dir client exec tsc --noEmit`, `test` and `build` pass.
+- [x] AC1 Given a signed-in admin, when the chat page loads, then it shows a link to `/upload`; given a client, it does not.
+- [x] AC2 Given an admin on `/upload`, when it picks a valid `.md` file and sends it, then the page says the file was accepted as `uploads/<name>.md` and will be searchable in a moment, and `docker compose logs ingest` shows it stored.
+- [x] AC3 Given a client that opens `/upload` or posts to its action directly, then it sees "only for admins" (403 from the API) and nothing is stored.
+- [x] AC4 Given no session, `/upload` redirects to `/sign-in`; given an expired one, to `/session/expired`.
+- [x] AC5 Given a bad file (no file, not `.md`, a path or space in the name, blank, over 1 MiB, not UTF-8), then a fixed message, no stack and no file text, and nothing is sent when the page or the action can see it is bad before the call (a file over 2 MB with JavaScript off gets Next's own generic error response, an accepted gap).
+- [x] AC6 Given the API answers 503 or cannot be reached, then the message says to try again and that a repeat is safe.
+- [x] AC7 Given `GET /account`, then `roles` lists the account's role values (`"ADMIN"`, `"CLIENT"`, sorted); `api/openapi.json` is regenerated; the API tests, `uv --directory api run ruff check .`, `ruff format --check .`, `mypy`, `pnpm --dir client lint`, `pnpm --dir client exec tsc --noEmit`, `test` and `build` pass.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |
