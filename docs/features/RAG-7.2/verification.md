@@ -17,7 +17,7 @@ Run on 2026-12-29 against the compose stack (`docker compose up -d --build api i
 
 ## Executed
 - R1: `GET /api/v1/account` as the seeded admin → 200 with `"roles":["ADMIN"]`; as the seeded client → `"roles":["CLIENT"]`.
-- AC1: admin: the chat page's sidebar has "Add a document"; client: 0 links to `/upload` in the DOM (`addDocLinks: 0`).
+- AC1: admin: the chat page's sidebar has "Documents" with an admin badge (it read "Add a document" until the design check); client: 0 links to `/upload` in the DOM (`addDocLinks: 0`).
 - AC2: admin picks `rag-7-2-check-small.md` → "Accepted as uploads/rag-7-2-check-small.md"; ingest logged `stored uploads/rag-7-2-check-small.md: chunks=1`; `POST /api/v1/search` as a client returned it first with `plovercrest-small`.
 - Boundary: a 1,048,576-byte file → accepted and ingested (`chunks=1311`); a 1,048,577-byte file → "The file is over 1 MiB." (from the page check, and from the action's own check when the page check is bypassed).
 - AC3: client opens `/upload` → "Only admins can add documents." with no form; the action posted by hand with the client's cookies (hidden action id and a valid file) → `?notice=not-admin`; `select … from "File" where name like 'uploads/rag-7-2-check%'` shows no row for it and the ingest log has no line for it.

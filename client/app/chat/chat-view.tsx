@@ -163,8 +163,9 @@ export function ChatView({ userName, isAdmin, initialChats, initialChat, missing
           What the chat remembers
         </Link>
         {isAdmin ? (
-          <Link href="/upload" prefetch={false} className="px-2.5 text-sm text-[#8a94a3]">
-            Add a document
+          <Link href="/upload" prefetch={false} className="flex items-center gap-2 rounded-md p-2.5 text-sm text-[#b7c0cc]">
+            Documents
+            <span className="ml-auto rounded border border-[#2a323d] px-1.5 py-0.5 font-mono text-[11px] text-[#8a94a3]">admin</span>
           </Link>
         ) : null}
         <form action={signOut} className="flex items-center gap-2.5 border-t border-[#2a323d] px-2.5 pt-3">
