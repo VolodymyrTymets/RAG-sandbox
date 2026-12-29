@@ -1,7 +1,7 @@
 """One piece of wording sent to a model, with a name and a version. Task: RAG-7.5 (ADR-154).
 
 The wording of a prompt is a setting of an evaluation run (non-negotiable P2): rewording one without raising its `version` fails
-`tests/unit/test_prompt_wording.py`, and a version above 1 is recorded in `scores.json`.
+`tests/unit/test_prompt_wording.py`, and a version above 1 of a prompt a full run uses is recorded in `scores.json` (`RunSettings.prompts`).
 """
 
 import re

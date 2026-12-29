@@ -2,7 +2,7 @@
 
 Each case of `RenderedPrompts` is compared with its file in `golden_prompts/`, which was written from the app's own strings before RAG-7.5
 moved them to `app/prompt/` and was not changed by that move. A reworded prompt, or a changed label in the code that assembles one, fails here
-and names the case. Never re-record a file to make this pass (B3): a new wording is a new prompt version and its own evaluation run (P2).
+and names the case. A reworded prompt changes its golden file in the same commit that raises its version and adds its pin row; never a file without a version bump (B3): a new wording is a new prompt version and its own evaluation run (P2).
 """
 
 import hashlib
@@ -13,6 +13,7 @@ from utils.prompt_literals import PromptLiterals
 from utils.rendered_prompts import RenderedPrompts
 
 from app.prompt.prompt import Prompt
+from app.schemas.eval.score_history import PROMPT_SETTING
 
 GOLDEN = pathlib.Path(__file__).parent / "golden_prompts"
 
@@ -206,3 +207,69 @@ def test_every_prompt_name_has_a_pinned_row() -> None:
 
 def test_no_wording_outside_app_prompt() -> None:
     assert PromptLiterals.leftovers() == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'turn = f"User: {question}\\nAssistant: {answer}"',
+        'label = "(none)"',
+    ],
+    ids=["the conversation f-string", "a placeholder"],
+)
+def test_wording_left_in_a_module_is_found(source: str, tmp_path: pathlib.Path) -> None:
+    # The check must fail on the shapes it exists for, which the clean tree above cannot show.
+    (tmp_path / "service.py").write_text(source, encoding="utf-8")
+
+    assert PromptLiterals.leftovers(tmp_path) != []
+
+
+def test_a_long_sentence_of_a_prompt_left_in_a_module_is_found(
+    tmp_path: pathlib.Path,
+) -> None:
+    (prompt,) = (p for p in PromptLiterals.prompts() if p.name == "chunk-grader")
+    sentence = max(PromptLiterals.segments(prompt), key=len)
+    (tmp_path / "service.py").write_text(f"text = {sentence!r}", encoding="utf-8")
+
+    assert PromptLiterals.leftovers(tmp_path) != []
+
+
+# The prompts a full run never reaches, so `RunSettings.prompts` does not record them (ADR-154): the rewrite and the summary only run with
+# a chat history, the memory extractor in its own service, the drafter and the entity and context writers outside a scored run
+# (`context_prompt` and `graph_prompt` record the last two).
+NOT_RECORDED = {
+    "context-write",
+    "conversation-turn",
+    "draft-answerable",
+    "draft-reason-case-schema",
+    "draft-reason-copied-passage",
+    "draft-reason-empty",
+    "draft-reason-mentions-passage",
+    "draft-reason-schema-reply",
+    "draft-retry",
+    "draft-unanswerable",
+    "entity-extract",
+    "memory-extract-instructions",
+    "memory-extract-memories",
+    "memory-extract-message",
+    "memory-none",
+    "query-rewrite",
+    "query-rewrite-summary",
+    "rewrite-conversation-block",
+    "rewrite-followup-label",
+    "rewrite-memories-block",
+    "rewrite-memory-rule",
+    "rewrite-question-label",
+    "rewrite-summary-block",
+    "summary-instructions",
+    "summary-none",
+    "summary-turns",
+}
+
+
+def test_every_prompt_is_recorded_by_a_run_or_listed_as_not_recorded() -> None:
+    # A prompt in neither place would be reworded without `scores.json` saying so (P2).
+    names = {prompt.name for prompt in PromptLiterals.prompts()}
+
+    assert names - set(PROMPT_SETTING) == NOT_RECORDED
+    assert set(PROMPT_SETTING) <= names
