@@ -24,6 +24,12 @@ from utils.db import (
     resolve_server_url,
 )
 from utils.events import FakeEventPublisher
+from utils.kafka import (
+    KAFKA_START_ERRORS,
+    KafkaTarget,
+    fail_without_broker,
+    new_kafka,
+)
 from utils.markers import (
     UnplacedTestError,
     eval_requested,
@@ -133,6 +139,24 @@ def graph_target() -> Iterator[GraphTarget]:
         fail_without_docker(error)
     try:
         yield GraphTarget(container.get_connection_url(), TEST_USER, TEST_LOGIN)
+    finally:
+        stack.close()
+
+
+@pytest.fixture(scope="session")
+def kafka_target() -> Iterator[KafkaTarget]:
+    """A disposable Kafka broker for the real-broker tests, one container for the whole session (RAG-7.4); never the development broker."""
+    stack = ExitStack()
+    try:
+        try:
+            # Built inside the guard: with Docker down the container's own constructor raises. `stop` is registered before
+            # `start`, so a broker that times out or exits while starting is still stopped by the `finally` below.
+            kafka_broker = new_kafka()
+            stack.callback(kafka_broker.stop)
+            kafka_broker.start()
+        except KAFKA_START_ERRORS as error:
+            fail_without_broker(error)
+        yield KafkaTarget(kafka_broker.bootstrap_servers())
     finally:
         stack.close()
 
