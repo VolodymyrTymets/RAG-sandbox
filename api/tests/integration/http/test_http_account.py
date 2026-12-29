@@ -16,8 +16,9 @@ from app.config import Settings
 from app.core.db import create_session_factory, utc_now
 from app.core.security import TokenType, issue_token
 from app.main import create_app
-from app.models import Account
+from app.models import Account, AccountRoleType
 from app.services.auth.account import AccountService
+from app.services.auth.account_role import AccountRoleService
 
 PATH = "/api/v1/account"
 BEARER = "Bearer"
@@ -60,7 +61,7 @@ async def test_the_signed_in_account_is_returned_with_its_profile(
 
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"id", "createdAt", "updatedAt", "profile"}
+    assert set(body) == {"id", "createdAt", "updatedAt", "profile", "roles"}
     assert body["id"] == account_id
     assert body["profile"]["email"] == email
     assert set(body["profile"]) == {
@@ -73,6 +74,32 @@ async def test_the_signed_in_account_is_returned_with_its_profile(
         "email",
         "isPhoneVerified",
     }
+
+
+async def test_a_new_password_account_is_a_client(
+    module_database_url: str, db_engine: AsyncEngine
+) -> None:
+    account_id, _ = await password_account(db_engine)
+
+    async with running_client(make_app(module_database_url)) as client:
+        response = await client.get(PATH, headers=token_for(account_id))
+
+    assert response.json()["roles"] == ["CLIENT"]
+
+
+async def test_an_admin_and_a_client_role_are_both_listed_sorted(
+    module_database_url: str, db_engine: AsyncEngine
+) -> None:
+    account_id, _ = await password_account(db_engine)
+    async with create_session_factory(db_engine)() as session, session.begin():
+        await AccountRoleService(session).add_account_to_role(
+            account_id, AccountRoleType.ADMIN
+        )
+
+    async with running_client(make_app(module_database_url)) as client:
+        response = await client.get(PATH, headers=token_for(account_id))
+
+    assert response.json()["roles"] == ["ADMIN", "CLIENT"]
 
 
 async def test_a_password_account_has_a_null_phone_number(
@@ -117,6 +144,7 @@ async def test_an_account_with_no_role_and_no_profile_still_reads_itself(
     assert response.status_code == 200
     assert response.json()["id"] == account_id
     assert response.json()["profile"] is None
+    assert response.json()["roles"] == []
 
 
 async def test_a_token_of_an_unknown_account_is_unauthorized(

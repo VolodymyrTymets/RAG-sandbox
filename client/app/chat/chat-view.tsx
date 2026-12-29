@@ -21,12 +21,16 @@ const titleOf = (question: string): string => Array.from(question).slice(0, TITL
 
 type Props = {
   readonly userName: string;
+  readonly isAdmin: boolean;
   readonly initialChats: readonly ChatSummary[];
   readonly initialChat: OpenChat | null;
   readonly missing: boolean;
 };
 
-export function ChatView({ userName, initialChats, initialChat, missing }: Props) {
+// Shown as the design has them. They are the project's fixed local models and corpus (P1), not read from the API: change them with the models.
+const MODEL_CHIPS: readonly string[] = ["llm qwen3:8b", "emb bge-m3", "corpus nestjs-docs"];
+
+export function ChatView({ userName, isAdmin, initialChats, initialChat, missing }: Props) {
   const [state, dispatch] = useReducer(chatReducer, {
     sessionId: initialChat?.id ?? null,
     messages: initialChat?.messages ?? [],
@@ -161,6 +165,12 @@ export function ChatView({ userName, initialChats, initialChat, missing }: Props
         <Link href="/memories" prefetch={false} className="px-2.5 text-sm text-[#8a94a3]">
           What the chat remembers
         </Link>
+        {isAdmin ? (
+          <Link href="/upload" prefetch={false} className="flex items-center gap-2 rounded-md p-2.5 text-sm text-[#b7c0cc]">
+            Documents
+            <span className="ml-auto rounded border border-[#2a323d] px-1.5 py-0.5 font-mono text-[11px] text-[#8a94a3]">admin</span>
+          </Link>
+        ) : null}
         <form action={signOut} className="flex items-center gap-2.5 border-t border-[#2a323d] px-2.5 pt-3">
           <span className="truncate text-sm">{userName}</span>
           <button type="submit" className="ml-auto shrink-0 text-[13px] text-[#8a94a3]">
@@ -170,8 +180,15 @@ export function ChatView({ userName, initialChats, initialChat, missing }: Props
       </aside>
 
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="border-b border-[#2a323d] px-7 py-4">
-          <h1 className="truncate text-base font-semibold">{missing ? "Chat not found" : title}</h1>
+        <header className="flex flex-wrap items-center gap-3 border-b border-[#2a323d] px-7 py-4">
+          <h1 className="min-w-0 truncate text-base font-semibold">{missing ? "Chat not found" : title}</h1>
+          <ul aria-label="Models and corpus" className="ml-auto flex flex-wrap gap-2 font-mono text-xs text-[#9aa4b2]">
+            {MODEL_CHIPS.map((chip) => (
+              <li key={chip} className="rounded border border-[#2a323d] px-2 py-1">
+                {chip}
+              </li>
+            ))}
+          </ul>
         </header>
         {missing ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4">

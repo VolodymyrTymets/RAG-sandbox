@@ -114,6 +114,13 @@
               }
             ]
           },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/AccountRoleType"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
           "updatedAt": {
             "anyOf": [
               {
@@ -131,10 +138,19 @@
           "id",
           "createdAt",
           "updatedAt",
-          "profile"
+          "profile",
+          "roles"
         ],
         "title": "AccountResponse",
         "type": "object"
+      },
+      "AccountRoleType": {
+        "enum": [
+          "CLIENT",
+          "ADMIN"
+        ],
+        "title": "AccountRoleType",
+        "type": "string"
       },
       "Body_create_file_api_v1_files_post": {
         "properties": {
