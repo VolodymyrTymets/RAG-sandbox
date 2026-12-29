@@ -126,7 +126,7 @@ async def chat_turn(
     turns: Annotated[ChatHistoryTurnsService, Depends(get_chat_history_turns_service)],
     observer: Annotated[TraceObserver, Depends(get_trace_observer)],
     locks: Annotated[ThreadLocks, Depends(get_thread_locks)],
-    memory_recall: Annotated[MemoryRecalling, Depends(get_memory_recall)],
+    memory_recall: Annotated[MemoryRecalling | None, Depends(get_memory_recall)],
 ) -> AsyncIterator[ChatTurn]:
     """Start the turn graph and wait for its first token, so a failure before it is a 503 and no byte of the stream is sent (ADR-117, ADR-148).
 

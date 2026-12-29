@@ -79,8 +79,7 @@ R0 (c): 0 of 7 standalone questions carried a memory into the rewrite (at most 1
   removes it from the store and its vectors; Langfuse's copy stays until the maintainer removes it there.
 - **One more service, `memory`**: 186 MiB idle (`docker stats`, P4), and `qwen3:8b` and `bge-m3` shared with the chat through Ollama (`ollama ps` showed only those two). One extraction took about 30 s from the send, model load
   included, and 1 s for the next event. A prompt of 450 to 530 tokens inside `num_ctx` 4096. A chat that is busy while an extraction runs may wait for Ollama; the peak was not measured.
-- **Recall runs on every turn, also with the rewrite off (the default)**: one embedding and one store read per turn that nothing reads, and a store outage becomes a 503 even then. The signed plan says "also with the
-  rewrite off"; skipping recall while the rewrite is off is a one-line change and is left to the maintainer. With no account (the eval's `ChatAnswerer`) there is no recall, so run 0, the eval and its floor are untouched.
+- **Recall is skipped while `CHAT_QUERY_REWRITE` is off (the default)** (maintainer, 2026-12-29, a departure from the signed plan, which said "also with the rewrite off"): only the rewrite reads a memory, so `get_memory_recall` returns `None` and a turn embeds nothing and reads no store, and a store that is down is not a 503 for such a turn. The `memory` service still writes memories while the rewrite is off, so they are there when it is switched on. With no account (the eval's `ChatAnswerer`) there is no recall either, so run 0, the eval and its floor are untouched.
 - **At-least-once delivery.** A redelivered event adds its derived keys once, but a model asked a second time can word a fact differently and add a near-duplicate; the extractor is shown the existing memories to avoid it, and a
   crash between a write and the commit is the case that can. A memory the user deletes can be extracted again from a later turn that says the same thing: a known limit.
 - **A turn event that is still being sent when the app stops is lost, and with it that turn's extraction.** The app gives the sends `TURN_EVENT_GRACE_SECONDS` (2 s) to finish and then cancels them, logging how many were cut. A cut event is not re-sent: the turn stays in the chat tables and nothing extracts it later.
@@ -90,4 +89,3 @@ R0 (c): 0 of 7 standalone questions carried a memory into the rewrite (at most 1
 
 ## Revisit when
 The residual risks above matter (more than one user, or a hosted setup): add a second check on the stored text, or have the user confirm a memory before it is recalled; or an extractor model that passes the 15 dialogs at 0 sensitive.
-Or when recall's cost with the rewrite off shows up in latency: skip it while the rewrite is off.

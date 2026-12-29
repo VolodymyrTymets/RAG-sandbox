@@ -162,8 +162,14 @@ def get_query_reformulator(request: Request) -> QueryReformulating:
 
 def get_memory_recall(
     request: Request, settings: Annotated[Settings, Depends(app_settings)]
-) -> MemoryRecalling:
-    """The recall of a user's long-term memories over the store built in the lifespan (RAG-6.13, ADR-151)."""
+) -> MemoryRecalling | None:
+    """The recall of a user's long-term memories over the store built in the lifespan (RAG-6.13, ADR-151).
+
+    `None` while `CHAT_QUERY_REWRITE` is off: only the rewrite reads a memory, so a turn would embed its question and read the store for nothing,
+    and a store that is down would be a 503 for a turn that never needed it.
+    """
+    if not settings.chat_query_rewrite:
+        return None
     return MemoryRecall(
         request.app.state.memory_store,
         settings.memory_recall_limit,
