@@ -148,16 +148,15 @@ def kafka_target() -> Iterator[KafkaTarget]:
     """A disposable Kafka broker for the real-broker tests, one container for the whole session (RAG-7.4); never the development broker."""
     stack = ExitStack()
     try:
-        # Built inside the guard: with Docker down the container's own constructor raises. `stop` is registered before `start`,
-        # so a broker that times out while starting is still stopped.
-        broker = new_kafka()
-        stack.callback(broker.stop)
-        broker.start()
-    except KAFKA_START_ERRORS as error:
-        stack.close()
-        fail_without_broker(error)
-    try:
-        yield KafkaTarget(broker.bootstrap_servers())
+        try:
+            # Built inside the guard: with Docker down the container's own constructor raises. `stop` is registered before
+            # `start`, so a broker that times out or exits while starting is still stopped by the `finally` below.
+            kafka_broker = new_kafka()
+            stack.callback(kafka_broker.stop)
+            kafka_broker.start()
+        except KAFKA_START_ERRORS as error:
+            fail_without_broker(error)
+        yield KafkaTarget(kafka_broker.bootstrap_servers())
     finally:
         stack.close()
 

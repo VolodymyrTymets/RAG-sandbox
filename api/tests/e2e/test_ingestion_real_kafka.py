@@ -62,13 +62,13 @@ def ingest_settings(
     )
 
 
-async def read_one(consumer: KafkaEventConsumer) -> ConsumedEvent:
+async def read_one(kafka_event_consumer: KafkaEventConsumer) -> ConsumedEvent:
     """The next event, or a failure after `WAIT_SECONDS`; a consumer that has not joined its group yet polls `None` for a while."""
     seen = 0
     try:
         async with asyncio.timeout(WAIT_SECONDS):
             while True:
-                event = await consumer.poll(0.5)
+                event = await kafka_event_consumer.poll(0.5)
                 if event is not None:
                     return event
                 seen += 1
@@ -83,18 +83,18 @@ async def test_a_document_added_event_makes_the_round_trip_through_a_real_broker
     added = DocumentAdded(
         source_path="start.md", content_hash=hashlib.sha256(BODY).hexdigest()
     )
-    publisher = KafkaEventPublisher(ingest_settings)
-    consumer = KafkaEventConsumer(
+    kafka_event_publisher = KafkaEventPublisher(ingest_settings)
+    kafka_event_consumer = KafkaEventConsumer(
         ingest_settings, topic=topic, group_id=ingest_settings.kafka_ingest_group_id
     )
     try:
-        await publisher.ensure_topic(topic)
-        await publisher.publish(topic, added.source_path, added)
-        event = await read_one(consumer)
-        await consumer.commit(event)
+        await kafka_event_publisher.ensure_topic(topic)
+        await kafka_event_publisher.publish(topic, added.source_path, added)
+        event = await read_one(kafka_event_consumer)
+        await kafka_event_consumer.commit(event)
     finally:
-        await publisher.close()
-        await consumer.close()
+        await kafka_event_publisher.close()
+        await kafka_event_consumer.close()
 
     assert (event.topic, event.key, event.value) == (
         topic,
@@ -131,7 +131,7 @@ async def run_ingest(
 ) -> str:
     """Runs the real `run_document_consumer` on the real broker until `expected` events are committed; returns its summary line."""
     stop = asyncio.Event()
-    consumer = CommitCounter(
+    commit_counter = CommitCounter(
         settings,
         group_id=group_id or settings.kafka_ingest_group_id,
         expected=expected,
@@ -140,11 +140,11 @@ async def run_ingest(
     try:
         async with asyncio.timeout(WAIT_SECONDS):
             status = await run_document_consumer(
-                settings, consumer, sql_store(settings), WordEmbeddings(), stop
+                settings, commit_counter, sql_store(settings), WordEmbeddings(), stop
             )
     except TimeoutError:
         pytest.fail(
-            f"{expected} events were not committed in {WAIT_SECONDS}s; committed: {consumer.committed}"
+            f"{expected} events were not committed in {WAIT_SECONDS}s; committed: {commit_counter.committed}"
         )
     assert status == 0, capsys.readouterr().err
     return capsys.readouterr().out.strip()
@@ -156,23 +156,25 @@ async def publish_corpus(settings: Settings, files: dict[str, str]) -> int:
         path = settings.corpus_dir / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
-    publisher = KafkaEventPublisher(settings)
+    kafka_event_publisher = KafkaEventPublisher(settings)
     try:
         return await CorpusPublisherService(
-            publisher, settings.kafka_document_added_topic
+            kafka_event_publisher, settings.kafka_document_added_topic
         ).publish(settings.corpus_dir)
     finally:
-        await publisher.close()
+        await kafka_event_publisher.close()
 
 
-async def live_chunks(db_engine: AsyncEngine, prefix: str) -> dict[str, list[Chunk]]:
-    """The live chunks of the live documents whose path starts with `prefix`, by path."""
+async def live_chunks(
+    db_engine: AsyncEngine, paths: list[str]
+) -> dict[str, list[Chunk]]:
+    """The live chunks of the live documents at `paths`, by path."""
     async with AsyncSession(db_engine, expire_on_commit=False) as session:
         rows = await session.execute(
             select(Document.source_path, Chunk)
             .join(Chunk, Chunk.document_id == Document.id)
             .where(
-                Document.source_path.like(f"{prefix}%"),
+                Document.source_path.in_(paths),
                 Document.deleted.is_(False),
                 Chunk.deleted.is_(False),
             )
@@ -203,8 +205,7 @@ async def test_corpus_events_sent_through_a_real_broker_are_stored_with_embeddin
     sent = await publish_corpus(ingest_settings, files)
     summary = await run_ingest(ingest_settings, sent, capsys)
 
-    stored = await live_chunks(db_engine, "")
-    mine = {path: chunks for path, chunks in stored.items() if path in files}
+    mine = await live_chunks(db_engine, list(files))
     chunk_count = sum(len(chunks) for chunks in mine.values())
     assert (sent, sorted(mine)) == (2, sorted(files))
     assert (
@@ -223,19 +224,21 @@ async def test_a_committed_offset_is_not_read_again_by_its_group(
     group_id = ingest_settings.kafka_ingest_group_id
     await run_ingest_of_two_files(ingest_settings, capsys)
     third = DocumentAdded(source_path="third.md", content_hash="0" * 64)
-    publisher = KafkaEventPublisher(ingest_settings)
-    same_group = KafkaEventConsumer(ingest_settings, topic=topic, group_id=group_id)
-    new_group = KafkaEventConsumer(
+    kafka_event_publisher = KafkaEventPublisher(ingest_settings)
+    same_group_kafka_event_consumer = KafkaEventConsumer(
+        ingest_settings, topic=topic, group_id=group_id
+    )
+    new_group_kafka_event_consumer = KafkaEventConsumer(
         ingest_settings, topic=topic, group_id=f"{group_id}.again"
     )
     try:
-        await publisher.publish(topic, third.source_path, third)
-        first_of_same_group = await read_one(same_group)
-        first_three = [await read_one(new_group) for _ in range(3)]
+        await kafka_event_publisher.publish(topic, third.source_path, third)
+        first_of_same_group = await read_one(same_group_kafka_event_consumer)
+        first_three = [await read_one(new_group_kafka_event_consumer) for _ in range(3)]
     finally:
-        await publisher.close()
-        await same_group.close()
-        await new_group.close()
+        await kafka_event_publisher.close()
+        await same_group_kafka_event_consumer.close()
+        await new_group_kafka_event_consumer.close()
 
     assert (first_of_same_group.key, first_of_same_group.offset) == (b"third.md", 2)
     assert [event.offset for event in first_three] == [0, 1, 2]
@@ -254,24 +257,24 @@ async def test_an_invalid_event_is_skipped_and_the_next_one_is_stored(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     topic = ingest_settings.kafka_document_added_topic
-    publisher = KafkaEventPublisher(ingest_settings)
-    producer = AIOKafkaProducer(
+    kafka_event_publisher = KafkaEventPublisher(ingest_settings)
+    aiokafka_producer = AIOKafkaProducer(
         bootstrap_servers=ingest_settings.kafka_bootstrap_servers
     )
-    await producer.start()
+    await aiokafka_producer.start()
     try:
-        await publisher.ensure_topic(topic)
-        await producer.send_and_wait(topic, value=b"not json", key=b"bad")
+        await kafka_event_publisher.ensure_topic(topic)
+        await aiokafka_producer.send_and_wait(topic, value=b"not json", key=b"bad")
     finally:
-        await producer.stop()
-        await publisher.close()
+        await aiokafka_producer.stop()
+        await kafka_event_publisher.close()
     start = next(ingest_settings.corpus_dir.glob("start-*.md"))
     files = {start.name: start.read_text()}
 
     sent = await publish_corpus(ingest_settings, files)
     summary = await run_ingest(ingest_settings, sent + 1, capsys)
 
-    stored = await live_chunks(db_engine, "start-")
+    stored = await live_chunks(db_engine, list(files))
     (name,) = files
     assert (sent, summary) == (
         1,

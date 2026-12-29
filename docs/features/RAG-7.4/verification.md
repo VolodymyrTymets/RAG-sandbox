@@ -33,10 +33,13 @@ no Kafka for the e2e tests: the broker did not start (DockerException: Error whi
 $ START_TIMEOUT_SECONDS = 1 (temporary edit, undone)
 no Kafka for the e2e tests: the broker did not start (TimeoutError: Container did not emit logs containing '.*Kafka Server started.*' within 1.000 seconds. ...
 ```
-Both are fixture errors that name Kafka, not skips. After the timeout run `docker ps` listed no container besides the stack's own.
+A broker that exits while starting (self-review finding: `KAFKA_PROCESS_ROLES` set to `bogus`, temporary edit, undone) gave `no Kafka for the e2e tests: the broker did not start (RuntimeError: Container exited (status: exited, exit code: 1) before emitting logs ...)` and left no container. The fixture catches `DockerException`, `OSError` and `RuntimeError` and stops the container in a `finally` that covers start and yield.
+
+All three are fixture errors that name Kafka, not skips. After the timeout run `docker ps` listed no container besides the stack's own.
 
 ## Gates
-- `ruff check .` All checks passed; `ruff format --check .` 506 files already formatted; `mypy` no issues in 502 source files.
+- Rerun on the final code, one command at a time: `ruff check .` All checks passed; `ruff format --check .` 506 files already formatted; `mypy` no issues in 502 source files; the 7 new tests pass (5.37 s). The full `pytest` (2957 passed, 6 Redis errors) ran just before the review fixes, which touched only test names, the fixture and docs.
+- Before the fixes: `ruff check .` All checks passed; `ruff format --check .` 506 files already formatted; `mypy` no issues in 502 source files.
 - `pytest -m "not db and not redis"` → 2367 passed, 596 deselected; `--collect-only` lists 0 tests of the new module.
 - `pytest -m e2e` → 66 passed, 5 errors; full `pytest` → 2957 passed, 6 errors. The errors are Redis connection errors (`Connect call failed ('127.0.0.1', 6379)`) in `tests/e2e/test_worker_arq.py` and `tests/integration/db/test_health_probes.py::test_redis_that_answers_is_up`. `pytest tests/e2e/test_worker_arq.py` on `main` gives the same errors (3 of them in the run that stopped at the first failure, 1 passed): this machine has no Redis on `localhost:6379` for the tests. Not caused by this change.
 

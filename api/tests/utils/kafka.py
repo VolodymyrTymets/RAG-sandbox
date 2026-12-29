@@ -104,4 +104,6 @@ def fail_without_broker(error: BaseException) -> None:
     )
 
 
-KAFKA_START_ERRORS = (DockerException, TimeoutError)
+# Docker down or refusing (`DockerException`), a start that times out or loses its port (`OSError`: `TimeoutError`, `ConnectionError`), and a
+# container that exits before it is ready (`RuntimeError`: the wait strategy's, and testcontainers' `ContainerStartException`).
+KAFKA_START_ERRORS = (DockerException, OSError, RuntimeError)

@@ -93,5 +93,6 @@ None outside this machine at runtime, except the update check of the optional La
 ## Known constraints and landmines
 - `CORS_ORIGINS` names one client origin. The client calls the API from its server, so CORS matters only for a direct call from a browser. After changing ports with `set-ports.sh`, restart the stack so the API reads the new one.
 - The database image is named in two places that must stay equal: `docker-compose.yml` and `api/tests/utils/db.py`.
+- The Kafka image tag is named in two places that must stay equal: `docker-compose.yml` and `api/tests/utils/kafka.py` (`test_kafka_image.py` fails when they differ).
 - The Neo4j image tag is named in two places that must stay equal: `docker-compose.yml` and `api/tests/utils/neo4j.py` (`test_neo4j_image.py` fails when they differ). The graph service is in the compose profile `graph`; its login is the git-ignored `.env.neo4j`, and `./set-ports.sh` writes the port as BASE+6.
 - To ask "is the API up", use `/api/v1/health/live`; `/api/v1/health` fails when any dependency does.
