@@ -25,6 +25,8 @@ FileId = Annotated[
 ]
 # The source path of an admin upload (RAG-7.1, ADR-152): never a corpus file.
 UPLOAD_PREFIX = "uploads/"
+# The `File.mime_type` of an upload: how a row of an upload is told from an image of the same name (ADR-152).
+UPLOAD_MIME_TYPE = "text/markdown"
 
 
 class DocumentAdded(BaseModel):

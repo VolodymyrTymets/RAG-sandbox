@@ -25,7 +25,9 @@ from app.models import (
     ChatSession,
     Chunk,
     Document,
+    File,
 )
+from app.schemas.embedding.document_events import UPLOAD_MIME_TYPE
 from app.services.embedding.chunking import ChunkDraft, MarkdownChunker
 from app.services.embedding.document_consumer import DocumentConsumerService
 from app.services.embedding.document_store import (
@@ -470,3 +472,67 @@ async def test_two_replacements_of_one_file_never_leave_two_live_versions(
     (after,), chunks = await rows(factory)
     assert after.content_hash == NEW_HASH
     assert live_and_deleted(chunks)[0] == ["new text 0"]
+
+
+UPLOAD_PATH = "uploads/notes.md"
+
+
+async def add_file(
+    factory: Factory,
+    *,
+    name: str = UPLOAD_PATH,
+    mime_type: str = UPLOAD_MIME_TYPE,
+    deleted: bool = False,
+    content: bytes = b"# Notes\n",
+) -> str:
+    async with factory() as session, session.begin():
+        account = Account(last_login_at=utc_now())
+        session.add(account)
+        await session.flush()
+        file = File(
+            name=name,
+            mime_type=mime_type,
+            size=len(content),
+            created_by_id=account.id,
+            content=content,
+            deleted=deleted,
+        )
+        session.add(file)
+        await session.flush()
+        return file.id
+
+
+async def test_read_upload_returns_the_bytes_of_a_live_upload(
+    store: SqlDocumentStore, factory: Factory
+) -> None:
+    file_id = await add_file(factory)
+
+    assert await store.read_upload(file_id, UPLOAD_PATH) == b"# Notes\n"
+
+
+@pytest.mark.parametrize(
+    ("name", "mime_type", "deleted"),
+    [
+        ("uploads/other.md", UPLOAD_MIME_TYPE, False),
+        (UPLOAD_PATH, "image/png", False),
+        (UPLOAD_PATH, UPLOAD_MIME_TYPE, True),
+    ],
+    ids=["another name", "an image", "soft-deleted"],
+)
+async def test_read_upload_ignores_a_row_that_is_not_that_upload(
+    store: SqlDocumentStore,
+    factory: Factory,
+    name: str,
+    mime_type: str,
+    deleted: bool,
+) -> None:
+    file_id = await add_file(factory, name=name, mime_type=mime_type, deleted=deleted)
+
+    assert await store.read_upload(file_id, UPLOAD_PATH) is None
+
+
+async def test_read_upload_of_an_unknown_id_is_none(store: SqlDocumentStore) -> None:
+    assert (
+        await store.read_upload("0b5f3a52-6a62-4a3e-9d3c-5c1a0a9a4f10", UPLOAD_PATH)
+        is None
+    )

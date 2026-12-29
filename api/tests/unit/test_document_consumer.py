@@ -653,3 +653,110 @@ async def test_a_file_the_database_rejects_is_skipped_and_committed(
     assert [record.getMessage() for record in caplog.records] == [
         "skipped a.md: the database rejects its data (SQLSTATE 22000)"
     ]
+
+
+FILE_ID = "0b5f3a52-6a62-4a3e-9d3c-5c1a0a9a4f10"
+
+
+def uploaded(
+    source_path: str, content_hash: str, file_id: str = FILE_ID, offset: int = 0
+) -> ConsumedEvent:
+    value = json.dumps(
+        {"source_path": source_path, "content_hash": content_hash, "file_id": file_id}
+    )
+    return ConsumedEvent(TOPIC, 0, offset, source_path.encode(), value.encode())
+
+
+async def test_an_upload_is_read_from_the_store_and_saved_with_its_chunks(
+    corpus: Path,
+) -> None:
+    # Arrange
+    data = BODY.encode()
+    event = uploaded("uploads/notes.md", sha256(data))
+    consumer = FakeEventConsumer([event])
+    store = FakeDocumentStore(uploads={FILE_ID: data})
+
+    # Act
+    summary = await run_through(service_for(consumer, corpus, store), consumer)
+
+    # Assert
+    assert (summary.files, summary.skipped) == (1, 0)
+    assert store.upload_reads == [(FILE_ID, "uploads/notes.md")]
+    assert [saved.source_path for saved in store.saved] == ["uploads/notes.md"]
+    assert consumer.commits == [event]
+
+
+async def test_an_upload_whose_row_is_missing_is_skipped_and_committed(
+    corpus: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Arrange
+    event = uploaded("uploads/gone.md", sha256(b"x"))
+    consumer = FakeEventConsumer([event])
+    store = FakeDocumentStore()
+
+    # Act
+    with caplog.at_level(
+        logging.WARNING, logger="app.services.embedding.document_consumer"
+    ):
+        summary = await run_through(service_for(consumer, corpus, store), consumer)
+
+    # Assert
+    assert (summary.files, summary.skipped) == (0, 1)
+    assert consumer.commits == [event]
+    assert [record.getMessage() for record in caplog.records] == [
+        "skipped uploads/gone.md: no upload with this id and name"
+    ]
+
+
+async def test_an_old_event_of_a_replaced_upload_changes_nothing(corpus: Path) -> None:
+    # Arrange: the row now holds the newer bytes, as `DocumentUploadService` updates it in place.
+    old = uploaded("uploads/notes.md", sha256(b"# Old\n\nold text\n"), offset=0)
+    consumer = FakeEventConsumer([old])
+    store = FakeDocumentStore(uploads={FILE_ID: b"# New\n\nnew text\n"})
+
+    # Act
+    summary = await run_through(service_for(consumer, corpus, store), consumer)
+
+    # Assert
+    assert (summary.files, summary.skipped) == (0, 1)
+    assert store.saved == []
+
+
+async def test_an_upload_that_is_not_utf_8_is_skipped(corpus: Path) -> None:
+    # Arrange
+    data = b"\xff\xfe not text"
+    consumer = FakeEventConsumer([uploaded("uploads/bad.md", sha256(data))])
+    store = FakeDocumentStore(uploads={FILE_ID: data})
+
+    # Act
+    summary = await run_through(service_for(consumer, corpus, store), consumer)
+
+    # Assert
+    assert (summary.files, summary.skipped) == (0, 1)
+
+
+async def test_a_corpus_event_never_reads_an_upload(corpus: Path) -> None:
+    # Arrange
+    consumer = FakeEventConsumer([added("a.md", write(corpus, "a.md"))])
+    store = FakeDocumentStore()
+
+    # Act
+    await run_through(service_for(consumer, corpus, store), consumer)
+
+    # Assert
+    assert store.upload_reads == []
+
+
+async def test_a_database_that_is_down_while_reading_an_upload_ends_the_run_uncommitted(
+    corpus: Path,
+) -> None:
+    # Arrange
+    consumer = FakeEventConsumer([uploaded("uploads/a.md", sha256(b"x"))])
+    store = FakeDocumentStore(upload_error=StoreUnavailableError(OSError()))
+
+    # Act
+    with pytest.raises(StoreUnavailableError):
+        await run_through(service_for(consumer, corpus, store), consumer)
+
+    # Assert
+    assert consumer.commits == []

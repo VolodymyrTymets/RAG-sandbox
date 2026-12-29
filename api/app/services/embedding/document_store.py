@@ -14,7 +14,8 @@ from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.db import create_session_factory
-from app.models import Chunk, Document
+from app.models import Chunk, Document, File
+from app.schemas.embedding.document_events import UPLOAD_MIME_TYPE
 from app.services.embedding.chunking import ChunkDraft
 
 # What "Postgres is down" looks like, as in `RetrievalService`: anything else (a missing table, a wrong vector length) is a
@@ -67,6 +68,10 @@ class DocumentStore(Protocol):
 
         A live document of this path is replaced: it keeps its id and its old chunks are soft-deleted.
         """
+        ...
+
+    async def read_upload(self, file_id: str, source_path: str) -> bytes | None:
+        """The bytes of an admin upload (RAG-7.1, ADR-152), or None when no live row of that id, name and type holds them."""
         ...
 
     async def close(self) -> None: ...
@@ -151,6 +156,20 @@ class SqlDocumentStore:
             if not await self._fits_column(embeddings):
                 raise
             raise DocumentRejectedError(sqlstate) from error
+
+    async def read_upload(self, file_id: str, source_path: str) -> bytes | None:
+        # The name and the type are asked too: a client may own an image of the same name (`/files` takes any name).
+        statement = select(File.content).where(
+            File.id == file_id,
+            File.name == source_path,
+            File.mime_type == UPLOAD_MIME_TYPE,
+            File.deleted.is_(False),
+        )
+        try:
+            async with self._session_factory() as session:
+                return (await session.execute(statement)).scalar_one_or_none()
+        except _DATABASE_DOWN as error:
+            raise StoreUnavailableError(error) from error
 
     async def _fits_column(self, embeddings: Sequence[list[float]]) -> bool:
         try:
