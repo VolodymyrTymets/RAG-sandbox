@@ -24,11 +24,6 @@ from app.schemas.embedding.document_events import (
 _UPLOAD_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.md$")
 
 
-def _detail(message: str, error_type: str) -> list[ErrorDetail]:
-    # Fixed text only: never the file name or its bytes (rule D8).
-    return [{"in": "body", "field": "file", "message": message, "type": error_type}]
-
-
 @dataclass(frozen=True)
 class UploadedDocument:
     file_id: str
@@ -89,10 +84,15 @@ class DocumentUploadService:
         return UploadedDocument(row.id, source_path, content_hash, len(content))
 
     @staticmethod
+    def _detail(message: str, error_type: str) -> list[ErrorDetail]:
+        # Fixed text only: never the file name or its bytes (rule D8).
+        return [{"in": "body", "field": "file", "message": message, "type": error_type}]
+
+    @staticmethod
     def _checked_name(filename: str | None) -> str:
         if filename is None or _UPLOAD_NAME.fullmatch(filename) is None:
             raise ValidationFailedError(
-                details=_detail(
+                details=DocumentUploadService._detail(
                     "File name must be a plain name ending in .md",
                     "document_name_not_allowed",
                 )
@@ -102,20 +102,21 @@ class DocumentUploadService:
     def _check_content(self, content: bytes) -> None:
         if len(content) > self._max_size:
             raise PayloadTooLargeError(
-                details=_detail("File is too large", "file_too_large")
-            )
-        if not content:
-            raise ValidationFailedError(
-                details=_detail("File is empty", "document_empty")
+                details=self._detail("File is too large", "file_too_large")
             )
         try:
             text = content.decode("utf-8")
         except UnicodeDecodeError:
             raise ValidationFailedError(
-                details=_detail("File is not UTF-8 text", "document_not_utf8")
+                details=self._detail("File is not UTF-8 text", "document_not_utf8")
             ) from None
+        # Nothing but white space has no chunk: replacing a live document with it would erase it from the search.
+        if not text.strip():
+            raise ValidationFailedError(
+                details=self._detail("File is empty", "document_empty")
+            )
         # Postgres text cannot hold a NUL byte, and the consumer would skip the file anyway.
         if "\x00" in text:
             raise ValidationFailedError(
-                details=_detail("File holds a NUL byte", "document_has_nul")
+                details=self._detail("File holds a NUL byte", "document_has_nul")
             )

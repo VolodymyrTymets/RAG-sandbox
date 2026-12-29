@@ -1,7 +1,7 @@
 """POST /api/v1/documents over HTTP on a real database. Task: RAG-7.1 (ADR-152).
 
-The rules of the name and the body are tested in test_db_document_upload.py; the status codes, the guard and what reaches the bus are
-tested here. The bus is a fake the test holds, put in place through `dependency_overrides`.
+The rules of the name and the body are tested in test_db_document_upload.py; the status codes, the guard and what reaches the fake_event_publisher are
+tested here. The fake_event_publisher is a fake the test holds, put in place through `dependency_overrides`.
 """
 
 import hashlib
@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from utils.client import running_client
 from utils.events import FakeEventPublisher
@@ -32,7 +32,7 @@ TOPIC = "document.added"
 
 
 def make_app(
-    database_url: str, bus: FakeEventPublisher, max_size: int = 1000
+    database_url: str, fake_event_publisher: FakeEventPublisher, max_size: int = 1000
 ) -> FastAPI:
     app = create_app(
         Settings(
@@ -42,22 +42,30 @@ def make_app(
             document_upload_max_size=max_size,
         )
     )
-    publisher = DocumentPublisher(bus, TOPIC)
-    app.dependency_overrides[get_document_publisher] = lambda: publisher
+    document_publisher = DocumentPublisher(fake_event_publisher, TOPIC)
+    app.dependency_overrides[get_document_publisher] = lambda: document_publisher
     return app
 
 
-async def account_with(db_engine: AsyncEngine, role: AccountRoleType) -> dict[str, str]:
-    """Commit an account holding `role` and return the headers of its access token."""
+async def new_account(db_engine: AsyncEngine, role: AccountRoleType) -> str:
+    """Commit an account holding `role` and return its id."""
     async with create_session_factory(db_engine)() as session, session.begin():
         account = Account(last_login_at=datetime.now(UTC).replace(tzinfo=None))
         session.add(account)
         await session.flush()
         await AccountRoleService(session).add_account_to_role(account.id, role)
-        account_id = account.id
+        return account.id
+
+
+def headers_for(account_id: str) -> dict[str, str]:
     settings = Settings(jwt_secret=ACCESS_KEY, jwt_refresh_token_secret=REFRESH_KEY)
     token = issue_token(settings, account_id, TokenType.ACCESS)
     return {"Authorization": f"Bearer {token}"}
+
+
+async def account_with(db_engine: AsyncEngine, role: AccountRoleType) -> dict[str, str]:
+    """Commit an account holding `role` and return the headers of its access token."""
+    return headers_for(await new_account(db_engine, role))
 
 
 async def upload(
@@ -86,11 +94,13 @@ async def test_an_admin_upload_is_202_stored_and_announced_once(
     module_database_url: str, db_engine: AsyncEngine
 ) -> None:
     # Arrange
-    bus = FakeEventPublisher()
+    fake_event_publisher = FakeEventPublisher()
     admin = await account_with(db_engine, AccountRoleType.ADMIN)
 
     # Act
-    async with running_client(make_app(module_database_url, bus)) as client:
+    async with running_client(
+        make_app(module_database_url, fake_event_publisher)
+    ) as client:
         response = await upload(client, admin, filename="announced.md")
 
     # Assert
@@ -101,7 +111,7 @@ async def test_an_admin_upload_is_202_stored_and_announced_once(
         "contentHash": digest,
         "size": len(BODY),
     }
-    (sent,) = bus.events
+    (sent,) = fake_event_publisher.events
     assert (sent.topic, sent.key) == (TOPIC, "uploads/announced.md")
     assert isinstance(sent.event, DocumentAdded)
     assert (sent.event.content_hash, sent.event.file_id is not None) == (digest, True)
@@ -111,43 +121,49 @@ async def test_an_admin_upload_is_202_stored_and_announced_once(
 async def test_a_client_is_403_and_nothing_is_stored_or_sent(
     module_database_url: str, db_engine: AsyncEngine
 ) -> None:
-    bus = FakeEventPublisher()
+    fake_event_publisher = FakeEventPublisher()
     client_headers = await account_with(db_engine, AccountRoleType.CLIENT)
 
-    async with running_client(make_app(module_database_url, bus)) as client:
+    async with running_client(
+        make_app(module_database_url, fake_event_publisher)
+    ) as client:
         response = await upload(client, client_headers, filename="by-client.md")
 
     assert (response.status_code, response.json()["error"]["code"]) == (
         403,
         "FORBIDDEN",
     )
-    assert bus.events == []
+    assert fake_event_publisher.events == []
     assert await upload_rows(db_engine, "uploads/by-client.md") == 0
 
 
 async def test_no_token_is_401(module_database_url: str) -> None:
-    bus = FakeEventPublisher()
+    fake_event_publisher = FakeEventPublisher()
 
-    async with running_client(make_app(module_database_url, bus)) as client:
+    async with running_client(
+        make_app(module_database_url, fake_event_publisher)
+    ) as client:
         response = await upload(client, None)
 
     assert response.status_code == 401
-    assert bus.events == []
+    assert fake_event_publisher.events == []
 
 
 async def test_a_second_upload_of_a_name_keeps_one_row_and_sends_a_second_event(
     module_database_url: str, db_engine: AsyncEngine
 ) -> None:
-    bus = FakeEventPublisher()
+    fake_event_publisher = FakeEventPublisher()
     admin = await account_with(db_engine, AccountRoleType.ADMIN)
 
-    async with running_client(make_app(module_database_url, bus)) as client:
+    async with running_client(
+        make_app(module_database_url, fake_event_publisher)
+    ) as client:
         await upload(client, admin, filename="twice.md")
         again = await upload(client, admin, b"# Changed\n", filename="twice.md")
 
     assert again.status_code == 202
     assert await upload_rows(db_engine, "uploads/twice.md") == 1
-    first, second = (sent.event for sent in bus.events)
+    first, second = (sent.event for sent in fake_event_publisher.events)
     assert isinstance(first, DocumentAdded) and isinstance(second, DocumentAdded)
     assert first.file_id == second.file_id
     assert first.content_hash != second.content_hash
@@ -160,9 +176,10 @@ async def test_a_second_upload_of_a_name_keeps_one_row_and_sends_a_second_event(
         (BODY, "a b.md", 422, "VALIDATION_FAILED"),
         (b"\xff\xfe", "refused-utf.md", 422, "VALIDATION_FAILED"),
         (b"", "refused-empty.md", 422, "VALIDATION_FAILED"),
+        (b"  \n\n", "refused-blank.md", 422, "VALIDATION_FAILED"),
         (b"x" * 1001, "refused-big.md", 413, "VALIDATION_FAILED"),
     ],
-    ids=["extension", "space", "not utf-8", "empty", "over the limit"],
+    ids=["extension", "space", "not utf-8", "empty", "blank", "over the limit"],
 )
 async def test_a_bad_upload_is_refused_and_nothing_is_stored_or_sent(
     module_database_url: str,
@@ -172,41 +189,47 @@ async def test_a_bad_upload_is_refused_and_nothing_is_stored_or_sent(
     status: int,
     code: str,
 ) -> None:
-    bus = FakeEventPublisher()
+    fake_event_publisher = FakeEventPublisher()
     admin = await account_with(db_engine, AccountRoleType.ADMIN)
 
-    async with running_client(make_app(module_database_url, bus)) as client:
+    async with running_client(
+        make_app(module_database_url, fake_event_publisher)
+    ) as client:
         response = await upload(client, admin, content, filename)
 
     assert (response.status_code, response.json()["error"]["code"]) == (status, code)
-    assert bus.events == []
+    assert fake_event_publisher.events == []
     assert await upload_rows(db_engine, f"uploads/{filename}") == 0
 
 
 async def test_a_request_with_no_file_part_is_422(
     module_database_url: str, db_engine: AsyncEngine
 ) -> None:
-    bus = FakeEventPublisher()
+    fake_event_publisher = FakeEventPublisher()
     admin = await account_with(db_engine, AccountRoleType.ADMIN)
 
-    async with running_client(make_app(module_database_url, bus)) as client:
+    async with running_client(
+        make_app(module_database_url, fake_event_publisher)
+    ) as client:
         response = await client.post(PATH, headers=admin, data={"name": "x"})
 
     assert response.status_code == 422
-    assert bus.events == []
+    assert fake_event_publisher.events == []
 
 
 async def test_a_bus_that_is_down_is_503_with_the_bytes_stored_and_a_retry_works(
     module_database_url: str, db_engine: AsyncEngine
 ) -> None:
     # Arrange
-    bus = FakeEventPublisher(unreachable=True)
+    fake_event_publisher = FakeEventPublisher(unreachable=True)
     admin = await account_with(db_engine, AccountRoleType.ADMIN)
 
-    async with running_client(make_app(module_database_url, bus)) as client:
+    async with running_client(
+        make_app(module_database_url, fake_event_publisher)
+    ) as client:
         # Act
         down = await upload(client, admin, filename="retry.md")
-        bus.recover()
+        fake_event_publisher.recover()
         retried = await upload(client, admin, filename="retry.md")
 
     # Assert
@@ -216,4 +239,29 @@ async def test_a_bus_that_is_down_is_503_with_the_bytes_stored_and_a_retry_works
     )
     assert retried.status_code == 202
     assert await upload_rows(db_engine, "uploads/retry.md") == 1
-    assert len(bus.events) == 1
+    assert len(fake_event_publisher.events) == 1
+
+
+async def test_a_deleted_admin_is_401_and_nothing_is_stored_or_sent(
+    module_database_url: str, db_engine: AsyncEngine
+) -> None:
+    # Arrange: the role link stays live, as `require_roles` alone would let the token through.
+    fake_event_publisher = FakeEventPublisher()
+    account_id = await new_account(db_engine, AccountRoleType.ADMIN)
+    async with AsyncSession(db_engine) as session, session.begin():
+        await session.execute(
+            update(Account).where(Account.id == account_id).values(deleted=True)
+        )
+
+    # Act
+    async with running_client(
+        make_app(module_database_url, fake_event_publisher)
+    ) as client:
+        response = await upload(
+            client, headers_for(account_id), filename="by-deleted.md"
+        )
+
+    # Assert
+    assert response.status_code == 401
+    assert fake_event_publisher.events == []
+    assert await upload_rows(db_engine, "uploads/by-deleted.md") == 0

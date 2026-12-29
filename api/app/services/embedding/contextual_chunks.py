@@ -191,7 +191,7 @@ class ContextualChunkBuilder:
         return stored, written, places.missed
 
     def _read(self, source_path: str, content_hash: str) -> str:
-        # The same check as the consumer's (`DocumentConsumerService._load`): a path that leads out of the folder is not read.
+        # The same check as the consumer's (`DocumentConsumerService._read_corpus_file`): a path that leads out of the folder is not read.
         root = self._corpus_dir.resolve()
         try:
             path = (root / source_path).resolve()

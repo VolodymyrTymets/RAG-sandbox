@@ -16,6 +16,7 @@ from app.core.security import TokenClaims
 from app.dependencies import (
     get_document_publisher,
     get_document_upload_service,
+    live_account,
     require_roles,
 )
 from app.models import AccountRoleType
@@ -25,7 +26,8 @@ from app.services.embedding.document_upload import DocumentUploadService
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
-# Authenticate, then the role: a client is a 403 and nothing is read from the form.
+# Authenticate, then the role: a client is a 403 and nothing is stored or sent. `live_account` (on the route) also refuses a deleted
+# account whose role link is still there: this route writes to the docs every account can search.
 Admin = Annotated[TokenClaims, Depends(require_roles(AccountRoleType.ADMIN))]
 
 _ERRORS: dict[int | str, dict[str, object]] = {
@@ -48,6 +50,7 @@ _ERRORS: dict[int | str, dict[str, object]] = {
     status_code=status.HTTP_202_ACCEPTED,
     response_model=DocumentUploadResponse,
     responses=_ERRORS,
+    dependencies=[Depends(live_account)],
 )
 async def upload_document(
     claims: Admin,
@@ -55,13 +58,17 @@ async def upload_document(
     file: Annotated[
         UploadFile, File(description="A Markdown file named `<name>.md`, UTF-8 text")
     ],
-    service: Annotated[DocumentUploadService, Depends(get_document_upload_service)],
+    document_upload_service: Annotated[
+        DocumentUploadService, Depends(get_document_upload_service)
+    ],
     document_publisher: Annotated[DocumentPublisher, Depends(get_document_publisher)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> DocumentUploadResponse:
     """Store the file as `uploads/<name>` and queue it for ingestion; a name uploaded again replaces the earlier text."""
     # The type the browser declares is not trusted: the name and the UTF-8 decode are checked instead.
-    uploaded = await service.store(claims.account_id, file.filename, await file.read())
+    uploaded = await document_upload_service.store(
+        claims.account_id, file.filename, await file.read()
+    )
     # Committed before the event, so the consumer never reads a row that is not there yet.
     await session.commit()
     await document_publisher.announce(uploaded.event())

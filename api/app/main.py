@@ -132,7 +132,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     summary_tasks: SummaryTasks = app.state.summary_tasks
     turn_tasks: SummaryTasks = app.state.turn_tasks
     turn_sender: TurnPublisher = app.state.turn_publisher
-    document_sender: DocumentPublisher = app.state.document_publisher
+    document_publisher: DocumentPublisher = app.state.document_publisher
     logger.info("application startup")
     try:
         yield
@@ -142,7 +142,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # RAG-6.13: before the bus closes; a send that is blocked on a dead broker is cut here and not waited for.
         await turn_tasks.close()
         await turn_sender.close()
-        await document_sender.close()
+        await document_publisher.close()
         if checkpoint_pool is not None:
             await checkpoint_pool.close()
         await queue.close()

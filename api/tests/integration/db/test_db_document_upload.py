@@ -1,12 +1,14 @@
 """DocumentUploadService on a real Postgres. Task: RAG-7.1 (ADR-152)."""
 
+import asyncio
 import hashlib
+import uuid
 
 import pytest
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from app.core.db import utc_now
+from app.core.db import create_session_factory, utc_now
 from app.core.errors import PayloadTooLargeError, ValidationFailedError
 from app.models import Account, File
 from app.schemas.embedding.document_events import UPLOAD_MIME_TYPE
@@ -169,8 +171,8 @@ async def test_a_name_that_is_not_a_plain_md_name_is_refused(
 
 @pytest.mark.parametrize(
     "content",
-    [b"", b"\xff\xfe text", b"text\x00more"],
-    ids=["empty", "not utf-8", "nul byte"],
+    [b"", b"  \n\n\t", b"\xff\xfe text", b"text\x00more"],
+    ids=["empty", "blank", "not utf-8", "nul byte"],
 )
 async def test_a_body_that_cannot_be_ingested_is_refused(
     db_session: AsyncSession, content: bytes
@@ -205,3 +207,70 @@ async def test_an_error_never_carries_the_name_or_the_text(
         await service(db_session).store(admin, "SECRET name.md", b"SECRET\xff")
 
     assert "SECRET" not in str(raised.value.body())
+
+
+async def committed_account(db_engine: AsyncEngine) -> str:
+    async with create_session_factory(db_engine)() as session, session.begin():
+        return await make_account(session)
+
+
+async def test_two_uploads_of_one_name_at_once_wait_for_each_other_and_share_a_row(
+    db_engine: AsyncEngine,
+) -> None:
+    # Arrange: the first transaction holds the lock and has not committed.
+    admin = await committed_account(db_engine)
+    name = f"{uuid.uuid4().hex}.md"
+    first = create_session_factory(db_engine)()
+    second = create_session_factory(db_engine)()
+    try:
+        async with first.begin():
+            first_upload = await service(first).store(admin, name, BODY)
+
+            # Act: the second upload of the same name starts and cannot finish.
+            waiting = asyncio.create_task(
+                service(second).store(admin, name, b"# Two\n")
+            )
+            done, _pending = await asyncio.wait({waiting}, timeout=1.0)
+
+            # Assert, while the lock is held.
+            assert done == set()
+        # The first transaction has committed: the second one goes on and updates the same row.
+        second_upload = await asyncio.wait_for(waiting, timeout=5.0)
+        await second.commit()
+    finally:
+        await first.close()
+        await second.close()
+
+    # Assert
+    assert second_upload.file_id == first_upload.file_id
+    async with AsyncSession(db_engine) as session:
+        count = (
+            await session.execute(
+                select(func.count())
+                .select_from(File)
+                .where(File.name == f"uploads/{name}")
+            )
+        ).scalar_one()
+    assert count == 1
+
+
+async def test_an_upload_of_another_name_does_not_wait_for_the_lock(
+    db_engine: AsyncEngine,
+) -> None:
+    admin = await committed_account(db_engine)
+    first = create_session_factory(db_engine)()
+    second = create_session_factory(db_engine)()
+    try:
+        async with first.begin():
+            await service(first).store(admin, f"{uuid.uuid4().hex}.md", BODY)
+
+            other = await asyncio.wait_for(
+                service(second).store(admin, f"{uuid.uuid4().hex}.md", BODY),
+                timeout=5.0,
+            )
+            await second.commit()
+    finally:
+        await first.close()
+        await second.close()
+
+    assert other.size == len(BODY)

@@ -53,7 +53,8 @@ Needs the stack up, `ingest` rebuilt (`docker compose up -d --build`: an old ima
 curl -s -X POST localhost:3001/api/v1/documents -H "authorization: Bearer $TOKEN" -F 'file=@notes.md'
 ```
 - 202 with `sourcePath` (`uploads/notes.md`), `contentHash` and `size`: stored and queued. The chunks come a moment later; `docker compose logs ingest` shows `stored uploads/notes.md: chunks=N` (or `replaced`, `already stored`, `skipped … : <why>`), and `POST /api/v1/search` then finds it.
-- 403 for a client, 401 with no token, 422 for a name that is not a plain `<name>.md` or text that is not UTF-8, 413 over `DOCUMENT_UPLOAD_MAX_SIZE` (1 MiB).
+- 403 for a client, 401 with no token or for a deleted account, 422 for a name that is not a plain `<name>.md`, or text that is not UTF-8 or is only white space, 413 over `DOCUMENT_UPLOAD_MAX_SIZE` (1 MiB).
+- A file with headings and no body text is accepted but has no chunk (the chunker drops it): the log says `stored … chunks=0`, and re-uploading a name that way removes the earlier text from the search.
 - 503 means the bytes are stored and the event was not sent (Kafka down): start Kafka and upload the same file again.
 - The same name again replaces the text (the old chunks are soft-deleted, ADR-121). Every signed-in account can search an upload.
 - No route deletes an upload. Removing one by hand (soft-deleting its `File` and `documents` rows) is for good: a soft-deleted document is never revived, so that name is never ingested again and the route still answers 202.

@@ -152,7 +152,7 @@ class DocumentConsumerService:
         except (_SkipError, DocumentRejectedError) as skip:
             logger.warning("skipped %s: %s", added.source_path, skip)
             return _NotStored.SKIPPED
-        # An old event of a changed file never gets here: `_load` refuses a file that does not match its event.
+        # An old event of a changed file never gets here: `_chunk` refuses a file that does not match its event.
         logger.info(
             "%s %s: chunks=%d",
             "stored" if stored is None else "replaced",
