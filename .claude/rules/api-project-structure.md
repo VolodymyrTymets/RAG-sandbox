@@ -28,7 +28,7 @@ paths:
 5. **A new feature folder** needs a line in the table above and in `FEATURES` in `tests/unit/test_feature_layout.py`.
    A new top-level module needs an entry in `TOP_LEVEL_MODULES` there. `app/graph/` is not split by feature, so it is
    checked by its own test in that file (it holds exactly `state`, `nodes`, `graph` and the package `memory`, whose modules are listed there too), not by `TOP_LEVEL_MODULES`.
-6. **Not split by feature:** `routers/`, `core/`, `cli/`, `seeds/`, `workers/`, `graph/` and `tests/`. A router file keeps the
+6. **Not split by feature:** `routers/`, `core/`, `prompt/`, `cli/`, `seeds/`, `workers/`, `graph/` and `tests/`. `prompt/` (RAG-7.5, ADR-154) holds the prompts as `Prompt` values in `chat.py`, `retrieval.py`, `embedding.py`, `memory.py` and `eval.py` beside `prompt.py`; it imports nothing from `app.services`, `app.graph` or `app.routers`, which `test_feature_layout.py` checks, and no prompt wording stays outside it. A router file keeps the
    feature's name (`routers/account.py`). `graph/` (RAG-6.10, ADR-148; RAG-6.12, ADR-150) holds the chat turn as a LangGraph graph and the conversation graph around it: `state.py`,
    `nodes.py`, `graph.py` and `memory/` (`nodes.py`, `summarize/summarizer.py` and `summarize/utils/`: the token budget, summary writer and task set, per-chat locks). It is a deliberate exception to rules 1 and 2, chosen by the maintainer; `api-service-classes.md`
    applies to it, so its steps are methods of a class.

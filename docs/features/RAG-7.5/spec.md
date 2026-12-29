@@ -11,13 +11,13 @@ Goal 2 (measured search quality, runs stay comparable): a prompt change shows up
 - **out (explicit):** the six unanswerable topics of the drafter (inputs of the frozen dataset, P2) and the `"ping"` health probe of the model (not wording a user's answer depends on); moving prompts out of code or into Langfuse (rejected, ADR-154); moving the assembly code (`render`, `listing`, `build_prompt`) out of its classes; changing any wording (byte-identical, proved by hash); the golden dataset's `prompt_version: "v1"` (frozen, P2); renaming `context_prompt` and `graph_prompt` in `scores.json`; a prompt registry or a loader; i18n.
 
 ## Acceptance criteria
-- [ ] AC1 Given any prompt of the list in plan.md, when it is rendered with fixed inputs, then the text the model receives is byte-identical to the text on `main` before this ticket (proved by hashes of the rendered text, captured before the move and not changed by it).
-- [ ] AC2 Given a prompt's wording is edited without bumping its version, when the unit tests run, then one fails and names the prompt. Template hashes are keyed by `(name, version)` and rows are only added, so rewording at the same version, or a bump with no new row, fails; the rendered-text pins cover wording that sits in assembly code.
-- [ ] AC3 Given a run at run 0's settings, when `RunSettings` is serialised, then the JSON has no new key and `baseline.json`, `scores.json` and `test_committed_scores.py` are unchanged.
-- [ ] AC4 Given a prompt at version 2, when a run is recorded, then `scores.json` holds its name and version; compared with the run before it, it is refused as not comparable unless the run carries `EVAL_NEW_BASELINE`, which starts a new series.
-- [ ] AC5 `ContextCache` and `EntityCache` keys are unchanged, so the git-ignored caches stay valid.
-- [ ] AC7 Given the repo after the change, when `test_no_wording_outside_app_prompt` runs (it parses every module of `app/` outside `app/prompt/` with `ast` and compares string constants, including the literal segments of f-strings, with the pinned templates), then it finds none, and `app/prompt/` imports nothing from `app.services`, `app.graph` or `app.routers`.
-- [ ] AC6 Lint, typecheck, format and unit tests pass. Existing tests change only in what they reference (an import, or `CHUNK_GRADER` for `ChunkGrader.PROMPT`); no assertion is weakened or removed (B3).
+- [x] AC1 Given any prompt of the list in plan.md, when it is rendered with fixed inputs, then the text the model receives is byte-identical to the text on `main` before this ticket (proved by hashes of the rendered text, captured before the move and not changed by it).
+- [x] AC2 Given a prompt's wording is edited without bumping its version, when the unit tests run, then one fails and names the prompt. Template hashes are keyed by `(name, version)` and rows are only added, so rewording at the same version, or a bump with no new row, fails; the rendered-text pins cover wording that sits in assembly code.
+- [x] AC3 Given a run at run 0's settings, when `RunSettings` is serialised, then the JSON has no new key and `baseline.json`, `scores.json` and `test_committed_scores.py` are unchanged.
+- [x] AC4 Given a prompt at version 2, when a run is recorded, then `scores.json` holds its name and version; compared with the run before it, it is refused as not comparable unless the run carries `EVAL_NEW_BASELINE`, which starts a new series.
+- [x] AC5 `ContextCache` and `EntityCache` keys are unchanged, so the git-ignored caches stay valid.
+- [x] AC7 Given the repo after the change, when `test_no_wording_outside_app_prompt` runs (it parses every module of `app/` outside `app/prompt/` with `ast` and compares string constants, including the literal segments of f-strings, with the pinned templates), then it finds none, and `app/prompt/` imports nothing from `app.services`, `app.graph` or `app.routers`.
+- [x] AC6 Lint, typecheck, format and unit tests pass. Existing tests change only in what they reference (an import, or `CHUNK_GRADER` for `ChunkGrader.PROMPT`); no assertion is weakened or removed (B3).
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |
