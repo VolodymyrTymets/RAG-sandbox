@@ -58,9 +58,9 @@ Pattern followed: the turn event of 6.13 for the producer side (`api/app/service
 - risk: Ollama or Docker not available here: then listed under "Not verified", never claimed.
 
 ## Docs to update in this PR
-- [ ] docs/features/RAG-7.1/spec.md (acceptance criteria checked off), verification.md
-- [ ] docs/ARCHITECTURE.md, docs/DOMAIN_GLOSSARY.md, docs/RUNBOOK.md, docs/EVALUATION.md (one line)
-- [ ] docs/decisions/ADR-152 (a new pattern: bytes of an ingested document come from Postgres)
+- [x] docs/features/RAG-7.1/spec.md (acceptance criteria checked off), verification.md
+- [x] docs/ARCHITECTURE.md, docs/DOMAIN_GLOSSARY.md, docs/RUNBOOK.md, docs/EVALUATION.md (one line)
+- [x] docs/decisions/ADR-152 (a new pattern: bytes of an ingested document come from Postgres)
 
 ## Risks
 | Risk | Impact | Cheapest way to find out early |

@@ -11,14 +11,14 @@ Goal 1 (learn and practise RAG): the full ingestion flow, route to Kafka to `ing
 - **out (explicit):** the upload page (7.2); re-running the eval (7.3); the real-broker end-to-end test (7.4); listing, downloading or deleting uploads; building child chunks, chunk contexts or graph entities for an upload (a live chunk without one is a 503 only while `RETRIEVAL_SMALL_TO_BIG`, `RETRIEVAL_CONTEXTUAL` or graph search is on, all off and dropped); non-Markdown formats, several files per call, S3 (8.9); per-document visibility (uploaded text is searchable by every signed-in account, as the corpus is); any change to `/files` or its image-only allowlist.
 
 ## Acceptance criteria
-- [ ] AC1 Given a signed-in client, when it posts a `.md` file to `/api/v1/documents`, then 403 and nothing is stored or sent.
-- [ ] AC2 Given no token, then 401.
-- [ ] AC3 Given an admin and a valid `.md` file, when it posts, then 202 with `sourcePath` `uploads/<name>`, `contentHash` and `size`; the bytes are in the `File` table; one `document.added` event with that path, the sha256 and the `file_id` is on the topic.
-- [ ] AC4 Given the stack is up, when an admin uploads a file, then within a minute `documents` holds `uploads/<name>` with live chunks and `POST /search` returns one of them for a phrase only the upload holds.
-- [ ] AC5 Given the same name is uploaded again with other bytes, then the old chunks are soft-deleted and the new ones live (ADR-121); an old event replayed later does not bring the old text back.
-- [ ] AC6 Given a bad upload (no `.md` name, a path in the name, not UTF-8, a NUL byte, empty, over the limit, no file part), then 422 (413 over the limit) with the standard error body and nothing stored or sent.
-- [ ] AC7 Given Kafka is down, when an admin uploads, then 503 with the standard body, the bytes are stored, and the same upload sent again after Kafka returns is ingested.
-- [ ] AC8 `--publish-corpus` and the existing consumer tests behave as before (an event without `file_id` is unchanged); `api/openapi.json` is regenerated; lint, mypy, format and the unit tests pass.
+- [x] AC1 Given a signed-in client, when it posts a `.md` file to `/api/v1/documents`, then 403 and nothing is stored or sent.
+- [x] AC2 Given no token, then 401.
+- [x] AC3 Given an admin and a valid `.md` file, when it posts, then 202 with `sourcePath` `uploads/<name>`, `contentHash` and `size`; the bytes are in the `File` table; one `document.added` event with that path, the sha256 and the `file_id` is on the topic.
+- [x] AC4 Given the stack is up, when an admin uploads a file, then within a minute `documents` holds `uploads/<name>` with live chunks and `POST /search` returns one of them for a phrase only the upload holds.
+- [x] AC5 Given the same name is uploaded again with other bytes, then the old chunks are soft-deleted and the new ones live (ADR-121); an old event replayed later does not bring the old text back.
+- [x] AC6 Given a bad upload (no `.md` name, a path in the name, not UTF-8, a NUL byte, empty, over the limit, no file part), then 422 (413 over the limit) with the standard error body and nothing stored or sent.
+- [x] AC7 Given Kafka is down, when an admin uploads, then 503 with the standard body, the bytes are stored, and the same upload sent again after Kafka returns is ingested.
+- [x] AC8 `--publish-corpus` and the existing consumer tests behave as before (an event without `file_id` is unchanged); `api/openapi.json` is regenerated; lint, mypy, format and the unit tests pass.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |
