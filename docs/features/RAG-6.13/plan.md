@@ -3,7 +3,7 @@
 <!-- A human signs the line below to approve. Until then guard-plan-approval blocks writes to code.
      A deliberate exception is signed on that line too, with its reason in place of a name. Only a line
      outside comments and code blocks counts. -->
-Approved-by: Volodymyr · 2026-12-28
+Approved-by: Volodymyr · 2026-12-29
 
 Pattern followed: the checkpointer of 6.12 for the store (`api/app/core/checkpointer.py`, `app/cli/setup_checkpointer.py`, the `migrate` command, `alembic_include_name`), the `ingest` consumer for the background extractor (`app/cli/consume_documents.py`, `app/core/events/`, compose `ingest`), `ThreadSummarizer` + `SummaryWriter` for the structured small-model call (`app/graph/memory.py`, `app/services/chat/memory/summary_writer.py`), and the chat page for the client (`client/app/chat/`, `client/lib/`). Two stacked PRs (F2: over a day, and RAG-6.10 was split the same way). **PR A = R0 to R5 and their docs** (store, recall, extraction, the routes, so a user can already list and delete through the API); **PR B = R6 and R7** (the page and the tracing). Branches `feat/RAG-6.13-long-term-memory` from `feat/RAG-6.12-short-term-memory` (PR #57 still open), then `feat/RAG-6.13-memory-ui` from it.
 
