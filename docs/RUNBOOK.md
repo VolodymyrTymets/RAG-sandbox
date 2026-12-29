@@ -47,7 +47,8 @@ curl -s localhost:3001/api/v1/chat/sessions/<session_id>/messages -H "authorizat
 ```
 Both take `limit` (20 by default, 100 at most) and `offset`; `total` counts all rows.
 
-## Adding a document as an admin (RAG-7.1, ADR-152)
+## Adding a document as an admin (RAG-7.1, ADR-152; the page RAG-7.2, ADR-153)
+In the browser: sign in as an admin (the seeded `admin+d1@example.com`), open "Add a document" in the chat page's sidebar (or `/upload`), pick a `<name>.md` file and press Upload. The page says "Accepted as uploads/<name>" on a 202; the chunks come later (see the log below). A client sees no link and "Only admins can add documents." on `/upload`. If a file near 1 MiB gets Next's error page instead of a message, `experimental.serverActions.bodySizeLimit` in `client/next.config.ts` is below it (it is `2mb`); a file over 2 MB gets that page with JavaScript off. The same call without the page:
 Needs the stack up, `ingest` rebuilt (`docker compose up -d --build`: an old image skips an event with a `file_id`), Ollama with `bge-m3`, and an admin's token (`TOKEN`, from the sign-in call above with a seeded admin).
 ```bash
 curl -s -X POST localhost:3001/api/v1/documents -H "authorization: Bearer $TOKEN" -F 'file=@notes.md'

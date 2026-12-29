@@ -8,8 +8,10 @@
 | Account | `Account` | a person who can sign in | the profile |
 | Profile | `AccountProfile` | name, email and phone of an account | the account |
 | Identity | `AccountIdentity` | password and refresh token hashes of an account | the profile |
-| Admin | `AccountRoleType.ADMIN` | may upload Markdown documents (`POST /api/v1/documents`, RAG-7.1); a client is refused | |
+| Admin | `AccountRoleType.ADMIN` | may upload Markdown documents (`POST /api/v1/documents`, RAG-7.1) and sees the link to the upload page (RAG-7.2); a client is refused by the API whatever the client app shows | |
 | Upload (document) | `DocumentUploadService`, `POST /api/v1/documents`, `File` row with mime type `text/markdown` | one Markdown file an admin added: its bytes in one `File` row per name, updated in place when the name is uploaded again, then ingested like a corpus file (ADR-152) | `File` of an image sent to `/files` |
+| Upload page | `/upload` in `client/`, `uploadDocument` | the admin-only page with one file input: the file goes to the Next.js server, which sends it to `POST /api/v1/documents`; it says the file was accepted (202), not that its chunks exist (ADR-153) | the upload route of the API, which has no page |
+| Roles (of an account) | `AccountResponse.roles` | the role values (`ADMIN`, `CLIENT`) `GET /account` lists for the caller; the client app reads them only to show or hide a link, never as access control (ADR-153) | a token claim, which the access token does not have |
 | Upload source path | `uploads/<name>.md`, `UPLOAD_PREFIX` | the `documents.source_path` of an upload: `uploads/` and a plain `.md` name; the only paths that carry a `file_id` in their event | a corpus path, which is relative to the corpus folder |
 | Client (user) | `AccountRoleType.CLIENT` | a user who asks questions | `client/`, the Next.js app |
 | File | `File` | an uploaded image stored in Postgres, or since RAG-7.1 the bytes of an admin's Markdown upload (told apart by name `uploads/…` and mime type `text/markdown`) | a corpus document |
