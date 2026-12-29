@@ -100,7 +100,7 @@ async function Upload({ searchParams }: { searchParams: SearchParams }) {
             <UploadForm />
             <p className="font-mono text-xs text-[#9aa4b2]">uploaded → event sent → chunked → embedded</p>
             <p className="text-sm text-[#8a94a3]">
-              One Markdown file, named like <code>notes.md</code>, UTF-8 text, up to 1 MiB. It is stored as <code>uploads/&lt;name&gt;</code>{" "}
+              Markdown files, each named like <code>notes.md</code>, UTF-8 text, up to 1 MiB, sent one after the other. Each is stored as <code>uploads/&lt;name&gt;</code>{" "}
               and, once the ingest service has read it, every signed-in account can find it in the chat and in the search. Sending a name
               again replaces the earlier text.
             </p>

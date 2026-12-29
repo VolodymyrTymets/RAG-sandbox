@@ -35,6 +35,12 @@ export function doneName(value: string | string[] | undefined): string | null {
   return typeof value === "string" && UPLOAD_NAME.test(value) ? value : null;
 }
 
+// What one upload came to, as the Server Action hands it back to the browser (plain strings only: it crosses the network).
+export type UploadOutcome =
+  | { readonly kind: "accepted"; readonly name: string }
+  | { readonly kind: "expired" }
+  | { readonly kind: "notice"; readonly notice: UploadNoticeKey };
+
 export type PickedFile =
   | { readonly kind: "file"; readonly file: File; readonly name: string }
   | { readonly kind: "refused"; readonly notice: UploadNoticeKey };

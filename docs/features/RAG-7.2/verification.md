@@ -27,6 +27,12 @@ Run on 2026-12-29 against the compose stack (`docker compose up -d --build api i
 - Over the limit with a form that posts without JavaScript (a listener-free clone of the form): 1,048,577 bytes → `?notice=too-large` from the action; 3.2 MB → Next's own "Body exceeded 2mb limit" error (the dev overlay with a call stack, in development mode; no file text in it).
 - AC6: Kafka stopped, upload → "The server could not finish the upload. Try again in a moment: sending the same file again is safe."; Kafka started, same upload → accepted, ingest logged `stored uploads/rag-7-2-check-kafka.md: chunks=1` and then `already stored …` (at-least-once, as in RAG-7.1). API stopped, sending from the open page → "The server is not reachable." After the self-review the notice was lengthened and the run repeated: the page now says "The server is not reachable. Try again in a moment: sending the same file again is safe." (the upload page uses this text for its own unreachable screen too, because with the API down the page reload cannot reach it either).
 
+## Drag-and-drop and several files (added after the design check)
+- Two valid files and one with a bad name, chosen through the input: both valid files "Accepted", the bad name refused in the list and never sent; ingest logged `stored uploads/rag-7-2-multi-a.md: chunks=1` and `…-b…`; `select … from "File"` showed both rows.
+- A drop event (a `DataTransfer` dispatched on the zone, not a real mouse drag) with a third file and an empty one: both added to the list, the empty one refused ("The file has no text."), the zone border highlighted during the drag-over and back after the drag-leave; sending then took the third file to "Accepted" (`stored uploads/rag-7-2-multi-c.md: chunks=1`).
+- `pnpm --dir client lint`, `exec tsc --noEmit`, `test` (135 pass) and `build` all clean. No new unit test: the new code is the list component and one action that calls the same `send` as before; the rules it uses (`checkNameAndSize`) are covered.
+- Not run: a real mouse drag from the desktop, a failure in the middle of a batch from the API, the form without JavaScript after this change, many files at once.
+
 ## Not verified
 - The 3 MB cases were run on the development server, not on `next start` after a build (which the plan preferred): the response with JavaScript off in production may differ from the dev overlay (no stack trace is expected there).
 - "JavaScript off" was simulated with a clone of the form that has no listeners, not with a browser that has JavaScript disabled.

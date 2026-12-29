@@ -3,13 +3,14 @@
 import { redirect } from "next/navigation";
 
 import { apiFetch, ApiUnreachableError } from "@/lib/api";
-import { errorTypeOf, noticeForStatus, pickFile, type UploadNoticeKey } from "@/lib/documents";
+import { errorTypeOf, noticeForStatus, pickFile, type UploadOutcome } from "@/lib/documents";
 import { getAccessToken, hasRefreshToken } from "@/lib/session";
 
-type Outcome =
-  | { readonly kind: "accepted"; readonly name: string }
-  | { readonly kind: "expired" }
-  | { readonly kind: "notice"; readonly notice: UploadNoticeKey };
+// The browser's way in: one file, answered with what came of it, so the page can send several in turn and show each result. It runs
+// the same checks as `uploadDocument` (a Server Function is reachable by a direct POST, so each call checks the session itself).
+export async function uploadOne(formData: FormData): Promise<UploadOutcome> {
+  return send(formData);
+}
 
 // Sends one Markdown file to `POST /documents` (RAG-7.1, ADR-152). A Server Function is reachable by a direct POST, so it checks the
 // session itself and the API still decides the role: a client gets its 403 here too (ADR-153).
@@ -29,7 +30,7 @@ export async function uploadDocument(formData: FormData): Promise<void> {
   }
 }
 
-async function send(formData: FormData): Promise<Outcome> {
+async function send(formData: FormData): Promise<UploadOutcome> {
   const token = await getAccessToken();
   if (token === null) {
     // A refresh token with no access token means the proxy could not reach the API to renew it: keep the session (ADR-126).

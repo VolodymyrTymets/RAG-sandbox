@@ -27,6 +27,7 @@ The upload route exists (ADR-152) and only an admin may call it, but the web cli
 - Accepted cost: the body limit of every Server Action in the client is 2 MB now, not 1 MB.
 - Accepted cost: there is no upload status. The API answers 202 and has no route to ask whether the chunks exist, so the page says where the text will appear and the RUNBOOK says where to look.
 - Accepted cost: still no list or delete of uploads (as in ADR-152).
+- Several files (added after review, same ticket): the API takes one file per request, so the page keeps a list of the chosen or dropped files and sends them one request each, in order, through the Server Action `uploadOne`, which returns the outcome instead of redirecting. A file that fails does not stop the rest; an expired session does. Without JavaScript the form still posts to `uploadDocument` and only the first chosen file is sent. A name added twice in one list replaces the earlier row, as an upload of the same name replaces the earlier text.
 
 ## Revisit when
 The API gets a status or list route for uploads, uploads need a delete, or the token gets role claims for another reason.
