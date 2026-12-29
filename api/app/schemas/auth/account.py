@@ -5,6 +5,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
+from app.models import AccountRoleType
 from app.schemas.auth.account_profile import AccountProfileResponse
 
 
@@ -19,3 +20,6 @@ class AccountResponse(BaseModel):
     created_at: datetime
     updated_at: datetime | None
     profile: AccountProfileResponse | None
+    # The role values (`ADMIN`, `CLIENT`), sorted. A hint for the client to show or hide a link (RAG-7.2, ADR-153): every route
+    # that needs a role still checks it itself.
+    roles: list[AccountRoleType]
