@@ -1,0 +1,41 @@
+# Production image for the web client (RAG-8.1, ADR-155): the standalone server of `output: "standalone"`, with no
+# node_modules of its own, no source and no dev packages. The development image is `Dockerfile` (ADR-106).
+#   docker build --platform linux/arm64 -f Dockerfile.production -t rag-client:prod .
+#   docker run --rm -p 3000:3000 -e API_URL=http://<api host>:3001 rag-client:prod
+# API_URL is read when a request needs the API, not at build time, and has no /api/v1 (lib/api.ts adds it). Started with
+# `node server.js`: `next start` is unsupported with this output.
+
+FROM node:24-slim AS build
+
+# The pnpm named by package.json's packageManager.
+COPY --from=ghcr.io/pnpm/pnpm:12.4.2 /opt/pnpm /opt/pnpm
+RUN ln -s /opt/pnpm/pnpm /usr/local/bin/pnpm
+
+# Next.js sends usage data to its vendor unless told not to; everything here stays local (rule P1).
+ENV NEXT_TELEMETRY_DISABLED=1
+WORKDIR /app
+
+# Dependencies first, so a source change does not reinstall them.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+
+COPY . .
+RUN pnpm build
+
+
+FROM node:24-slim AS production
+
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    HOSTNAME=0.0.0.0 \
+    PORT=3000
+
+WORKDIR /app
+# The standalone server holds the traced node_modules; the static files and public/ are not in it, so they are copied beside it.
+COPY --from=build --chown=node:node /app/.next/standalone ./
+COPY --from=build --chown=node:node /app/.next/static ./.next/static
+COPY --from=build --chown=node:node /app/public ./public
+
+USER node
+EXPOSE 3000
+CMD ["node", "server.js"]
