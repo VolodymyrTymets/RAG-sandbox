@@ -1,7 +1,7 @@
 # ADR-106 — Run the whole development stack with one compose file at the repo root
 
 - **Date:** 2026-12-04
-- **Status:** accepted
+- **Status:** accepted; the row "A production build of the client in the image" is superseded by ADR-155 (RAG-8.1)
 - **Deciders:** maintainer
 - **Ticket:** RAG-1.1
 

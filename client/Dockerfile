@@ -1,4 +1,4 @@
-# Development image for the web client (ADR-106): it runs the Next.js dev server only. There is no production build.
+# Development image for the web client (ADR-106): it runs the Next.js dev server only. The production image is `Dockerfile.production` (RAG-8.1, ADR-155).
 # docker-compose.yml mounts the source over /app and keeps node_modules and .next in volumes.
 
 FROM node:24-slim

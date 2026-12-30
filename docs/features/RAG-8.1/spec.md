@@ -11,12 +11,12 @@ Delivery of Phase 8, the AWS learning stand (goal 1). It changes no search code,
 - **out (explicit):** ECR, Terraform, CI that builds or pushes (T4, tickets 8.x); Bedrock, SQS, S3 or any setting that switches providers; changing `docker-compose.yml` or the development images; a healthcheck instruction; TLS and the `secure` cookie behind a load balancer; image size tuning; multi-arch manifests (arm64 only); an admin account for production (production seeds only the roles, ADR-147).
 
 ## Acceptance criteria
-- [ ] AC1 Given `docker build --platform linux/arm64 --target production api`, then `docker image inspect` says `arm64`, and the image holds no pytest, ruff or mypy and no `tests/` folder.
-- [ ] AC2 Given the API image run with `DATABASE_URL`, two distinct 32+ character JWT secrets and a reachable Postgres, when `GET /api/v1/health/live` is called, then 200.
-- [ ] AC3 Given the same image with `APP_ENV` unset, then `python -m app.seeds` would run `InitRoles` only (the sample admin and clients are not made).
-- [ ] AC4 Given `docker build --platform linux/arm64 -f client/Dockerfile.production client`, then the image is `arm64`, holds no `node_modules` dev packages and no source, and runs as `node`.
-- [ ] AC5 Given the client image run with `API_URL`, when `GET /` is called, then the sign-in redirect (a response, not a crash), and `docker stop` ends it promptly.
-- [ ] AC6 `pnpm --dir client build`, lint, typecheck and test pass with the new config; `docker compose up -d --build` still builds the development images unchanged.
+- [x] AC1 Given `docker build --platform linux/arm64 --target production api`, then `docker image inspect` says `arm64`, and the image holds no pytest, ruff or mypy and no `tests/` folder.
+- [x] AC2 Given the API image run with `DATABASE_URL`, two distinct 32+ character JWT secrets and a reachable Postgres, when `GET /api/v1/health/live` is called, then 200.
+- [x] AC3 Given the same image with `APP_ENV` unset, then `python -m app.seeds` would run `InitRoles` only (the sample admin and clients are not made).
+- [x] AC4 Given `docker build --platform linux/arm64 -f client/Dockerfile.production client`, then the image is `arm64`, holds no `node_modules` dev packages and no source, and runs as `node`.
+- [x] AC5 Given the client image run with `API_URL`, when `GET /` is called, then the sign-in redirect (a response, not a crash), and `docker stop` ends it promptly.
+- [x] AC6 `pnpm --dir client build`, lint, typecheck and test pass with the new config; `docker compose up -d --build` still builds the development images unchanged.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

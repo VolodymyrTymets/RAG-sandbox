@@ -241,4 +241,13 @@ Before RAG-1.1 the stack was started from `api/`, as compose project `api`. Its 
 Ports are published on `127.0.0.1`. `EXPOSE_HOST=0.0.0.0` opens them to your network, including sample users whose password is public in this repo, and a Redis and a Kafka without authentication. It also lets anyone there call `/api/v1/health`, which opens connections on every call. Do not do that on a network you do not control. Kafka tells its clients to connect to `localhost`, so using it from another machine also needs a different advertised address.
 
 ## Release
-None. Deployment is out of scope.
+Nothing is deployed. The images a deployment would run are built and tried locally: see "Production images" below (RAG-8.1, ADR-155).
+
+## Production images
+Built for the Fargate CPU (`linux/arm64`; a Mac with Apple silicon builds it natively). From the repo root:
+```
+docker build --platform linux/arm64 --target production -t rag-api:prod api
+docker build --platform linux/arm64 -f client/Dockerfile.production -t rag-client:prod client
+```
+**API** (`rag-api:prod`): `APP_ENV=production` is baked in, so it needs `DATABASE_URL` (`postgresql+asyncpg://...`, a reachable Postgres with pgvector), `JWT_SECRET` and `JWT_REFRESH_TOKEN_SECRET` (distinct, 32+ characters; without them it exits at once naming the fields), and the Ollama and Kafka settings the app uses. The schema is a one-off run of the same image: `docker run --rm <the same -e flags> rag-api:prod sh -c "alembic upgrade head && python -m app.cli --setup-checkpointer && python -m app.cli --setup-memory-store && python -m app.seeds"`; in `production` the seeds make the roles only and no account. Then `docker run -p 3001:3001 <-e flags> rag-api:prod`, and `GET /api/v1/health/live` is 200. The worker and the consumers are the same image with another command (`arq app.worker.WorkerSettings`, `python -m app.cli --consume-documents`).
+**Client** (`rag-client:prod`): `docker run -p 3000:3000 -e API_URL=http://<api host>:3001 rag-client:prod`. `API_URL` has no `/api/v1` (the client adds it) and is read at run time, so one image fits any API; without it the server starts, `/` redirects to `/sign-in` and a page that needs the API fails with "API_URL is not set". A production build starts with `node server.js`, not `pnpm start`: `next start` is unsupported with `output: "standalone"` and logs a warning. The session cookies are `secure`, so over plain http a browser keeps them only on `localhost` (TLS comes with the load balancer). Both images run as a non-root user and stop on SIGTERM in under a second.
