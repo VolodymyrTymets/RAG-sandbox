@@ -11,14 +11,14 @@ The switches the later tickets read: 8.3 (chat model), 8.4 (embeddings), 8.6 (ev
 - **out (explicit):** reading any of the new values (Bedrock, SQS and S3 clients are 8.3, 8.4, 8.6, 8.7); a new dependency (`boto3`, `langchain-aws`: C2); AWS credentials or profile settings (the default boto chain, SSO profile, is 8.3's); `/health` changes (8.10); secrets in SSM (8.11); a format check of the region, bucket or queue URL; Terraform, CI; editing `CLAUDE.md` (see open question 1).
 
 ## Acceptance criteria
-- [ ] AC1 Given no new variable set, then `Settings()` has `llm_provider="ollama"`, `events_backend="kafka"`, `corpus_store="local"`, all five cloud values `None`, and every other field as before.
-- [ ] AC2 Given `LLM_PROVIDER=bedrock` with `AWS_REGION`, `BEDROCK_LLM_MODEL_ID` and `BEDROCK_EMBEDDING_MODEL_ID` set, then `Settings()` builds.
-- [ ] AC3 Given `LLM_PROVIDER=bedrock` with any of those three missing or blank, then the boot error names each missing setting and no value.
-- [ ] AC4 The same for `EVENTS_BACKEND=sqs` (needs `AWS_REGION`, `AWS_SQS_QUEUE_URL`) and `CORPUS_STORE=s3` (needs `AWS_REGION`, `AWS_S3_BUCKET`); when several providers are cloud, one error names those providers and lists every missing setting once, `aws_region` included.
-- [ ] AC5 An unknown provider (`LLM_PROVIDER=openai`, `Bedrock`) fails and names the field.
-- [ ] AC6 Cloud values set while all three providers are local are accepted and change nothing.
-- [ ] AC7 The local stack (`docker compose up -d --build`) still starts and `GET /api/v1/health/live` is 200; `test_baseline_frozen.py` and the suite pass.
-- [ ] AC8 Docs in the same PR (E1): ADR-156, RUNBOOK settings table, glossary rows, ARCHITECTURE line, env templates.
+- [x] AC1 Given no new variable set, then `Settings()` has `llm_provider="ollama"`, `events_backend="kafka"`, `corpus_store="local"`, all five cloud values `None`, and every other field as before.
+- [x] AC2 Given `LLM_PROVIDER=bedrock` with `AWS_REGION`, `BEDROCK_LLM_MODEL_ID` and `BEDROCK_EMBEDDING_MODEL_ID` set, then `Settings()` builds.
+- [x] AC3 Given `LLM_PROVIDER=bedrock` with any of those three missing or blank, then the boot error names each missing setting and no value.
+- [x] AC4 The same for `EVENTS_BACKEND=sqs` (needs `AWS_REGION`, `AWS_SQS_QUEUE_URL`) and `CORPUS_STORE=s3` (needs `AWS_REGION`, `AWS_S3_BUCKET`); when several providers are cloud, one error names those providers and lists every missing setting once, `aws_region` included.
+- [x] AC5 An unknown provider (`LLM_PROVIDER=openai`, `Bedrock`) fails and names the field.
+- [x] AC6 Cloud values set while all three providers are local are accepted and change nothing.
+- [x] AC7 The local stack (`docker compose up -d --build`) still starts and `GET /api/v1/health/live` is 200; `test_baseline_frozen.py` and the suite pass.
+- [x] AC8 Docs in the same PR (E1): ADR-156, RUNBOOK settings table, glossary rows, ARCHITECTURE line, env templates.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |

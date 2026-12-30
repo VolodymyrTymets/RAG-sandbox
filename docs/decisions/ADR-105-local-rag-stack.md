@@ -1,7 +1,7 @@
 # ADR-105 — Run the whole RAG stack locally
 
 - **Date:** 2026-12-03 (recorded from the project docs)
-- **Status:** accepted
+- **Status:** accepted; the row "Cloud model or tracing APIs" is narrowed by ADR-156 (RAG-8.2): a cloud provider only when a setting chooses it on purpose
 - **Deciders:** maintainer
 - **Ticket:** none
 
