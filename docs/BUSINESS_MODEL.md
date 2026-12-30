@@ -17,7 +17,7 @@ A test project for learning and practising RAG (Retrieval-Augmented Generation):
 - The whole stack runs on a 16 GB machine.
 
 ## Explicitly out of scope (first phase)
-- Production deployment, multi-tenancy, model fine-tuning, non-Markdown formats (PDF, HTML).
+- Production deployment of the app (the images are built in Phase 8, RAG-8.1, ADR-155), multi-tenancy, model fine-tuning, non-Markdown formats (PDF, HTML).
 - Admin document upload until search works (Phase 7 follows Phase 6).
 
 ## Judgement examples
