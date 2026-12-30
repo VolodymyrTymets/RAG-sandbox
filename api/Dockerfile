@@ -1,8 +1,8 @@
-# Container image for the API and the worker (task 11.1, ADR-0030). Build a target:
+# Container image for the API, the worker and the consumers (task 11.1, ADR-0030; `production` since RAG-8.1). Build a target:
 #   docker build --target development -t poc-api .
 #   docker build --target worker -t poc-worker .
 #   docker build --platform linux/arm64 --target production -t rag-api:prod .
-# Both wait for Postgres, then run their command: `development` serves, `worker` runs the arq worker. Neither migrates;
+# All wait for Postgres, then run their command: `development` and `production` serve, `worker` runs the arq worker. None migrates;
 # that is a one-off run of the same image (ADR-147):
 #   docker run ... poc-api sh -c "alembic upgrade head && python -m app.cli --setup-checkpointer && python -m app.cli --setup-memory-store && python -m app.seeds"
 
@@ -53,7 +53,7 @@ CMD ["arq", "app.worker.WorkerSettings"]
 
 
 FROM base AS production
-# What runs on ECS (RAG-8.1, ADR-155): `base` has no dev group and no tests, and APP_ENV=production keeps the sample users out
+# What a deployment would run (RAG-8.1, ADR-155): `base` has no dev group and no tests, and APP_ENV=production keeps the sample users out
 # (the seeds registry) and makes the app refuse weak JWT secrets. Set DATABASE_URL and the two JWT secrets, plus the rest of
 # the settings, at `docker run`. The same image runs the worker and the consumers with another command. Build for the Fargate
 # CPU: docker build --platform linux/arm64 --target production -t rag-api:prod .

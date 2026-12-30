@@ -11,7 +11,7 @@ Phase 8 of the scope breakdown has the same code run locally and in AWS (ECS Far
 
 ## Decision
 - Phase 8 is in scope for building images; nothing is deployed and no cloud service is called by this ticket (P1 holds, C5 is untouched).
-- **API:** a `production` target in `api/Dockerfile`, on the same `base` as the worker (no dev group, no tests). It bakes in `APP_ENV=production`, so a bare `docker run` makes no sample users (the seeds registry) and the settings refuse weak or missing JWT secrets. `CMD ["api"]`; the worker and the consumers are the same image with another command.
+- **API:** a `production` target in `api/Dockerfile`, on the same `base` as the worker (no dev group, no tests). It bakes in `APP_ENV=production`, so a bare `docker run` makes no sample users (the seeds registry) and the settings refuse weak or missing JWT secrets. `CMD ["api"]`; the worker and the consumers are the same image with another command (not run from it in RAG-8.1; `--consume-documents` also needs the corpus folder mounted, since the image holds none, ADR-114).
 - **Client:** `output: "standalone"` in `client/next.config.ts` and a separate `client/Dockerfile.production` (build stage with pnpm, runner stage with only `.next/standalone`, `.next/static` and `public`, user `node`). It is started with `node server.js`: `next start` is unsupported with this output and logs a warning. `API_URL` is read when a request needs the API, so one image takes any API address.
 - **Architecture:** chosen by `docker build --platform linux/arm64`, not written in a `FROM`, so the same files still build on an amd64 runner.
 

@@ -1,5 +1,5 @@
-# Production image for the web client (RAG-8.1, ADR-155): the standalone server of `output: "standalone"`, with no
-# node_modules of its own, no source and no dev packages. The development image is `Dockerfile` (ADR-106).
+# Production image for the web client (RAG-8.1, ADR-155): the standalone server of `output: "standalone"`, with only
+# the traced runtime node_modules, no source and no dev packages. The development image is `Dockerfile` (ADR-106).
 #   docker build --platform linux/arm64 -f Dockerfile.production -t rag-client:prod .
 #   docker run --rm -p 3000:3000 -e API_URL=http://<api host>:3001 rag-client:prod
 # API_URL is read when a request needs the API, not at build time, and has no /api/v1 (lib/api.ts adds it). Started with

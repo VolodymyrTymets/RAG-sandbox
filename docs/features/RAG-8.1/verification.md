@@ -20,4 +20,5 @@
 ## Not verified
 - Anything on AWS: no ECR push, no Fargate run, no amd64 build of these files.
 - A browser sign-in through the `/sign-in` form on the new client image (the token was obtained from the API and given as the cookie).
+- The worker and the two consumers run from the API image (`--consume-documents` also needs the corpus mounted, see the RUNBOOK).
 - Image sizes.
