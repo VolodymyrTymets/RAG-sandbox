@@ -30,5 +30,6 @@ Phase 8 ends when the same code runs on this machine (Ollama, Kafka, the corpus 
 - Positive: the later Phase 8 tickets read settings that exist, are documented and stop the boot with a name when a value is missing.
 - Accepted cost: until 8.3, 8.4, 8.6 and 8.7 land, a cloud choice is silently ignored. The RUNBOOK names the ticket that makes each switch live.
 - Follow-ups for the tickets that read the switches: record the provider in `RunSettings` (`api/app/schemas/eval/score_history.py` has no field for it) before any eval run uses it (P2), and keep the eval on Ollama or refuse to run it with a cloud provider.
+- 8.6 must decide what `EVENTS_BACKEND=sqs` means for `chat.turn.completed`: there is one queue URL here, the switch covers `document.added`, and the API publishes finished turns to Kafka for the `memory` service. On a stand without Kafka each turn would log a failed send and no long-term memory would be stored.
 - 8.4 may want the embeddings apart from the chat model; that is a new field defaulting to "follow `llm_provider`".
 - No eval score moves: no search or prompt code changed, and the frozen settings of run 0 are untouched.

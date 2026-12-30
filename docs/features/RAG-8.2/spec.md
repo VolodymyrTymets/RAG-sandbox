@@ -18,7 +18,7 @@ The switches the later tickets read: 8.3 (chat model), 8.4 (embeddings), 8.6 (ev
 - [x] AC5 An unknown provider (`LLM_PROVIDER=openai`, `Bedrock`) fails and names the field.
 - [x] AC6 Cloud values set while all three providers are local are accepted and change nothing.
 - [x] AC7 The local stack (`docker compose up -d --build`) still starts and `GET /api/v1/health/live` is 200; `test_baseline_frozen.py` and the suite pass.
-- [x] AC8 Docs in the same PR (E1): ADR-156, RUNBOOK settings table, glossary rows, ARCHITECTURE line, env templates.
+- [x] AC8 Docs in the same PR (E1): ADR-156, RUNBOOK settings table, glossary rows, ARCHITECTURE line. The env templates (`api/.env.example`, `api/.env.development.example`) are edited but pending: the guard hook blocks the agent staging any `.env*` file (A6), so the maintainer commits them.
 
 ## Edge cases
 | Case | Expected behaviour | Decided by |
