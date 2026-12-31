@@ -343,6 +343,22 @@ class Settings(BaseSettings):
         description="How long a consumer reads nothing before it asks the broker whether it is still there.",
     )
 
+    # RAG-8.2 (ADR-156), Phase 8. Which provider each part runs on. Local is the default and the baseline of run 0 (P1, P2); a cloud one is
+    # chosen on purpose and needs its settings below, else the boot stops. Nothing reads these yet: `llm_provider` (chat and embeddings)
+    # is read from 8.3 and 8.4, `events_backend` from 8.6, `corpus_store` from 8.7, so a cloud choice still runs local until then.
+    llm_provider: Literal["ollama", "bedrock"] = "ollama"
+    events_backend: Literal["kafka", "sqs"] = "kafka"
+    corpus_store: Literal["local", "s3"] = "local"
+    # None means "not set", and a blank line in .env is the same. No defaults for the model IDs: a default would let the boot pass with a
+    # model nobody chose. None of these is a secret; the AWS credentials are the SDK's own chain, not settings.
+    aws_region: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    aws_s3_bucket: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    aws_sqs_queue_url: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    bedrock_llm_model_id: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+    bedrock_embedding_model_id: Annotated[
+        str | None, BeforeValidator(_blank_to_none)
+    ] = None
+
     # RAG-3.3. Chunk length and overlap in characters. Every later technique is compared with the baseline made with
     # these values (P2), so they are settings and not a library default. Overlap 0 is allowed: "no overlap" is a run too.
     chunk_size: int = Field(default=1000, gt=0)
@@ -497,6 +513,36 @@ class Settings(BaseSettings):
             self.neo4j_uri is None or self.neo4j_password is None
         ):
             raise ValueError("retrieval_graph needs neo4j_uri and neo4j_password")
+        return self
+
+    @model_validator(mode="after")
+    def _require_the_settings_of_each_cloud_provider(self) -> Self:
+        needs: dict[str, tuple[str, ...]] = {
+            "llm_provider=bedrock": (
+                "aws_region",
+                "bedrock_llm_model_id",
+                "bedrock_embedding_model_id",
+            ),
+            "events_backend=sqs": ("aws_region", "aws_sqs_queue_url"),
+            "corpus_store=s3": ("aws_region", "aws_s3_bucket"),
+        }
+        chosen = {
+            "llm_provider=bedrock": self.llm_provider == "bedrock",
+            "events_backend=sqs": self.events_backend == "sqs",
+            "corpus_store=s3": self.corpus_store == "s3",
+        }
+        cloud = [choice for choice, on in chosen.items() if on]
+        # Each name once, in field order, however many providers need it.
+        wanted = {name for choice in cloud for name in needs[choice]}
+        missing = [
+            name
+            for name in type(self).model_fields
+            if name in wanted and getattr(self, name) is None
+        ]
+        if missing:
+            # Names only: a queue URL carries an account id.
+            verb = "needs" if len(cloud) == 1 else "need"
+            raise ValueError(f"{', '.join(cloud)} {verb}: {', '.join(missing)}")
         return self
 
     @model_validator(mode="after")
